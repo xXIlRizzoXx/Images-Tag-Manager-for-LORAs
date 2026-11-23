@@ -14,10 +14,6 @@
 **  della tavolozza (decisione del 23/11/2026) e libpng la usa: la foto parte **
 **  con le zone trasparenti che Pillow vedeva gia'.                           **
 **                                                                            **
-**  Nel WebP un ICCP che non e' un profilo che si usa (senza 'acsp', misura   **
-**  oltre i suoi byte) parte ancora com'e': Chromium lo ignora, ma i byte     **
-**  partono. Nel JPEG (dalla revisione 2 del 23/11/2026) e nel PNG no.        **
-**                                                                            **
 **  ENGLISH: A PHOTO'S HIDDEN DATA, REMOVED BEFORE IT IS SENT TO GOOGLE       **
 **  A phone photo carries its GPS position, the camera's serial number, the   **
 **  author's name and its editing history. Tagging needs only the pixels:    **
@@ -29,10 +25,6 @@
 **  and drew the photo opaque; now it is cut to the palette colours (decision **
 **  of 23/11/2026) and libpng uses it: the photo goes with the transparent    **
 **  areas Pillow already saw.                                                 **
-**                                                                            **
-**  In WebP an ICCP that is not a usable profile (no 'acsp', size beyond its  **
-**  bytes) still goes as it is: Chromium ignores it, but the bytes are sent.  **
-**  In JPEG (since review 2 of 23/11/2026) and PNG it is not sent.            **
 **                                                                            **
 *******************************************************************************
 *******************************************************************************/
@@ -1269,7 +1261,10 @@ const WEBP_KEEP = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP
 //           partono l'intestazione, l'alfa e l'immagine, non le parti sconosciute dopo. Un'alfa con un
 //           metodo che libwebp non conosce rende la foto illeggibile: la foto non parte. Del profilo
 //           colore (ICCP) parte solo il primo (l'unico che Chromium legge) e solo fino alla sua misura
-//           scritta (vedi iccMisura); un profilo che non si usa parte com'e', come prima.
+//           scritta (vedi iccMisura). Un profilo che non si usa (senza 'acsp', misura fuori dai suoi
+//           byte) non parte, come in JPEG e PNG, e in VP8X si toglie il segno del profilo: libwebp
+//           passa i byte dell'ICCP com'e' e Chromium (webp_image_decoder) li da' a skcms, che li
+//           scarta, quindi la foto si disegnava gia' come senza profilo.
 // ENGLISH: of the kept parts only what libwebp (Chromium's) really reads goes, tested with libwebp 1.6:
 //          in a simple WebP (first part VP8 or VP8L) only that first part, the others are ignored;
 //          ALPH only in a still photo with the transparency flag, the first one, before its VP8 (with
@@ -1282,8 +1277,11 @@ const WEBP_KEEP = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP
 //          size) become zeros, except the 3 right after those read (see webpImmagine). Of an ANMF frame its header, alpha and image go, not the unknown parts
 //          after them. An alpha with a method libwebp does not know makes the photo unreadable: the
 //          photo is not sent. Of the colour profile (ICCP) only the first one goes (the only one
-//          Chromium reads), and only up to its written size (see iccMisura); a profile that is not
-//          used goes as it is, as before.
+//          Chromium reads), and only up to its written size (see iccMisura). A profile that is not
+//          usable (no 'acsp', size outside its bytes) is not sent, as in JPEG and PNG, and the profile
+//          flag is cleared in VP8X: libwebp passes the ICCP bytes as they are and Chromium
+//          (webp_image_decoder) hands them to skcms, which drops them, so the photo was already
+//          drawn as without a profile.
 const webpParte = (tipo: string, dati: Uint8Array): Uint8Array => {
     const n = dati.length;
     const s = new Uint8Array(8 + n + (n & 1));
@@ -1372,6 +1370,13 @@ const stripWebp = (b: Uint8Array): Uint8Array => {
     const semplice = prima !== undefined && (prima.type === 'VP8 ' || prima.type === 'VP8L');
     const flag = prima?.type === 'VP8X' && prima.len >= 1 ? b[prima.i + 8] : 0;
     const animata = (flag & 0x02) !== 0;
+    // ITALIANO: il profilo colore e' il primo ICCP, letto solo con il segno del profilo (vedi sopra). Se non
+    //           e' un profilo che si usa (iccMisura) non parte; il segno resta solo se parte un ICCP.
+    // ENGLISH: the colour profile is the first ICCP, read only with the profile flag (see above). If it is
+    //          not a usable profile (iccMisura) it is not sent; the flag stays only if an ICCP goes.
+    const icc = (flag & 0x20) !== 0 ? parti.find(y => y.type === 'ICCP') : undefined;
+    const misuraIcc = icc ? iccMisura(b.subarray(icc.i + 8, icc.i + 8 + icc.len)) : -1;
+    const viaSegni = 0x08 | 0x04 | (misuraIcc < 0 ? 0x20 : 0);
     const out: Uint8Array[] = [];
     let alfaPresa = false;
     let profiloPreso = false;
@@ -1389,17 +1394,16 @@ const stripWebp = (b: Uint8Array): Uint8Array => {
         }
         if ((type === 'ANIM' || type === 'ANMF') && !animata) continue;
         if (type === 'ICCP') {
-            if ((flag & 0x20) === 0 || profiloPreso) continue;
+            if ((flag & 0x20) === 0 || profiloPreso || misuraIcc < 0) continue;
             profiloPreso = true;
-            const misura = iccMisura(b.subarray(i + 8, i + 8 + len));
-            if (misura >= 0 && misura < len) { out.push(webpParte('ICCP', b.subarray(i + 8, i + 8 + misura))); continue; }
+            if (misuraIcc < len) { out.push(webpParte('ICCP', b.subarray(i + 8, i + 8 + misuraIcc))); continue; }
         }
         if (type === 'VP8 ' || type === 'VP8L') { immagine = true; out.push(webpImmagine(b, x, riffEnd)); continue; }
         if (type === 'ANMF') { out.push(webpFotogramma(b, x)); continue; }
         if (type === 'ANIM' && len > 6) { out.push(webpParte('ANIM', b.subarray(i + 8, i + 14))); continue; }
         const chunk = type === 'VP8X' && len > 10 ? b.slice(i, i + 18) : b.slice(i, Math.min(end, riffEnd));
         if (type === 'VP8X' && len > 10) { chunk[4] = 10; chunk[5] = 0; chunk[6] = 0; chunk[7] = 0; }
-        if (type === 'VP8X' && len >= 1) chunk[8] &= ~(0x08 | 0x04);
+        if (type === 'VP8X' && len >= 1) chunk[8] &= ~viaSegni;
         out.push(chunk);
     }
     const body = concat(out);

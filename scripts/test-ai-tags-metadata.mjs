@@ -274,7 +274,9 @@ const wchunk = (tipo, corpo) => { const c = Buffer.from(corpo); return B(tipo, l
 const riff = (...chunks) => { const corpo = B('WEBP', ...chunks); return B('RIFF', le32(corpo.length), corpo); };
 {
     const VP8X = (flag) => wchunk('VP8X', B([flag, 0, 0, 0], [15, 0, 0], [15, 0, 0]));
-    const ICCP = wchunk('ICCP', B('profilo'));
+    // ITALIANO: un profilo vero (lo stesso del JPEG); un ICCP finto non parte (revisione 2 del 23/11/2026).
+    // ENGLISH: a real profile (the same as in JPEG); a fake ICCP is not sent (review 2 of 23/11/2026).
+    const ICCP = wchunk('ICCP', PROFILO_JPEG);
     // ITALIANO: immagini vere (libwebp 1.6): la pulizia legge davvero i flussi VP8 e VP8L.
     // ENGLISH: real images (libwebp 1.6): the cleaning really reads the VP8 and VP8L streams.
     const VP8 = wchunk('VP8 ', Buffer.from('d001009d012a1000100002c04c25a400023612dd42320000fef93d64abd32ed889974a9a71f683f45d172352edea437244485561843d0e1314853adfe1d8ef15090554e7db0b123d6084a3ce30bf87cc1eab18340000', 'hex'));
@@ -290,10 +292,10 @@ const riff = (...chunks) => { const corpo = B('WEBP', ...chunks); return B('RIFF
     dice('un WebP semplice parte identico', !!r2.dati && r2.dati.equals(semplice));
     // ITALIANO: la lunghezza RIFF conta il byte di riempimento finale, ma il file finisce prima.
     // ENGLISH: the RIFF size counts the final pad byte, but the file ends before it.
-    const dispari = riff(VP8X(0x20 | 0x08), VP8, wchunk('EXIF', B('Exif ', GPS, 'x')));
+    const dispari = riff(VP8X(0x08), VP8, wchunk('EXIF', B('Exif ', GPS, 'x')));
     const r3 = await invia(dispari.subarray(0, dispari.length - 1), 'senza-pad.webp', 'image/webp');
     dice('WebP con la lunghezza RIFF che conta il byte finale mancante (EXIF in coda): parte, senza EXIF',
-        !!r3.dati && contieneSegreto(r3.dati).length === 0 && r3.dati.equals(riff(VP8X(0x20), VP8)),
+        !!r3.dati && contieneSegreto(r3.dati).length === 0 && r3.dati.equals(riff(VP8X(0), VP8)),
         String(r3.errore || r3.dati?.toString('hex')));
     const dispari2 = riff(VP8X(0x20), wchunk('VP8L', VP8L_DISPARI));
     const r3b = await invia(dispari2.subarray(0, dispari2.length - 1), 'senza-pad-vp8.webp', 'image/webp');
