@@ -101,6 +101,22 @@ if (!undo || iPrima < 0 || iUso < 0 || iFine < 0) { console.log('NO  handleUndo 
 testi.push(undo, 'const effettoCronologia = ' + sorgente.slice(iUso + '    useEffect('.length, iFine + '    }'.length) + ';');
 if (redo) testi.push(redo);
 testi.push('const effettoDisco = ' + (testoDisco || '() => { }') + ';');
+// ITALIANO: l'effetto che ricorda i tag del .txt letto all'import (txtAllImportRef), come in undo-harness.mjs.
+//           Senza, la mappa restava vuota: il segno dei tag delle trigger di una foto senza segno si
+//           confrontava con originalTags del passo, che dopo un Salva contiene gia' la trigger, e una prova
+//           del cestino con un Salva in mezzo passava anche con il difetto. Il codice di prima non lo aveva,
+//           e allora non gira.
+// ENGLISH: the effect that remembers the tags of the .txt read at import (txtAllImportRef), as in
+//          undo-harness.mjs. Without it the map stayed empty: the trigger-tag mark of an unmarked photo was
+//          checked against the step's originalTags, which after a Save already hold the trigger, and a trash
+//          test with a Save in between passed even with the fault. The previous code did not have it, and
+//          then it does not run.
+const RIGA_TXT_IMPORT = '        images.forEach((foto: any) => { if (!txtAllImportRef.current.has(';
+const iTxtImport = sorgente.indexOf(RIGA_TXT_IMPORT);
+const testoTxtImport = iTxtImport < 0 ? '' : sorgente.slice(sorgente.lastIndexOf('    useEffect(() => {', iTxtImport) + '    useEffect('.length,
+    sorgente.indexOf('    }, [images]);', iTxtImport) + '    }'.length);
+export const haEffettoTxtImport = Boolean(testoTxtImport);
+testi.push('const effettoTxtImport = ' + (testoTxtImport || '() => { }') + ';');
 
 const nomiFacoltativi = FACOLTATIVE.filter(n => testi.some(x => x.startsWith(`    const ${n} = `)));
 const NOMI = ['images', 'trashedImages', 'history', 'historyIndex', 'ultimoSvuotamento', 'ripristinoInCorso',
@@ -136,9 +152,15 @@ const NOMI = ['images', 'trashedImages', 'history', 'historyIndex', 'ultimoSvuot
     'mcpFineRef',
     // ITALIANO: l'elenco dei tag del progetto di ogni passo (la cronologia, Ctrl+Z e Annulla lo svuotamento).
     // ENGLISH: each step's project tag list (the history, Ctrl+Z and Undo the emptying).
-    'customTagsHistoryRef', 'customProjectTagsRef', 'elencoRegistratoRef'];
+    'customTagsHistoryRef', 'customProjectTagsRef', 'elencoRegistratoRef',
+    // ITALIANO: l'effetto della cronologia segna i tag messi dalle trigger quando un passo entra (segnaPassoNuovo).
+    // ENGLISH: the history effect marks the tags put by the triggers as a step comes in (segnaPassoNuovo).
+    'segnaPassoNuovo', 'tagDelleTriggerRef', 'txtAllImportRef',
+    // ITALIANO: Annulla lo svuotamento porta il segno nelle foto tornate (portaSegno; il codice di prima non l'aveva).
+    // ENGLISH: Undo the emptying carries the mark into the returned photos (portaSegno; the previous code did not have it).
+    'portaSegno'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
-const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...FUNZIONI, ...nomiFacoltativi, 'handleUndo', ...(redo ? ['handleRedo'] : []), 'effettoCronologia', 'effettoDisco'].join(', ') + ' };');
+const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...FUNZIONI, ...nomiFacoltativi, 'handleUndo', ...(redo ? ['handleRedo'] : []), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport'].join(', ') + ' };');
 
 /* ITALIANO: una foto finta. `cestinata` = sta nel cestino dell'app; `cartella` = la cartella aperta
    (serve alla cancellazione definitiva); il percorso su disco lo da' il finto getPathForFile.
@@ -224,7 +246,8 @@ export const creaApp = (immagini, { api = null } = {}) => {
     const refs = { imagesRef: { current: immagini }, isUndoRedoAction: { current: false }, fotoChiuseRef: { current: new Map() }, ripristinoInCorsoRef: { current: false }, discoNotoRef: { current: new Map() },
         globalTriggersRef: { current: [] }, triggerHistoryRef: { current: [] }, progettoGenRef: { current: 0 },
         aiCancelRequestedRef: { current: false }, aiAbortControllerRef: { current: null }, svuotamentoInCorsoRef: { current: false },
-        customTagsHistoryRef: { current: [] }, customProjectTagsRef: { current: [] }, elencoRegistratoRef: { current: [] } };
+        customTagsHistoryRef: { current: [] }, customProjectTagsRef: { current: [] }, elencoRegistratoRef: { current: [] },
+        tagDelleTriggerRef: { current: new WeakMap() }, txtAllImportRef: { current: new Map() } };
     const nulla = () => { };
     const memoria = { getItem: () => null, setItem: nulla, removeItem: nulla };
     const coda = [];
@@ -241,11 +264,14 @@ export const creaApp = (immagini, { api = null } = {}) => {
             // ENGLISH: as App.tsx on every render: the ref follows isEmptyingTrash.
             refs.svuotamentoInCorsoRef.current = stato.isEmptyingTrash;
             if (stato.images !== prima) {
-                // ITALIANO: gli effetti su [images], nell'ordine di App.tsx: cronologia, poi imagesRef.
-                // ENGLISH: the effects on [images], in App.tsx order: history, then imagesRef.
+                // ITALIANO: gli effetti su [images], nell'ordine di App.tsx: cronologia, imagesRef, ricordo
+                //           del disco, .txt letto all'import.
+                // ENGLISH: the effects on [images], in App.tsx order: history, imagesRef, record of the
+                //          disk, .txt read at import.
                 render().effettoCronologia();
                 refs.imagesRef.current = stato.images;
                 render().effettoDisco();
+                render().effettoTxtImport();
             }
         }
     };
@@ -266,11 +292,13 @@ export const creaApp = (immagini, { api = null } = {}) => {
         (f) => f, finestra, url, quieto, G.backupDopoChiusura || nulla, stato.isEmptyingTrash,
         H.addPhotosToHistory || ((h) => h),
         S.parseSidecarText, S.tagDopoEditor, nulla, nulla, S.txtNonLettoInVigore || (() => false), refs.svuotamentoInCorsoRef, { current: null },
-        refs.customTagsHistoryRef, refs.customProjectTagsRef, refs.elencoRegistratoRef);
+        refs.customTagsHistoryRef, refs.customProjectTagsRef, refs.elencoRegistratoRef,
+        H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef, H.portaSegno || ((da, copia) => copia));
     // ITALIANO: il montaggio: l'effetto della cronologia gira una volta con l'elenco iniziale.
     // ENGLISH: the mount: the history effect runs once with the initial list.
     render().effettoCronologia();
     render().effettoDisco();
+    render().effettoTxtImport();
     scarica();
     r.render = render;
     r.refs = refs;

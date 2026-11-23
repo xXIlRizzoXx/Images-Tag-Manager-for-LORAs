@@ -16,7 +16,8 @@ import { Folder, Trash, Trash2, RefreshCw, Tag, Tags, Save, SaveAll, ImageIcon, 
 import { eseguiStrumentoMcp, fotoPerMcp } from './utils/mcpBridge';
 import type { RispostaMcp } from './utils/mcpBridge';
 import { creaFineLavoroMcp } from './utils/mcpFineLavoro';
-import { creaEstensioneClaude, NOME_FILE_ESTENSIONE } from './utils/claudeExtension';
+import { creaEstensioneClaude, NOME_FILE_ESTENSIONE, improntaPonte, ponteDaAggiornare } from './utils/claudeExtension';
+import { copiaNegliAppunti, creaRiscontroCopia, statoPulsanteCopia, testoMotivoCopia, type EsitoCopia, type RiscontroCopia } from './utils/riscontroCopia';
 import type { McpStatus, McpRichiesta } from './electron';
 import { getTagCategory, getCategoryColor, getActiveCategoryColor } from './utils/tagCategorization';
 import { getGeminiTags, verifyGeminiApiKey, GEMINI_MODELS, normalizeModelId, getModelTier, classifyGeminiError, aggiornaModelloAutomatico, elencaModelliRemoti, confrontaVersioni, versioneDi, provaTuttiIModelli, ultimeGenerazioni } from './services/geminiService';
@@ -48,7 +49,7 @@ import { isLetterShortcut, isTextEditingWithText } from './utils/shortcuts';
 import { qualityWarningText } from './utils/imageQuality';
 import { useChiusuraSfondo } from './utils/backdropClose';
 import { avvisoImport } from './utils/importNotice';
-import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep } from './utils/historyUtils';
+import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger, segnaPassoNuovo, portaSegno } from './utils/historyUtils';
 import { hasTagIgnoringCase, uniqueTagsIgnoringCase, countNewTagsIgnoringCase, hasTagsBeyondTriggers, splitTagInput } from './utils/tagCase';
 import { scriviZip, ERRORE_LETTURA_ZIP, type VoceZip } from './utils/zipWriter';
 import { scanDirectoryHandle, fileDiMac } from './utils/folderScan';
@@ -587,7 +588,7 @@ export default function App() {
     //           usa il valore di riserva qui sotto.
     // ENGLISH: Version shown in settings — read from package.json via Electron, so the built app
     //          is ALWAYS current without a manual edit. In browser/dev it uses the fallback below.
-    const [appVersion, setAppVersion] = useState<string>('2.0.3');
+    const [appVersion, setAppVersion] = useState<string>('2.0.4');
     useEffect(() => {
         const api = (window as any).electronAPI;
         if (api && typeof api.getAppVersion === 'function') {
@@ -828,8 +829,23 @@ export default function App() {
             isUndoRedoAction.current = false;
             return;
         }
+        // ITALIANO: il riquadro delle trigger del passo da cui si parte, letto prima dei tagli qui sotto.
+        // ENGLISH: the trigger box of the step we start from, read before the cuts below.
+        const triggerPassoPrima = triggerHistoryRef.current[historyIndex] || [];
         setHistory(prev => {
             const newHistory = prev.slice(0, historyIndex + 1);
+            // ITALIANO: quali tag delle foto di questo passo ha messo una trigger si decide adesso, confrontando
+            //           con il passo da cui si parte (vedi segnaPassoNuovo): prima si ricavava solo quando si
+            //           toglieva una trigger a galleria vuota, sui passi rimasti, e oltre 50 passi un tag scritto
+            //           a mano usciva da tutti. Le foto gia' segnate si saltano: ripetere l'aggiornamento
+            //           (StrictMode) non cambia niente.
+            // ENGLISH: which tags of this step's photos a trigger put there is decided now, against the step we
+            //          start from (see segnaPassoNuovo): it used to be worked out only when a trigger was removed
+            //          with an empty gallery, on the steps left, and past 50 steps a tag typed by hand left every
+            //          one of them. Photos already marked are skipped: running the update again (StrictMode)
+            //          changes nothing.
+            segnaPassoNuovo(newHistory[newHistory.length - 1], triggerPassoPrima, images, globalTriggers,
+                tagDelleTriggerRef.current, txtAllImportRef.current);
             newHistory.push(images);
             if (newHistory.length > 50) newHistory.shift();
             return newHistory;
@@ -886,13 +902,17 @@ export default function App() {
         // ENGLISH: but the change holds for every step: the added tags go into each step's list and the
         //          removed ones leave it. Without this, Ctrl+Shift+Z (or Ctrl+Z) to a step with photos put
         //          back the list saved there, and a tag typed with an empty gallery vanished with no notice.
+        // ITALIANO: senza badare alle maiuscole, come il resto del programma (vedi tagCase): «Foo» tolto e
+        //           «foo» scritto finivano tutti e due nell'elenco di un passo, e Ctrl+Z mostrava
+        //           ['Foo','foo']. Di ogni tag resta la grafia che il passo aveva gia'.
+        // ENGLISH: regardless of case, like the rest of the program (see tagCase): "Foo" removed and "foo"
+        //          typed both ended up in a step's list, and Ctrl+Z showed ['Foo','foo']. Each tag keeps
+        //          the spelling the step already had.
         if (images.length === 0) {
-            const tolti = registrato.filter(tag => !customProjectTags.includes(tag));
-            const aggiunti = customProjectTags.filter(tag => !registrato.includes(tag));
-            customTagsHistoryRef.current = customTagsHistoryRef.current.map(delPasso => {
-                const resta = delPasso.filter(tag => !tolti.includes(tag));
-                return [...resta, ...aggiunti.filter(tag => !resta.includes(tag))];
-            });
+            const tolti = registrato.filter(tag => !hasTagIgnoringCase(customProjectTags, tag));
+            const aggiunti = customProjectTags.filter(tag => !hasTagIgnoringCase(registrato, tag));
+            customTagsHistoryRef.current = customTagsHistoryRef.current.map(delPasso =>
+                uniqueTagsIgnoringCase([...delPasso.filter(tag => !hasTagIgnoringCase(tolti, tag)), ...aggiunti]));
             elencoRegistratoRef.current = customProjectTags;
             return;
         }
@@ -924,9 +944,31 @@ export default function App() {
     //          (import, Save, the viewer, the tag editor) goes through setImages, hence through
     //          here. It is cleared together with the history (Reset, Close project).
     const discoNotoRef = useRef<Map<string, unknown>>(new Map());
+    // ITALIANO: e, sempre fuori dalla cronologia, i tag del .txt letto all'import di ogni foto (id -> il
+    //           primo originalTags visto, cioe' quello dell'import; gli id sono nuovi a ogni import), e
+    //           quali tag di ogni foto della cronologia ci ha messo una trigger (vedi segnaTagDelleTrigger):
+    //           servono a togliere una trigger a galleria vuota solo dove era li' come trigger.
+    //           Il secondo e' una WeakMap sugli oggetti delle foto: se ne va con loro.
+    // ENGLISH: and, still outside the history, the tags of the .txt read at each photo's import (id -> the
+    //          first originalTags seen, i.e. the import's; ids are new at every import), and which tags
+    //          of each history photo a trigger put there (see segnaTagDelleTrigger): they serve to remove
+    //          a trigger with an empty gallery only where it was there as a trigger. The second is a
+    //          WeakMap on the photo objects: it goes away with them.
+    // ITALIANO: il primo si svuota con la cronologia: una cronologia vuota c'e' solo dopo Reset e
+    //           Chiudi progetto (al montaggio l'effetto della cronologia registra subito il primo passo).
+    // ENGLISH: the first is cleared with the history: an empty history only exists after Reset and
+    //          Close project (on mount the history effect records the first step at once).
+    const txtAllImportRef = useRef<Map<string, unknown>>(new Map());
+    const tagDelleTriggerRef = useRef<WeakMap<object, string[]>>(new WeakMap());
     useEffect(() => {
         images.forEach((foto: any) => discoNotoRef.current.set(foto.id, foto.originalTags));
     }, [images]);
+    useEffect(() => {
+        images.forEach((foto: any) => { if (!txtAllImportRef.current.has(foto.id)) txtAllImportRef.current.set(foto.id, foto.originalTags); });
+    }, [images]);
+    useEffect(() => {
+        if (history.length === 0) txtAllImportRef.current.clear();
+    }, [history]);
 
     // ITALIANO: PRESTAZIONI — copia "sempre aggiornata" della selezione, per far leggere lo stato ai
     //           gestori della galleria SENZA doverli ricreare ad ogni cambio di selezione (cosi' le
@@ -1229,7 +1271,9 @@ export default function App() {
         if (passo >= 0) {
             isUndoRedoAction.current = true;
             setHistoryIndex(passo);
-            setImages(withLiveOriginalTags(history[passo], discoNotoRef.current));
+            // ITALIANO: le copie fatte per la galleria portano il segno dei tag delle trigger (vedi withLiveOriginalTags).
+            // ENGLISH: the copies made for the gallery carry the trigger-tag mark (see withLiveOriginalTags).
+            setImages(withLiveOriginalTags(history[passo], discoNotoRef.current, tagDelleTriggerRef.current));
             const triggerDelPasso = triggerHistoryRef.current[passo];
             if (triggerDelPasso && history[passo].length > 0) { globalTriggersRef.current = triggerDelPasso; setGlobalTriggers(triggerDelPasso); }
             const elencoDelPasso = customTagsHistoryRef.current[passo];
@@ -1244,7 +1288,8 @@ export default function App() {
         if (passo >= 0) {
             isUndoRedoAction.current = true;
             setHistoryIndex(passo);
-            setImages(withLiveOriginalTags(history[passo], discoNotoRef.current));
+            // ITALIANO: come in handleUndo, con il segno dei tag delle trigger.  ENGLISH: as in handleUndo, with the trigger-tag mark.
+            setImages(withLiveOriginalTags(history[passo], discoNotoRef.current, tagDelleTriggerRef.current));
             const triggerDelPasso = triggerHistoryRef.current[passo];
             if (triggerDelPasso && history[passo].length > 0) { globalTriggersRef.current = triggerDelPasso; setGlobalTriggers(triggerDelPasso); }
             const elencoDelPasso = customTagsHistoryRef.current[passo];
@@ -1908,6 +1953,17 @@ export default function App() {
     //          several calls together, and the second must see the tags already changed by the first.
     const [mcpStato, setMcpStato] = useState<McpStatus | null>(null);
     const [mcpCodiceVisibile, setMcpCodiceVisibile] = useState(false);
+    // ITALIANO: l'estensione per Claude Desktop non si aggiorna con il programma. Il server dice quale
+    //           ponte ha visto (mcpStato.ponte, vedi riconosciPonte in electron/mcp-server.src.mjs); qui si
+    //           calcola l'impronta del ponte che il programma salverebbe oggi, e se sono diverse le
+    //           Impostazioni MCP e il semaforino dicono di salvare di nuovo l'estensione.
+    // ENGLISH: the Claude Desktop extension does not update with the program. The server says which
+    //          bridge it saw (mcpStato.ponte, see riconosciPonte in electron/mcp-server.src.mjs); here the
+    //          fingerprint of the bridge the program would save today is computed, and if they differ
+    //          the MCP Settings and the light say to save the extension again.
+    const [improntaPonteAttuale, setImprontaPonteAttuale] = useState<string | null>(null);
+    useEffect(() => { improntaPonte().then(setImprontaPonteAttuale).catch(() => { }); }, []);
+    const ponteVecchio = ponteDaAggiornare(mcpStato?.ponte, improntaPonteAttuale);
     // ITALIANO: un'AI esterna sta lavorando adesso (per il semaforo in alto, vedi mcpFineLavoro.ts).
     // ENGLISH: an external AI is working right now (for the light at the top, see mcpFineLavoro.ts).
     const [mcpAlLavoro, setMcpAlLavoro] = useState(false);
@@ -2045,8 +2101,52 @@ export default function App() {
             showNotification(s.errore === 'salvataggio' ? t.mcpErrSave : t.mcpNewTokenDone, s.errore === 'salvataggio' ? 'error' : 'info');
         } catch (_) { showNotification(t.mcpErrSave, 'error'); }
     };
-    const copiaMcp = async (testo: string) => {
-        try { await navigator.clipboard.writeText(testo); showNotification(t.mcpCopied, 'success'); } catch (_) { showNotification(t.mcpCopyFailed, 'error'); }
+    // ITALIANO: i pulsanti di copia MCP: oltre all'avviso in basso a destra, il pulsante premuto diventa
+    //           per 2 secondi verde con la spunta e «Copiato!», o rosso con il motivo se la copia non
+    //           riesce (vedi src/utils/riscontroCopia.ts). `chiave` dice quale pulsante: il codice nella
+    //           guida ha la sua, perche' la guida sta sopra le Impostazioni che mostrano l'altro.
+    // ENGLISH: the MCP copy buttons: besides the notice at the bottom right, the pressed button turns
+    //          green with the tick and "Copied!" for 2 seconds, or red with the reason if the copy fails
+    //          (see src/utils/riscontroCopia.ts). `chiave` says which button: the token in the guide has
+    //          its own, because the guide sits above the Settings showing the other one.
+    type ChiaveCopiaMcp = 'codice' | 'codiceGuida' | 'voce' | 'claudeCode' | 'desktop' | 'cursor';
+    const [riscontroCopia, setRiscontroCopia] = useState<RiscontroCopia>(null);
+    const riscontroCopiaRef = useRef<ReturnType<typeof creaRiscontroCopia> | null>(null);
+    if (!riscontroCopiaRef.current) riscontroCopiaRef.current = creaRiscontroCopia(setRiscontroCopia);
+    useEffect(() => () => { riscontroCopiaRef.current?.ferma(); }, []);
+    const motivoCopia = (esito: EsitoCopia) => testoMotivoCopia(esito, t);
+    const copiaMcp = async (testo: string, chiave: ChiaveCopiaMcp) => {
+        const esito = await copiaNegliAppunti(testo);
+        riscontroCopiaRef.current?.segna(chiave, esito);
+        if (esito.ok) showNotification(t.mcpCopied, 'success');
+        else showNotification(motivoCopia(esito), 'error');
+    };
+    // ITALIANO: lo stato di ogni pulsante viene da statoPulsanteCopia (src/utils/riscontroCopia.ts); i
+    //           colori vincono su quelli del pulsante (!): verde riuscita, rosso fallita.
+    // ENGLISH: each button's state comes from statoPulsanteCopia (src/utils/riscontroCopia.ts); the
+    //          colours win over the button's own (!): green success, red failure.
+    const statoCopia = (chiave: ChiaveCopiaMcp) => statoPulsanteCopia(riscontroCopia, chiave);
+    const coloreCopia = (chiave: ChiaveCopiaMcp) => statoCopia(chiave).classi;
+    // ITALIANO: il contenuto del pulsante; la zona "aria-live" c'e' sempre, cosi' chi usa un lettore di
+    //           schermo sente «Copiato!» o il motivo quando cambia. `breve`: il pulsantino del codice,
+    //           solo icona, che da fallito dice la parola breve (il motivo va sotto: motivoCopiaFallita).
+    // ENGLISH: the button's content; the "aria-live" area is always there, so screen reader users hear
+    //          "Copied!" or the reason when it changes. `breve`: the token's small icon-only button,
+    //          which on failure says the short word (the reason goes below: motivoCopiaFallita).
+    const testoCopia = (chiave: ChiaveCopiaMcp, icona: React.ReactNode, testo: string, breve = false) => {
+        const s = statoCopia(chiave);
+        const misura = breve ? 12 : 11;
+        return (
+            <span aria-live="polite" className={`inline-flex items-center ${breve ? 'gap-1' : 'gap-1.5'}`}>
+                {s.aspetto === 'normale' ? <>{icona}{testo}</>
+                    : s.aspetto === 'riuscita' ? <><Check size={misura} className="shrink-0"/>{t.mcpCopiedShort}</>
+                    : <><AlertTriangle size={misura} className="shrink-0"/>{breve || !s.esito ? t.mcpNotCopiedShort : motivoCopia(s.esito)}</>}
+            </span>
+        );
+    };
+    const motivoCopiaFallita = (chiave: ChiaveCopiaMcp) => {
+        const s = statoCopia(chiave);
+        return s.aspetto === 'fallita' && s.esito ? motivoCopia(s.esito) : '';
     };
     const indirizzoMcp = mcpStato ? `http://127.0.0.1:${mcpStato.porta}/images-tag-manager` : '';
     const configMcp = (tipo: 'claudeCode' | 'desktop' | 'cursor'): string => {
@@ -2107,15 +2207,15 @@ export default function App() {
             </button>
             <p>{t.mcpClaudeExt2}</p>
             <p>{t.mcpClaudeExt3}</p>
-            <button onClick={() => copiaMcp(mcpStato?.codice || '')} className={`${pulsanteSchedaAi} self-start`}>
-                <Copy size={11} className="shrink-0"/>{t.mcpCopyToken}
+            <button onClick={() => copiaMcp(mcpStato?.codice || '', 'codiceGuida')} className={`${pulsanteSchedaAi} self-start${coloreCopia('codiceGuida')}`}>
+                {testoCopia('codiceGuida', <Copy size={11} className="shrink-0"/>, t.mcpCopyToken)}
             </button>
             <p>{t.mcpClaudeExt4}</p>
             <h4 className="font-bold mt-2">{t.mcpClaudeManTitle}</h4>
             <p>{t.mcpClaudeMan1}</p>
             <p>{t.mcpClaudeMan2}</p>
-            <button data-mcp-copia-voce onClick={() => copiaMcp(voceMcpDesktop())} className={`${pulsanteSchedaAi} self-start`}>
-                <Copy size={11} className="shrink-0"/>{t.mcpClaudeManCopy}
+            <button data-mcp-copia-voce onClick={() => copiaMcp(voceMcpDesktop(), 'voce')} className={`${pulsanteSchedaAi} self-start${coloreCopia('voce')}`}>
+                {testoCopia('voce', <Copy size={11} className="shrink-0"/>, t.mcpClaudeManCopy)}
             </button>
             <p>{t.mcpClaudeMan3}</p>
             <p className={`text-[12px] ${isDarkMode ? 'text-gray-400' : 'text-gray-600'}`}>{t.mcpClaudeConnectorNote}</p>
@@ -2139,6 +2239,11 @@ export default function App() {
                     {mcpStato.ultimoContatto
                         ? <p data-mcp-contatto className="leading-snug">{t.mcpLastContact.replace('{ora}', new Date(mcpStato.ultimoContatto).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }))}</p>
                         : <p data-mcp-contatto="nessuno" className={`leading-snug ${isDarkMode ? 'text-red-400' : 'text-red-600'}`}>{t.mcpNoAiYet}</p>}
+                    {/* ITALIANO: l'estensione installata in Claude Desktop e' di un'altra versione: va salvata di nuovo
+                                  con il pulsante della guida qui sotto e ritrascinata in Claude.
+                        ENGLISH: the extension installed in Claude Desktop is from another version: it must be saved
+                                 again with the guide button below and dragged into Claude again. */}
+                    {ponteVecchio && <p data-mcp-ponte-vecchio className={`leading-snug font-medium ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>{t.mcpBridgeOld.replace('{pulsante}', t.mcpClaudeGuide)}</p>}
                     <div className="flex flex-col gap-1">
                         <label className="font-medium text-[11px]">{t.mcpToken}</label>
                         <div className="flex items-center gap-1">
@@ -2149,21 +2254,28 @@ export default function App() {
                                 className={`p-1 rounded-md border shrink-0 ${isDarkMode ? 'border-gray-700 hover:bg-gray-700' : 'border-gray-300 hover:bg-gray-100'}`}>
                                 {mcpCodiceVisibile ? <EyeOff size={12}/> : <Eye size={12}/>}
                             </button>
-                            <button onClick={() => copiaMcp(mcpStato.codice)} title={t.mcpCopyToken} aria-label={t.mcpCopyToken}
-                                className={`p-1 rounded-md border shrink-0 ${isDarkMode ? 'border-gray-700 hover:bg-gray-700' : 'border-gray-300 hover:bg-gray-100'}`}>
-                                <Copy size={12}/>
+                            {/* ITALIANO: il pulsantino del codice e' solo un'icona: il riscontro ci mette la parola
+                                          breve, e il motivo di un errore va sulla riga sotto.
+                                ENGLISH: the token's small button is only an icon: the feedback adds the short
+                                         word, and the reason for an error goes on the line below. */}
+                            <button onClick={() => copiaMcp(mcpStato.codice, 'codice')} title={t.mcpCopyToken} aria-label={t.mcpCopyToken}
+                                className={`flex items-center gap-1 p-1 rounded-md border shrink-0 text-[10px] font-medium ${isDarkMode ? 'border-gray-700 hover:bg-gray-700' : 'border-gray-300 hover:bg-gray-100'}${coloreCopia('codice')}`}>
+                                {testoCopia('codice', <Copy size={12}/>, '', true)}
                             </button>
                             <button onClick={nuovoCodiceMcp} title={t.mcpNewToken} aria-label={t.mcpNewToken}
                                 className={`p-1 rounded-md border shrink-0 ${isDarkMode ? 'border-gray-700 hover:bg-gray-700' : 'border-gray-300 hover:bg-gray-100'}`}>
                                 <RefreshCw size={12}/>
                             </button>
                         </div>
+                        {motivoCopiaFallita('codice') && (
+                            <p data-mcp-copia-fallita className="text-red-500 leading-snug text-[11px]">{motivoCopiaFallita('codice')}</p>
+                        )}
                     </div>
                     {(['claudeCode', 'desktop', 'cursor'] as const).map(tipo => (
-                        <button key={tipo} onClick={() => copiaMcp(configMcp(tipo))}
-                            className={`${pulsanteSchedaAi} !justify-start text-left`}>
-                            <Copy size={11} className="shrink-0"/>
-                            {tipo === 'claudeCode' ? t.mcpCopyClaudeCode : tipo === 'desktop' ? t.mcpCopyDesktop : t.mcpCopyCursor}
+                        <button key={tipo} onClick={() => copiaMcp(configMcp(tipo), tipo)}
+                            className={`${pulsanteSchedaAi} !justify-start text-left${coloreCopia(tipo)}`}>
+                            {testoCopia(tipo, <Copy size={11} className="shrink-0"/>,
+                                tipo === 'claudeCode' ? t.mcpCopyClaudeCode : tipo === 'desktop' ? t.mcpCopyDesktop : t.mcpCopyCursor)}
                         </button>
                     ))}
                     <button data-mcp-guida-claude onClick={() => setAiuto('claudeDesktop')} className={`${pulsanteSchedaAi} !justify-start text-left`}>
@@ -2272,7 +2384,13 @@ export default function App() {
                 //          saved afterwards came out without the trigger, those of photos imported
                 //          later with it. The box is not emptied: this command removes the photos'
                 //          tags, not the triggers, which stay first in the .txt files.
-                setImages(prev => prev.map(img => ({ ...img, tags: globalTriggers.filter(tg => img.tags.includes(tg)) })));
+                // ITALIANO: a galleria vuota l'elenco delle foto resta lo stesso (prev): un elenco nuovo,
+                //           anche vuoto, diventava un passo vuoto che tagliava i passi da rifare, e dopo un
+                //           Ctrl+Z di troppo le foto e le loro modifiche non salvate non tornavano piu'.
+                // ENGLISH: with an empty gallery the photo list stays the same (prev): a new list, even an
+                //          empty one, became an empty step that cut the steps to redo, and after one Ctrl+Z
+                //          too many the photos and their unsaved edits never came back.
+                setImages(prev => prev.length === 0 ? prev : prev.map(img => ({ ...img, tags: globalTriggers.filter(tg => img.tags.includes(tg)) })));
                 setCustomProjectTags([]);
                 setConfirmDialog(prev => ({ ...prev, isOpen: false }));
                 soundManager.pop();
@@ -2303,7 +2421,9 @@ export default function App() {
         if (globalTriggers.includes(tagToDelete)) {
             handleGlobalTagsChange(globalTriggers.filter(tg => tg !== tagToDelete));
         } else {
-            setImages(prev => prev.map(img => ({
+            // ITALIANO: a galleria vuota niente passo vuoto (vedi handleDeleteAllTags).
+            // ENGLISH: with an empty gallery no empty step (see handleDeleteAllTags).
+            setImages(prev => prev.length === 0 ? prev : prev.map(img => ({
                 ...img,
                 tags: img.tags.filter(t => t !== tagToDelete)
             })));
@@ -3184,9 +3304,16 @@ export default function App() {
                 // ENGLISH: and the return is not a step to undo, just as the leaving is not (see
                 //          addPhotosToHistory): a Ctrl+Z right after took them out of the app while
                 //          their files were back in the folder.
-                const rientrate = tornate.map((v: any) => (senzaTesto.has(v.img.id) ? { ...v.img, isTrashed: true, originalTags: [] }
+                // ITALIANO: ogni foto tornata porta il segno dei tag delle trigger della foto da cui nasce (portaSegno):
+                //           entra in ogni passo senza farne uno, e senza segno un tag uguale alla trigger scritto
+                //           a mano veniva preso per della trigger e tolto togliendo la trigger a galleria vuota.
+                // ENGLISH: every returned photo carries the trigger-tag mark of the photo it comes from (portaSegno):
+                //          it enters every step without making one, and with no mark a tag equal to the trigger
+                //          typed by hand was taken for the trigger's and removed when the trigger was removed with
+                //          an empty gallery.
+                const rientrate = tornate.map((v: any) => portaSegno(v.img, senzaTesto.has(v.img.id) ? { ...v.img, isTrashed: true, originalTags: [] }
                     : dalDisco.has(v.img.id) ? { ...v.img, ...tagDopoEditor(v.img.tags, v.img.originalTags || [], dalDisco.get(v.img.id) || [], globalTriggersRef.current, v.img.baseTxtNonLetto), isTrashed: true }
-                    : { ...v.img, isTrashed: true }));
+                    : { ...v.img, isTrashed: true }, tagDelleTriggerRef.current));
                 isUndoRedoAction.current = true;
                 setImages(prev => {
                     const presenti = new Set(prev.map(i => i.id));
@@ -3749,8 +3876,10 @@ export default function App() {
                     && stessoPercorso(String(aperta.percorso || ''), String(sua.percorso || ''))) daCollegare.set(aperta.id, { cartella: sua.cartella, rel: (d.cartellaRelOf && d.cartellaRelOf.get(f)) || '' });
             });
             if (daCollegare.size > 0) {
+                // ITALIANO: la copia porta il segno dei tag delle trigger (vedi portaSegno).
+                // ENGLISH: the copy carries the trigger-tag mark (see portaSegno).
                 const collega = (img: any) => (daCollegare.has(img.id) && img.isTrashed && !img.dirHandle
-                    ? { ...img, dirHandle: daCollegare.get(img.id)!.cartella, cartellaRel: daCollegare.get(img.id)!.rel } : img);
+                    ? portaSegno(img, { ...img, dirHandle: daCollegare.get(img.id)!.cartella, cartellaRel: daCollegare.get(img.id)!.rel }, tagDelleTriggerRef.current) : img);
                 isUndoRedoAction.current = true;
                 setImages(prev => prev.map(collega));
                 // ITALIANO: anche in ogni passo della cronologia (come purgeIdsFromHistory): il passo attuale
@@ -4818,7 +4947,11 @@ export default function App() {
                     const rifatte = new Map<any, any>();
                     const rifai = (i: any) => {
                         if (i.id !== id) return i;
-                        if (!rifatte.has(i)) rifatte.set(i, { ...i, file: fresh, thumb: thumbData?.url || i.thumb, width: thumbData?.width || i.width, height: thumbData?.height || i.height });
+                        // ITALIANO: con il segno dei tag delle trigger della foto da cui nasce (vedi portaSegno): senza,
+                        //           un tag uguale alla trigger scritto a mano veniva preso per della trigger.
+                        // ENGLISH: with the trigger-tag mark of the photo it comes from (see portaSegno): without it,
+                        //          a tag equal to the trigger typed by hand was taken for the trigger's.
+                        if (!rifatte.has(i)) rifatte.set(i, portaSegno(i, { ...i, file: fresh, thumb: thumbData?.url || i.thumb, width: thumbData?.width || i.width, height: thumbData?.height || i.height }, tagDelleTriggerRef.current));
                         return rifatte.get(i);
                     };
                     isUndoRedoAction.current = true;
@@ -5163,7 +5296,9 @@ export default function App() {
         const allinea = (img: any, presenti?: Set<any>) => {
             const a = allineate.get(img.id);
             if (!a || img !== a.prima || (presenti && !presenti.has(a.fonte))) return img;
-            return { ...img, tags: [...a.nuovi.tags], originalTags: [...a.nuovi.originalTags] };
+            // ITALIANO: con il segno dei tag delle trigger di prima, ristretto ai tag nuovi (vedi portaSegno).
+            // ENGLISH: with the earlier trigger-tag mark, narrowed to the new tags (see portaSegno).
+            return portaSegno(img, { ...img, tags: [...a.nuovi.tags], originalTags: [...a.nuovi.originalTags] }, tagDelleTriggerRef.current);
         };
         return () => {
             if (allineate.size === 0) return;
@@ -7134,23 +7269,102 @@ export default function App() {
         const removed = globalTriggers.filter(t => !newGlobalTags.includes(t));
         globalTriggersRef.current = newGlobalTags;
         setGlobalTriggers(newGlobalTags);
+        // ITALIANO: i tag di una foto con le trigger cambiate; `trigger` = il riquadro dopo il cambio,
+        //           `togli` = i tag che escono dalla foto (di solito le trigger tolte).
+        // ENGLISH: a photo's tags with the triggers changed; `trigger` = the box after the change,
+        //          `togli` = the tags that leave the photo (usually the removed triggers).
+        const conTrigger = (tags: string[], trigger: string[], togli: string[] = removed) => {
+            let updatedTags = [...tags];
+            added.forEach(tag => { if (!updatedTags.includes(tag)) updatedTags.unshift(tag); });
+            togli.forEach(tag => { updatedTags = updatedTags.filter(t => t !== tag); });
+            // ITALIANO: la trigger "OHWX" su una foto che ha "ohwx" non diventa un secondo tag.
+            // ENGLISH: the trigger "OHWX" on a photo that has "ohwx" does not become a second tag.
+            updatedTags = uniqueTagsIgnoringCase(updatedTags, trigger);
+            return [
+                ...trigger.filter(t => updatedTags.includes(t)),
+                ...updatedTags.filter(t => !trigger.includes(t))
+            ];
+        };
         if (images.length > 0) {
-            setImages(prev => prev.map(img => {
-                let updatedTags = [...img.tags];
-                added.forEach(tag => { if (!updatedTags.includes(tag)) updatedTags.unshift(tag); });
-                removed.forEach(tag => { updatedTags = updatedTags.filter(t => t !== tag); });
-                // ITALIANO: la trigger "OHWX" su una foto che ha "ohwx" non diventa un secondo tag.
-                // ENGLISH: the trigger "OHWX" on a photo that has "ohwx" does not become a second tag.
-                updatedTags = uniqueTagsIgnoringCase(updatedTags, newGlobalTags);
-                
-                const orderedTags = [
-                    ...newGlobalTags.filter(t => updatedTags.includes(t)),
-                    ...updatedTags.filter(t => !newGlobalTags.includes(t))
-                ];
-                
-                return { ...img, tags: orderedTags };
-            }));
+            setImages(prev => prev.map(img => ({ ...img, tags: conTrigger(img.tags, newGlobalTags) })));
+            return;
         }
+        // ITALIANO: a galleria vuota niente passo (sarebbe vuoto e taglierebbe i passi da rifare), ma il
+        //           cambio vale per tutti i passi, come per l'elenco dei tag del progetto: le trigger
+        //           aggiunte entrano nel riquadro e nelle foto di ogni passo, quelle tolte ne escono.
+        //           Prima Ctrl+Shift+Z (o Ctrl+Z) verso un passo con foto rimetteva il riquadro salvato
+        //           li', e una trigger scritta o tolta a galleria vuota tornava com'era senza avviso.
+        //           Le foto che non cambiano restano lo STESSO oggetto.
+        // ENGLISH: with an empty gallery no step (it would be empty and cut the steps to redo), but the
+        //          change holds for every step, as for the project tag list: the added triggers go into
+        //          the box and the photos of each step, the removed ones leave them. Ctrl+Shift+Z (or
+        //          Ctrl+Z) to a step with photos used to put back the box saved there, and a trigger
+        //          typed or removed with an empty gallery went back to how it was with no notice.
+        //          Photos that do not change stay the SAME object.
+        // ITALIANO: il riquadro di ogni passo senza badare alle maiuscole, come l'elenco dei tag del
+        //           progetto: «Foo» tolta e «foo» scritta finivano tutte e due nel riquadro di un passo, e
+        //           Ctrl+Z mostrava ["Foo","foo"]. Di ogni trigger resta la grafia che il passo aveva gia'.
+        // ENGLISH: each step's box regardless of case, like the project tag list: "Foo" removed and
+        //          "foo" typed both ended up in a step's box, and Ctrl+Z showed ["Foo","foo"]. Each
+        //          trigger keeps the spelling the step already had.
+        if (added.length === 0 && removed.length === 0) return;
+        const triggerPrima = triggerHistoryRef.current;
+        const triggerPassi = triggerPrima.map(delPasso =>
+            uniqueTagsIgnoringCase([...delPasso.filter(t => !hasTagIgnoringCase(removed, t)), ...added]));
+        triggerHistoryRef.current = triggerPassi;
+        // ITALIANO: una trigger tolta esce dalle foto di un passo solo dove era li' COME TRIGGER: messa
+        //           dalla trigger (all'import, scritta dopo, o a galleria vuota) e non gia' nel .txt della
+        //           foto o messa come tag normale. Questo cambio non e' un passo e Ctrl+Z non lo disfa: prima
+        //           un tag uguale gia' nel .txt (o scritto a mano) spariva da ogni passo senza rimedio.
+        //           Quali tag di ogni foto di ogni passo ha messo una trigger lo dice segnaTagDelleTrigger,
+        //           calcolato sui passi COM'ERANO prima di questo cambio; poi le foto nuove si segnano qui:
+        //           restano della trigger i suoi tag di prima meno quelli tolti, piu' le trigger aggiunte
+        //           che la foto non aveva. Prima l'origine si ricavava a ritroso dal passo prima, e una
+        //           trigger scritta a galleria vuota (che compare anche nei passi di prima) faceva credere
+        //           della trigger il tag uguale scritto a mano dopo; e dopo un salvataggio, in una
+        //           cronologia di oltre 50 passi, originalTags conteneva gia' la trigger e non usciva quasi
+        //           da nessun passo.
+        // ENGLISH: a removed trigger leaves a step's photos only where it was there AS A TRIGGER: put by
+        //          the trigger (at import, typed later, or with an empty gallery) and not already in the
+        //          photo's .txt or added as an ordinary tag. This change is no step and Ctrl+Z does not
+        //          undo it: an equal tag already in the .txt (or typed by hand) used to vanish from every
+        //          step with no remedy.
+        //          Which tags of each photo of each step a trigger put there is told by
+        //          segnaTagDelleTrigger, worked out on the steps AS THEY WERE before this change; then the
+        //          new photos are marked here: the trigger keeps its earlier tags minus the removed ones,
+        //          plus the added triggers the photo did not have. The origin used to be worked out
+        //          backwards from the previous step, and a trigger typed with an empty gallery (which shows
+        //          up in the earlier steps too) made the equal tag typed by hand later look like the
+        //          trigger's; and after a save, in a history over 50 steps, originalTags already held the
+        //          trigger and it left almost no step.
+        setHistory(prev => {
+            const segnati = tagDelleTriggerRef.current;
+            segnaTagDelleTrigger(prev, triggerPrima, globalTriggers, segnati, txtAllImportRef.current);
+            const segniUguali = new Map<string, string[]>();
+            return prev.map((passo, i) => {
+                const trigger = triggerPassi[i] || newGlobalTags;
+                return passo.map(img => {
+                    // ITALIANO: i tag tolti con la grafia della foto (conTrigger li toglie cosi' come sono).
+                    // ENGLISH: the removed tags with the photo's spelling (conTrigger removes them as they are).
+                    const segno = segnati.get(img) || [];
+                    const dellaTrigger = segno.length === 0 ? segno
+                        : img.tags.filter(t => hasTagIgnoringCase(removed, t) && hasTagIgnoringCase(segno, t));
+                    const tags = conTrigger(img.tags, trigger, dellaTrigger);
+                    if (tags.length === img.tags.length && tags.every((t, k) => t === img.tags[k])) return img;
+                    const restano = img.tags.filter(t => !dellaTrigger.includes(t));
+                    const nuova = { ...img, tags };
+                    // ITALIANO: segni uguali condividono lo stesso array (migliaia di foto per 50 passi).
+                    // ENGLISH: equal marks share the same array (thousands of photos times 50 steps).
+                    const resta = dellaTrigger.length === 0 ? segno : segno.filter(t => !hasTagIgnoringCase(dellaTrigger, t));
+                    const messe = added.filter(t => !hasTagIgnoringCase(restano, t));
+                    const nuovoSegno = messe.length === 0 ? resta : [...resta, ...messe];
+                    const chiave = nuovoSegno.join('\u0000');
+                    if (!segniUguali.has(chiave)) segniUguali.set(chiave, nuovoSegno);
+                    segnati.set(nuova, segniUguali.get(chiave) as string[]);
+                    return nuova;
+                });
+            });
+        });
     };
 
     useEffect(() => { soundManager.enabled = soundEnabled; }, [soundEnabled]);
@@ -7803,7 +8017,11 @@ export default function App() {
                                 // ENGLISH: active but no AI with the right token has shown up yet: red ("attesa"). The
                                 //          real fault is told apart by the triangle in place of the dot.
                                 const stato = mcpStato.errore === 'porta' || mcpStato.errore === 'avvio' ? 'errore' : !mcpStato.attivo ? 'partenza' : mcpAlLavoro ? 'lavoro' : !mcpStato.ultimoContatto ? 'attesa' : 'ascolto';
-                                const testo = { errore: t.mcpLightError, partenza: t.mcpTitle, lavoro: t.mcpLightBusy, attesa: t.mcpLightWaiting, ascolto: t.mcpLightOn }[stato];
+                                // ITALIANO: un'estensione di Claude Desktop vecchia si dice nel titolo e con un segno sul pulsante,
+                                //           senza cambiare il colore: il verde resta solo per il contatto di un'AI.
+                                // ENGLISH: an old Claude Desktop extension is told in the title and with a mark on the button,
+                                //          without changing the colour: green stays only for an AI's contact.
+                                const testo = { errore: t.mcpLightError, partenza: t.mcpTitle, lavoro: t.mcpLightBusy, attesa: t.mcpLightWaiting, ascolto: t.mcpLightOn }[stato] + (ponteVecchio ? ` · ${t.mcpBridgeOldShort}` : '');
                                 const luce = { errore: '', partenza: 'bg-gray-400', lavoro: 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)] animate-pulse', attesa: 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]', ascolto: 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]' }[stato];
                                 return (
                                     <div className="relative" ref={mcpFinestraRef}>
@@ -7823,6 +8041,7 @@ export default function App() {
                                                 ? <AlertTriangle size={14} strokeWidth={2.5} className="shrink-0 text-red-500" />
                                                 : <span className={`w-3 h-3 rounded-full shrink-0 ${luce}`} />}
                                             <span className="font-semibold text-sm hidden sm:inline-block">MCP</span>
+                                            {ponteVecchio && <AlertTriangle data-mcp-luce-ponte size={12} strokeWidth={2.5} className="shrink-0 text-amber-500" />}
                                         </button>
                                         {mcpFinestraAperta && (
                                             <div data-mcp-finestra className={`absolute right-0 mt-2 w-80 max-h-[calc(100vh-8.5rem)] overflow-y-auto overscroll-contain ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} rounded-2xl shadow-xl border p-4 z-50 animate-in fade-in slide-in-from-top-2`}>

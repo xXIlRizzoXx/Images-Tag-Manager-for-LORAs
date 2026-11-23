@@ -243,7 +243,7 @@ try {
     dice('il pulsante della guida sta fra i dati MCP (Impostazioni e finestrella)', true, /data-mcp-guida-claude onClick=\{\(\) => setAiuto\('claudeDesktop'\)\}/.test(app));
     dice('la finestra di spiegazione mostra la guida', true, app.includes("{aiuto === 'claudeDesktop' && guidaClaude()}"));
     dice('la guida ha il pulsante che salva il file e quello che copia la voce', [true, true],
-        [/data-mcp-salva-estensione onClick=\{salvaEstensioneClaude\}/.test(app), /data-mcp-copia-voce onClick=\{\(\) => copiaMcp\(voceMcpDesktop\(\)\)\}/.test(app)]);
+        [/data-mcp-salva-estensione onClick=\{salvaEstensioneClaude\}/.test(app), /data-mcp-copia-voce onClick=\{\(\) => copiaMcp\(voceMcpDesktop\(\), 'voce'\)\}/.test(app)]);
     const da = app.indexOf('    const indirizzoMcp = ');
     const a = app.indexOf('    const salvaEstensioneClaude = ');
     const corpoVoce = (await esbuild.transform(`export default (mcpStato) => {\n${app.slice(da, a)}\n    return voceMcpDesktop();\n};`, { loader: 'ts', format: 'esm' })).code;
