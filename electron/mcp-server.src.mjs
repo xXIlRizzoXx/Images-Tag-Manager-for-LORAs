@@ -156,6 +156,37 @@ const leggiCorpo = (req) => new Promise((risolvi, rifiuta) => {
     req.on('error', rifiuta);
 });
 
+// ITALIANO: la richiesta viene dal ponte dell'estensione per Claude Desktop (electron/claude-bridge.cjs)?
+//           Risponde { impronta } oppure null. Il ponte di oggi manda X-ITM-Bridge (l'impronta del suo
+//           file); un valore che non e' un'impronta vale come impronta vuota, cioe' "ponte vecchio".
+//           I ponti di prima della 2.0.4 non la mandano, e si riconoscono in due modi sicuri: il loro
+//           controllo porta X-ITM-Check, che manda solo il ponte; la presentazione di Claude Desktop
+//           (initialize con clientInfo "claude-ai") arriva SENZA User-Agent, perche' il ponte usa http di
+//           Node. mcp-remote, Claude Code, Cursor e gli altri client usano fetch o librerie che mandano
+//           sempre un User-Agent: non sono il ponte, anche quando mcp-remote si presenta come claude-ai.
+//           Le altre richieste di un ponte vecchio (tools/call...) non si riconoscono: per questo il
+//           ponte visto resta ricordato finche' il programma e' aperto (main.cjs).
+// ENGLISH: does the request come from the Claude Desktop extension's bridge (electron/claude-bridge.cjs)?
+//          Answers { impronta } or null. Today's bridge sends X-ITM-Bridge (its file's fingerprint); a
+//          value that is not a fingerprint counts as an empty fingerprint, i.e. "old bridge". Bridges
+//          older than 2.0.4 do not send it, and are recognised in two safe ways: their check carries
+//          X-ITM-Check, which only the bridge sends; Claude Desktop's introduction (initialize with
+//          clientInfo "claude-ai") arrives WITHOUT a User-Agent, because the bridge uses Node's http.
+//          mcp-remote, Claude Code, Cursor and the other clients use fetch or libraries that always send
+//          a User-Agent: they are not the bridge, even when mcp-remote introduces itself as claude-ai.
+//          An old bridge's other requests (tools/call...) are not recognised: that is why the bridge
+//          seen stays remembered while the program is open (main.cjs).
+const IMPRONTA_PONTE = /^[0-9a-f]{16}$/;
+export const riconosciPonte = (intestazioni, corpo) => {
+    const h = intestazioni || {};
+    const dichiarata = h['x-itm-bridge'];
+    if (dichiarata !== undefined) return { impronta: typeof dichiarata === 'string' && IMPRONTA_PONTE.test(dichiarata) ? dichiarata : '' };
+    if (h['x-itm-check'] === '1') return { impronta: '' };
+    const presentazione = corpo && !Array.isArray(corpo) && corpo.method === 'initialize' && corpo.params && corpo.params.clientInfo;
+    if (h['user-agent'] === undefined && presentazione && presentazione.name === 'claude-ai') return { impronta: '' };
+    return null;
+};
+
 const rispondi = (res, codice, messaggio) => {
     if (res.headersSent) return;
     res.writeHead(codice, { 'Content-Type': 'application/json' });
@@ -171,7 +202,13 @@ const rispondi = (res, codice, messaggio) => {
 //          "Stateless" mode: every request gets its own server and transport, so no line stays
 //          open and "an AI is connected" can only be told from the requests: `contatto`
 //          (optional) is called on every request with the right token.
-export const avviaServerMcp = ({ porta, codice, chiedi, versione, contatto }) => new Promise((risolvi, rifiuta) => {
+// ITALIANO: `ponte` (facoltativo) si chiama con { impronta } per ogni richiesta col codice giusto che
+//           viene dal ponte dell'estensione per Claude Desktop (vedi riconosciPonte), anche per il suo
+//           controllo, che invece non conta come contatto.
+// ENGLISH: `ponte` (optional) is called with { impronta } for every request with the right token that
+//          comes from the Claude Desktop extension's bridge (see riconosciPonte), its check included,
+//          which instead does not count as a contact.
+export const avviaServerMcp = ({ porta, codice, chiedi, versione, contatto, ponte }) => new Promise((risolvi, rifiuta) => {
     const httpServer = http.createServer(async (req, res) => {
         try {
             const percorso = String(req.url || '').split('?')[0];
@@ -194,6 +231,10 @@ export const avviaServerMcp = ({ porta, codice, chiedi, versione, contatto }) =>
             // ENGLISH: the Claude extension bridge's check is not an AI showing up.
             if (typeof contatto === 'function' && req.headers['x-itm-check'] !== '1') { try { contatto(); } catch (_) { } }
             const corpo = await leggiCorpo(req);
+            if (typeof ponte === 'function') {
+                const visto = riconosciPonte(req.headers, corpo);
+                if (visto) { try { ponte(visto); } catch (_) { } }
+            }
             // ITALIANO: il trasporto "web standard" della libreria, con la risposta scritta qui. Il
             //           convertitore Node incluso nella libreria, una volta impacchettato, dichiarava
             //           "chunked" senza dividere il corpo, e i client rifiutavano la risposta.

@@ -1158,6 +1158,28 @@ const segnaContattoMcp = (giro) => {
     mcpUltimoAvviso = ora;
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('mcp:status', statoMcp());
 };
+// ITALIANO: il ponte dell'estensione per Claude Desktop visto dal server (vedi riconosciPonte in
+//           electron/mcp-server.src.mjs), con la sua impronta ('' = ponte di prima della 2.0.4). La
+//           pagina la confronta con quella del ponte che salverebbe oggi e avvisa se va ritrascinato.
+//           NON si azzera spegnendo il server o cambiando il codice: l'estensione installata in Claude
+//           resta la stessa, e di un ponte vecchio si riconoscono solo alcune richieste. Non tocca
+//           l'ultimo contatto: il semaforino non diventa verde per questo. La finestra si avvisa solo
+//           quando il ponte cambia, non a ogni richiesta.
+// ENGLISH: the Claude Desktop extension bridge seen by the server (see riconosciPonte in
+//          electron/mcp-server.src.mjs), with its fingerprint ('' = bridge older than 2.0.4). The page
+//          compares it with the one of the bridge it would save today and warns if it must be dragged
+//          in again. It is NOT cleared when the server stops or the token changes: the extension
+//          installed in Claude stays the same, and only some requests of an old bridge are recognised.
+//          It does not touch the last contact: the light does not turn green for it. The window is
+//          told only when the bridge changes, not on every request.
+let mcpPonte = null;
+const segnaPonteMcp = (giro, visto) => {
+    if (giro !== mcpGiro || !visto) return;
+    const impronta = String(visto.impronta || '');
+    const cambiato = !mcpPonte || mcpPonte.impronta !== impronta;
+    mcpPonte = { impronta, visto: Date.now() };
+    if (cambiato && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('mcp:status', statoMcp());
+};
 
 const chiediAllaFinestra = (strumento, argomenti) => new Promise((risolvi) => {
     if (!mainWindow || mainWindow.isDestroyed()) {
@@ -1184,7 +1206,7 @@ ipcMain.on('mcp:response', (event, messaggio) => {
 });
 const statoMcp = () => {
     const c = leggiMcp();
-    return { acceso: c.acceso, attivo: mcpServer !== null, porta: MCP_PORTA, codice: c.codice, errore: mcpErrore, ultimoContatto: mcpUltimoContatto };
+    return { acceso: c.acceso, attivo: mcpServer !== null, porta: MCP_PORTA, codice: c.codice, errore: mcpErrore, ultimoContatto: mcpUltimoContatto, ponte: mcpPonte };
 };
 const fermaMcp = async () => {
     const s = mcpServer;
@@ -1210,7 +1232,7 @@ const avviaMcp = async () => {
     try {
         const { avviaServerMcp } = require('./mcp-server.cjs');
         const giro = mcpGiro;
-        mcpServer = await avviaServerMcp({ porta: MCP_PORTA, codice: c.codice, chiedi: chiediAllaFinestra, versione: appVersion, contatto: () => segnaContattoMcp(giro) });
+        mcpServer = await avviaServerMcp({ porta: MCP_PORTA, codice: c.codice, chiedi: chiediAllaFinestra, versione: appVersion, contatto: () => segnaContattoMcp(giro), ponte: (visto) => segnaPonteMcp(giro, visto) });
     } catch (e) {
         mcpServer = null;
         // ITALIANO: 'porta' = un altro programma usa gia' la porta (EADDRINUSE) oppure Windows l'ha riservata
