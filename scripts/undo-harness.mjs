@@ -175,7 +175,10 @@ const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedF
     //           all'import, i tag messi dalle trigger (vedi segnaTagDelleTrigger in historyUtils).
     // ENGLISH: to remove a trigger with an empty gallery only where it was there as a trigger: the tags of the
     //          .txt read at import, the tags put by the triggers (see segnaTagDelleTrigger in historyUtils).
-    'segnaTagDelleTrigger', 'txtAllImportRef', 'tagDelleTriggerRef'];
+    'segnaTagDelleTrigger', 'txtAllImportRef', 'tagDelleTriggerRef',
+    // ITALIANO: e quella che segna le foto di un passo nuovo quando entra nella cronologia.
+    // ENGLISH: and the one that marks the photos of a new step as it comes into the history.
+    'segnaPassoNuovo'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...Object.keys(PEZZI), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport', 'effettoSelezione', 'effettoElenco', 'effettoDomanda',
     ...(visualizzatore ? ['effettoVisualizzatore'] : []), ...(conferma ? ['confermaSovrascrittura'] : []),
@@ -283,7 +286,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         // ENGLISH: like chiudiFinestraSeRichiesto: the window closes only if the question came from the X.
         refs.isSavingRef, () => { if (!refs.chiusuraFinestraRef.current) return; refs.chiusuraFinestraRef.current = false; r.finestreChiuse++; },
         refs.chiusuraFinestraRef, C.hasTagIgnoringCase,
-        H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef));
+        H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef, H.segnaPassoNuovo));
     // ITALIANO: il montaggio (galleria vuota), poi l'import.
     // ENGLISH: the mount (empty gallery), then the import.
     render().effettoCronologia();

@@ -136,7 +136,10 @@ const NOMI = ['images', 'trashedImages', 'history', 'historyIndex', 'ultimoSvuot
     'mcpFineRef',
     // ITALIANO: l'elenco dei tag del progetto di ogni passo (la cronologia, Ctrl+Z e Annulla lo svuotamento).
     // ENGLISH: each step's project tag list (the history, Ctrl+Z and Undo the emptying).
-    'customTagsHistoryRef', 'customProjectTagsRef', 'elencoRegistratoRef'];
+    'customTagsHistoryRef', 'customProjectTagsRef', 'elencoRegistratoRef',
+    // ITALIANO: l'effetto della cronologia segna i tag messi dalle trigger quando un passo entra (segnaPassoNuovo).
+    // ENGLISH: the history effect marks the tags put by the triggers as a step comes in (segnaPassoNuovo).
+    'segnaPassoNuovo', 'tagDelleTriggerRef', 'txtAllImportRef'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...FUNZIONI, ...nomiFacoltativi, 'handleUndo', ...(redo ? ['handleRedo'] : []), 'effettoCronologia', 'effettoDisco'].join(', ') + ' };');
 
@@ -224,7 +227,8 @@ export const creaApp = (immagini, { api = null } = {}) => {
     const refs = { imagesRef: { current: immagini }, isUndoRedoAction: { current: false }, fotoChiuseRef: { current: new Map() }, ripristinoInCorsoRef: { current: false }, discoNotoRef: { current: new Map() },
         globalTriggersRef: { current: [] }, triggerHistoryRef: { current: [] }, progettoGenRef: { current: 0 },
         aiCancelRequestedRef: { current: false }, aiAbortControllerRef: { current: null }, svuotamentoInCorsoRef: { current: false },
-        customTagsHistoryRef: { current: [] }, customProjectTagsRef: { current: [] }, elencoRegistratoRef: { current: [] } };
+        customTagsHistoryRef: { current: [] }, customProjectTagsRef: { current: [] }, elencoRegistratoRef: { current: [] },
+        tagDelleTriggerRef: { current: new WeakMap() }, txtAllImportRef: { current: new Map() } };
     const nulla = () => { };
     const memoria = { getItem: () => null, setItem: nulla, removeItem: nulla };
     const coda = [];
@@ -266,7 +270,8 @@ export const creaApp = (immagini, { api = null } = {}) => {
         (f) => f, finestra, url, quieto, G.backupDopoChiusura || nulla, stato.isEmptyingTrash,
         H.addPhotosToHistory || ((h) => h),
         S.parseSidecarText, S.tagDopoEditor, nulla, nulla, S.txtNonLettoInVigore || (() => false), refs.svuotamentoInCorsoRef, { current: null },
-        refs.customTagsHistoryRef, refs.customProjectTagsRef, refs.elencoRegistratoRef);
+        refs.customTagsHistoryRef, refs.customProjectTagsRef, refs.elencoRegistratoRef,
+        H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef);
     // ITALIANO: il montaggio: l'effetto della cronologia gira una volta con l'elenco iniziale.
     // ENGLISH: the mount: the history effect runs once with the initial list.
     render().effettoCronologia();
