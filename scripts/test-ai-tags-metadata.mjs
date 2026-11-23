@@ -24,6 +24,7 @@
 import * as esbuild from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import zlib from 'node:zlib';
 
 const radice = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -208,7 +209,10 @@ const chunk = (tipo, corpo) => B(be32(Buffer.from(corpo).length), tipo, corpo, [
 {
     const FIRMA = B([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
     const IHDR = chunk('IHDR', B(be32(16), be32(16), [8, 6, 0, 0, 0]));
-    const ICCP = chunk('iCCP', B('icc\0\0', 'profilo'));
+    // ITALIANO: un profilo colore vero (il piu' piccolo che libpng accetta), compresso, col nome di serie.
+    // ENGLISH: a real colour profile (the smallest libpng accepts), compressed, with the standard name.
+    const profilo = Buffer.alloc(132); profilo.writeUInt32BE(132, 0); profilo.write('mntrRGB XYZ ', 12, 'latin1'); profilo.write('acsp', 36, 'latin1');
+    const ICCP = chunk('iCCP', B('ICC Profile\0\0', zlib.deflateSync(profilo)));
     const PHYS = chunk('pHYs', B(be32(2835), be32(2835), [1]));
     const IDAT = chunk('IDAT', B([0x78, 0x9C, 1, 2, 3]));
     const IEND = chunk('IEND', B([]));
@@ -231,7 +235,9 @@ const chunk = (tipo, corpo) => B(be32(Buffer.from(corpo).length), tipo, corpo, [
     const FIRMA = B([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
     const IHDR = chunk('IHDR', B(be32(16), be32(16), [8, 6, 0, 0, 0]));
     const TESTO = chunk('tEXt', B('Author\0', AUTORE));
-    const IDAT = chunk('IDAT', B([0x78, 0x9C, 1, 2, 3, 4, 5, 6, 7, 8]));
+    // ITALIANO: un flusso zlib vero con i byte dell'immagine 16x16 RGBA (16 righe da 1 + 64 byte).
+    // ENGLISH: a real zlib stream with the bytes of the 16x16 RGBA image (16 rows of 1 + 64 bytes).
+    const IDAT = chunk('IDAT', zlib.deflateSync(Buffer.alloc(16 * 65, 7)));
     const IDAT2 = chunk('IDAT', B([9, 10, 11, 12, 13, 14, 15, 16]));
     const r1 = await invia(B(FIRMA, IHDR, TESTO, IDAT), 'senza-iend.png', 'image/png');
     dice('PNG senza IEND (parti complete): parte, senza i testi', !!r1.dati && r1.dati.equals(B(FIRMA, IHDR, IDAT)),
@@ -264,7 +270,10 @@ const riff = (...chunks) => { const corpo = B('WEBP', ...chunks); return B('RIFF
 {
     const VP8X = (flag) => wchunk('VP8X', B([flag, 0, 0, 0], [15, 0, 0], [15, 0, 0]));
     const ICCP = wchunk('ICCP', B('profilo'));
-    const VP8 = wchunk('VP8 ', B([1, 2, 3, 4, 5]));
+    // ITALIANO: immagini vere (libwebp 1.6): la pulizia legge davvero i flussi VP8 e VP8L.
+    // ENGLISH: real images (libwebp 1.6): the cleaning really reads the VP8 and VP8L streams.
+    const VP8 = wchunk('VP8 ', Buffer.from('d001009d012a1000100002c04c25a400023612dd42320000fef93d64abd32ed889974a9a71f683f45d172352edea437244485561843d0e1314853adfe1d8ef15090554e7db0b123d6084a3ce30bf87cc1eab18340000', 'hex'));
+    const VP8L_DISPARI = Buffer.from('2f014000001f202448438dec358504642ad15d232420538d6c99f98f3f0554403640992acc22fa1f1f', 'hex'); // 41 byte / bytes
     const file = riff(VP8X(0x20 | 0x08 | 0x04), ICCP, VP8, wchunk('EXIF', exifConOrientamento(6).subarray(6)), wchunk('XMP ', B('<x:xmpmeta>', STORIA)));
     const r = await invia(file, 'foto.webp', 'image/webp');
     dice('la richiesta parte', r.chiamate === 1 && !r.errore, String(r.errore));
@@ -276,17 +285,17 @@ const riff = (...chunks) => { const corpo = B('WEBP', ...chunks); return B('RIFF
     dice('un WebP semplice parte identico', !!r2.dati && r2.dati.equals(semplice));
     // ITALIANO: la lunghezza RIFF conta il byte di riempimento finale, ma il file finisce prima.
     // ENGLISH: the RIFF size counts the final pad byte, but the file ends before it.
-    const dispari = riff(VP8X(0x20 | 0x08), wchunk('VP8 ', B([1, 2, 3, 4, 5, 6])), wchunk('EXIF', B('Exif ', GPS, 'x')));
+    const dispari = riff(VP8X(0x20 | 0x08), VP8, wchunk('EXIF', B('Exif ', GPS, 'x')));
     const r3 = await invia(dispari.subarray(0, dispari.length - 1), 'senza-pad.webp', 'image/webp');
     dice('WebP con la lunghezza RIFF che conta il byte finale mancante (EXIF in coda): parte, senza EXIF',
-        !!r3.dati && contieneSegreto(r3.dati).length === 0 && r3.dati.equals(riff(VP8X(0x20), wchunk('VP8 ', B([1, 2, 3, 4, 5, 6])))),
+        !!r3.dati && contieneSegreto(r3.dati).length === 0 && r3.dati.equals(riff(VP8X(0x20), VP8)),
         String(r3.errore || r3.dati?.toString('hex')));
-    const dispari2 = riff(VP8X(0x20), wchunk('VP8 ', B([1, 2, 3, 4, 5])));
+    const dispari2 = riff(VP8X(0x20), wchunk('VP8L', VP8L_DISPARI));
     const r3b = await invia(dispari2.subarray(0, dispari2.length - 1), 'senza-pad-vp8.webp', 'image/webp');
     dice('WebP con l\'immagine dispari in coda e il byte finale mancante: parte con tutti i pixel',
-        !!r3b.dati && r3b.dati.subarray(0, 4).toString('latin1') === 'RIFF' && r3b.dati.includes(B('VP8 ', le32(5), [1, 2, 3, 4, 5])),
+        !!r3b.dati && r3b.dati.subarray(0, 4).toString('latin1') === 'RIFF' && r3b.dati.includes(B('VP8L', le32(41), VP8L_DISPARI)),
         String(r3b.errore || r3b.dati?.toString('hex')));
-    const pari = riff(VP8X(0x20), wchunk('VP8 ', B([1, 2, 3, 4, 5, 6, 7, 8])));
+    const pari = riff(VP8X(0x20), VP8);
     const r4 = await invia(pari.subarray(0, pari.length - 1), 'pari-tagliata.webp', 'image/webp');
     dice('WebP con un byte di pixel mancante (lunghezza pari): errore, e a Google non parte niente', !!r4.errore && r4.chiamate === 0);
     const r5 = await invia(pari.subarray(0, pari.length - 3), 'tagliata.webp', 'image/webp');

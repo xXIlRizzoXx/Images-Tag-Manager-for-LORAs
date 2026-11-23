@@ -25,6 +25,7 @@
 import * as esbuild from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import zlib from 'node:zlib';
 
 const radice = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const uscita = await esbuild.build({
@@ -137,7 +138,7 @@ const IEND = chunk('IEND', B([]));
     const normale = B(FIRMA, IHDR6, chunk('gAMA', B(be32(45455))), chunk('pHYs', B(be32(2835), be32(2835), [1])), chunk('bKGD', B(be16(0), be16(0), be16(0))), IDAT, IEND);
     confronta('PNG normale (gAMA, pHYs, bKGD): parte identico', pulisci(normale).dati, normale);
     const animato = B(FIRMA, IHDR6, chunk('acTL', B(be32(2), be32(0))), chunk('fcTL', B(be32(0), Array(22).fill(0))), IDAT,
-        chunk('fcTL', B(be32(1), Array(22).fill(0))), chunk('fdAT', B(be32(2), [1, 2, 3])), IEND);
+        chunk('fcTL', B(be32(1), Array(22).fill(0))), chunk('fdAT', B(be32(2), [0x78, 0x9C, 1])), IEND);
     confronta('PNG animato (acTL, fcTL, fdAT): parte identico', pulisci(animato).dati, animato);
 }
 
@@ -146,7 +147,12 @@ console.log('\n--- WebP ---');
 const wchunk = (tipo, corpo) => { const c = Buffer.from(corpo); return B(tipo, le32(c.length), c, c.length & 1 ? [0] : []); };
 const riff = (...chunks) => { const corpo = B('WEBP', ...chunks); return B('RIFF', le32(corpo.length), corpo); };
 const campiVp8x = (flag) => B([flag, 0, 0, 0], [15, 0, 0], [15, 0, 0]);
-const VP8 = wchunk('VP8 ', B([1, 2, 3, 4, 5, 6]));
+// ITALIANO: immagini vere (libwebp 1.6, 16x16 e 2x2): la pulizia legge davvero i flussi VP8 e VP8L.
+// ENGLISH: real images (libwebp 1.6, 16x16 and 2x2): the cleaning really reads the VP8 and VP8L streams.
+const hex = (h) => Buffer.from(h, 'hex');
+const VP8 = wchunk('VP8 ', hex('d001009d012a1000100002c04c25a400023612dd42320000fef93d64abd32ed889974a9a71f683f45d172352edea437244485561843d0e1314853adfe1d8ef15090554e7db0b123d6084a3ce30bf87cc1eab18340000'));
+const VP8_2X2 = wchunk('VP8 ', hex('b001009d012a0200020002c04c25a40002f87438140000feccff80000000'));
+const ALFA_16 = hex('01b98ce87f8048db6666e667fe0d1d9e464cc004506bee02'); // ALPH metodo 1 / method 1
 {
     const CODA = 'VP8X-TAIL someone';
     const r = pulisci(riff(wchunk('VP8X', B(campiVp8x(0x20 | 0x08), CODA)), VP8, wchunk('EXIF', B('Exif gps'))));
@@ -179,6 +185,9 @@ const T = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; 
 const crc = (b) => { let c = 0xFFFFFFFF; for (const x of b) c = T[(c ^ x) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
 const chunkCrc = (tipo, corpo) => { const d = B(corpo); return B(be32(d.length), tipo, d, be32(crc(B(tipo, d)))); };
 const SEGRETO = 'SEGRETO prompt: masterpiece, Via Roma 12';
+// ITALIANO: il profilo colore piu' piccolo che libpng accetta: 132 byte di intestazione con la firma 'acsp'.
+// ENGLISH: the smallest colour profile libpng accepts: a 132-byte header with the 'acsp' signature.
+const PROFILO_MINIMO = (() => { const p = Buffer.alloc(132); p.writeUInt32BE(132, 0); p.write('mntrRGB XYZ ', 12, 'latin1'); p.write('acsp', 36, 'latin1'); return p; })();
 
 console.log('\n--- JPEG: marcatori riservati e FF 00 fuori dai dati ---');
 for (const m of [0xF0, 0xF7, 0xFD, 0xDE, 0xDF, 0xC8, 0x02, 0xBF]) {
@@ -229,9 +238,11 @@ const PLTE_TESTO = chunk('PLTE', B(SEGRETO, 'xx')); // 42 byte = 14 colori / 14 
     confronta('caso vicino: tRNS di 2 byte in grigio parte identico', pulisci(grigio).dati, grigio);
     const rgb = B(FIRMA, IHDR(2), chunk('tRNS', B(be16(1), be16(2), be16(3))), IDAT, IEND);
     confronta('caso vicino: tRNS di 6 byte a colori pieni parte identico', pulisci(rgb).dati, rgb);
+    // ITALIANO: decisione del 23/11/2026: la tRNS piu' lunga si taglia ai colori della tavolozza.
+    // ENGLISH: decision of 23/11/2026: the longer tRNS is cut to the palette colours.
     const r = pulisci(B(FIRMA, IHDR3, PLTE, chunk('tRNS', B([1, 2], SEGRETO)), IDAT, IEND));
-    senza('tRNS piu\' lunga della tavolozza: non parte', r.dati, [SEGRETO]);
-    confronta('  senza tRNS il resto identico', r.dati, B(FIRMA, IHDR3, PLTE, IDAT, IEND));
+    senza('tRNS piu\' lunga della tavolozza: la parte in piu\' non parte', r.dati, [SEGRETO]);
+    confronta('  resta la tRNS dei 2 colori, con il CRC giusto', r.dati, B(FIRMA, IHDR3, PLTE, chunkCrc('tRNS', B([1, 2])), IDAT, IEND));
     const prima = pulisci(B(FIRMA, IHDR3, TRNS, PLTE, IDAT, IEND));
     confronta('tRNS prima della PLTE (libpng la ignora): non parte', prima.dati, B(FIRMA, IHDR3, PLTE, IDAT, IEND));
 }
@@ -263,7 +274,7 @@ const PLTE_TESTO = chunk('PLTE', B(SEGRETO, 'xx')); // 42 byte = 14 colori / 14 
     senza('gAMA, bKGD, sRGB, pHYs e sBIT della misura sbagliata (libpng le ignora): non partono', r.dati, [SEGRETO]);
     confronta('  il resto identico', r.dati, B(FIRMA, IHDR(2), IDAT, IEND));
     const giuste = B(FIRMA, IHDR(2), chunk('gAMA', B(be32(45455))), chunk('cHRM', B(Array(32).fill(1))), chunk('sRGB', B([0])), chunk('sBIT', B([8, 8, 8])),
-        chunk('bKGD', B(be16(1), be16(2), be16(3))), chunk('pHYs', B(be32(2835), be32(2835), [1])), chunk('iCCP', B('icc\0', [0], [0x78, 0x9C, 1])), IDAT, IEND);
+        chunk('bKGD', B(be16(1), be16(2), be16(3))), chunk('pHYs', B(be32(2835), be32(2835), [1])), chunk('iCCP', B('ICC Profile\0', [0], zlib.deflateSync(PROFILO_MINIMO))), IDAT, IEND);
     confronta('caso vicino: le stesse parti della misura giusta (e iCCP) partono identiche', pulisci(giuste).dati, giuste);
     const pal = B(FIRMA, IHDR3, PLTE, chunk('bKGD', B([1])), chunk('sBIT', B([8, 8, 8])), TRNS, IDAT, IEND);
     confronta('caso vicino: bKGD di 1 byte, sBIT di 3 e tRNS di 2 in un PNG a tavolozza partono identici', pulisci(pal).dati, pal);
@@ -275,13 +286,13 @@ const VP8L = wchunk('VP8L', B([0x2F, 1, 0, 0, 0]));
     const r = pulisci(riff(wchunk('VP8X', campiVp8x(0)), wchunk('ALPH', B([1], SEGRETO)), VP8));
     senza('ALPH senza il segno della trasparenza (libwebp non la usa): non parte', r.dati, [SEGRETO]);
     confronta('  il resto identico', r.dati, riff(wchunk('VP8X', campiVp8x(0)), VP8));
-    const conSegno = riff(wchunk('VP8X', campiVp8x(0x10)), wchunk('ALPH', B([1, 5, 6, 7])), VP8);
+    const conSegno = riff(wchunk('VP8X', campiVp8x(0x10)), wchunk('ALPH', ALFA_16), VP8);
     confronta('caso vicino: ALPH con il segno, prima della VP8, parte identica', pulisci(conSegno).dati, conSegno);
     const ALPH = wchunk('ALPH', B([1], SEGRETO));
     for (const [nome, file, atteso] of [
         ['ALPH prima di una VP8L (ha gia\' la sua trasparenza)', riff(wchunk('VP8X', campiVp8x(0x10)), ALPH, VP8L), riff(wchunk('VP8X', campiVp8x(0x10)), VP8L)],
         ['ALPH dopo la VP8', riff(wchunk('VP8X', campiVp8x(0x10)), VP8, ALPH), riff(wchunk('VP8X', campiVp8x(0x10)), VP8)],
-        ['una seconda ALPH', riff(wchunk('VP8X', campiVp8x(0x10)), wchunk('ALPH', B([1, 5, 6, 7])), ALPH, VP8), riff(wchunk('VP8X', campiVp8x(0x10)), wchunk('ALPH', B([1, 5, 6, 7])), VP8)],
+        ['una seconda ALPH', riff(wchunk('VP8X', campiVp8x(0x10)), wchunk('ALPH', ALFA_16), ALPH, VP8), riff(wchunk('VP8X', campiVp8x(0x10)), wchunk('ALPH', ALFA_16), VP8)],
         ['ALPH in un WebP animato (la trasparenza sta nei fotogrammi)', riff(wchunk('VP8X', campiVp8x(0x10 | 0x02)), wchunk('ANIM', B(Array(6).fill(0))), ALPH, wchunk('ANMF', B(Array(16).fill(0), VP8))),
             riff(wchunk('VP8X', campiVp8x(0x10 | 0x02)), wchunk('ANIM', B(Array(6).fill(0))), wchunk('ANMF', B(Array(16).fill(0), VP8)))],
     ]) {
@@ -292,10 +303,10 @@ const VP8L = wchunk('VP8L', B([0x2F, 1, 0, 0, 0]));
     // ITALIANO: tela 2x2: un'ALPH non compressa (metodo 0) usa 1 + 4 byte.
     // ENGLISH: 2x2 canvas: an uncompressed ALPH (method 0) uses 1 + 4 bytes.
     const tela2 = (flag) => B([flag, 0, 0, 0], [1, 0, 0], [1, 0, 0]);
-    const raw = pulisci(riff(wchunk('VP8X', tela2(0x10)), wchunk('ALPH', B([0], [9, 8, 7, 6], SEGRETO)), VP8));
+    const raw = pulisci(riff(wchunk('VP8X', tela2(0x10)), wchunk('ALPH', B([0], [9, 8, 7, 6], SEGRETO)), VP8_2X2));
     senza('ALPH non compressa con dei byte dopo larghezza x altezza: i byte in piu\' non partono', raw.dati, [SEGRETO]);
-    confronta('  resta l\'ALPH di 1 + 4 byte', raw.dati, riff(wchunk('VP8X', tela2(0x10)), wchunk('ALPH', B([0], [9, 8, 7, 6])), VP8));
-    const rawGiusta = riff(wchunk('VP8X', tela2(0x10)), wchunk('ALPH', B([0], [9, 8, 7, 6])), VP8);
+    confronta('  resta l\'ALPH di 1 + 4 byte', raw.dati, riff(wchunk('VP8X', tela2(0x10)), wchunk('ALPH', B([0], [9, 8, 7, 6])), VP8_2X2));
+    const rawGiusta = riff(wchunk('VP8X', tela2(0x10)), wchunk('ALPH', B([0], [9, 8, 7, 6])), VP8_2X2);
     confronta('caso vicino: ALPH non compressa della misura giusta parte identica', pulisci(rawGiusta).dati, rawGiusta);
 }
 {
