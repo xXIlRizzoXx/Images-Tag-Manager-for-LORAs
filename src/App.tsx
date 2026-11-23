@@ -17,7 +17,7 @@ import { eseguiStrumentoMcp, fotoPerMcp } from './utils/mcpBridge';
 import type { RispostaMcp } from './utils/mcpBridge';
 import { creaFineLavoroMcp } from './utils/mcpFineLavoro';
 import { creaEstensioneClaude, NOME_FILE_ESTENSIONE, improntaPonte, ponteDaAggiornare } from './utils/claudeExtension';
-import { copiaNegliAppunti, creaRiscontroCopia, type EsitoCopia, type RiscontroCopia } from './utils/riscontroCopia';
+import { copiaNegliAppunti, creaRiscontroCopia, statoPulsanteCopia, testoMotivoCopia, type EsitoCopia, type RiscontroCopia } from './utils/riscontroCopia';
 import type { McpStatus, McpRichiesta } from './electron';
 import { getTagCategory, getCategoryColor, getActiveCategoryColor } from './utils/tagCategorization';
 import { getGeminiTags, verifyGeminiApiKey, GEMINI_MODELS, normalizeModelId, getModelTier, classifyGeminiError, aggiornaModelloAutomatico, elencaModelliRemoti, confrontaVersioni, versioneDi, provaTuttiIModelli, ultimeGenerazioni } from './services/geminiService';
@@ -2074,34 +2074,39 @@ export default function App() {
     const riscontroCopiaRef = useRef<ReturnType<typeof creaRiscontroCopia> | null>(null);
     if (!riscontroCopiaRef.current) riscontroCopiaRef.current = creaRiscontroCopia(setRiscontroCopia);
     useEffect(() => () => { riscontroCopiaRef.current?.ferma(); }, []);
-    const motivoCopia = (esito: EsitoCopia) => (esito.ok ? '' : esito.motivo === 'vuoto' ? t.mcpCopyEmpty : esito.motivo === 'bloccato' ? t.mcpCopyDenied : t.mcpCopyFailed);
+    const motivoCopia = (esito: EsitoCopia) => testoMotivoCopia(esito, t);
     const copiaMcp = async (testo: string, chiave: ChiaveCopiaMcp) => {
         const esito = await copiaNegliAppunti(testo);
         riscontroCopiaRef.current?.segna(chiave, esito);
         if (esito.ok) showNotification(t.mcpCopied, 'success');
         else showNotification(motivoCopia(esito), 'error');
     };
-    const riscontroDi = (chiave: ChiaveCopiaMcp) => (riscontroCopia && riscontroCopia.chiave === chiave ? riscontroCopia : null);
-    // ITALIANO: i colori vincono su quelli del pulsante (!): verde riuscita, rosso fallita.
-    // ENGLISH: the colours win over the button's own (!): green success, red failure.
-    const coloreCopia = (chiave: ChiaveCopiaMcp) => {
-        const r = riscontroDi(chiave);
-        if (!r) return '';
-        return r.esito.ok ? ' !bg-emerald-600 !border-emerald-600 !text-white' : ' !bg-red-600 !border-red-600 !text-white';
-    };
+    // ITALIANO: lo stato di ogni pulsante viene da statoPulsanteCopia (src/utils/riscontroCopia.ts); i
+    //           colori vincono su quelli del pulsante (!): verde riuscita, rosso fallita.
+    // ENGLISH: each button's state comes from statoPulsanteCopia (src/utils/riscontroCopia.ts); the
+    //          colours win over the button's own (!): green success, red failure.
+    const statoCopia = (chiave: ChiaveCopiaMcp) => statoPulsanteCopia(riscontroCopia, chiave);
+    const coloreCopia = (chiave: ChiaveCopiaMcp) => statoCopia(chiave).classi;
     // ITALIANO: il contenuto del pulsante; la zona "aria-live" c'e' sempre, cosi' chi usa un lettore di
-    //           schermo sente «Copiato!» o il motivo quando cambia.
+    //           schermo sente «Copiato!» o il motivo quando cambia. `breve`: il pulsantino del codice,
+    //           solo icona, che da fallito dice la parola breve (il motivo va sotto: motivoCopiaFallita).
     // ENGLISH: the button's content; the "aria-live" area is always there, so screen reader users hear
-    //          "Copied!" or the reason when it changes.
-    const testoCopia = (chiave: ChiaveCopiaMcp, icona: React.ReactNode, testo: string) => {
-        const r = riscontroDi(chiave);
+    //          "Copied!" or the reason when it changes. `breve`: the token's small icon-only button,
+    //          which on failure says the short word (the reason goes below: motivoCopiaFallita).
+    const testoCopia = (chiave: ChiaveCopiaMcp, icona: React.ReactNode, testo: string, breve = false) => {
+        const s = statoCopia(chiave);
+        const misura = breve ? 12 : 11;
         return (
-            <span aria-live="polite" className="inline-flex items-center gap-1.5">
-                {!r ? <>{icona}{testo}</>
-                    : r.esito.ok ? <><Check size={11} className="shrink-0"/>{t.mcpCopiedShort}</>
-                    : <><AlertTriangle size={11} className="shrink-0"/>{motivoCopia(r.esito)}</>}
+            <span aria-live="polite" className={`inline-flex items-center ${breve ? 'gap-1' : 'gap-1.5'}`}>
+                {s.aspetto === 'normale' ? <>{icona}{testo}</>
+                    : s.aspetto === 'riuscita' ? <><Check size={misura} className="shrink-0"/>{t.mcpCopiedShort}</>
+                    : <><AlertTriangle size={misura} className="shrink-0"/>{breve || !s.esito ? t.mcpNotCopiedShort : motivoCopia(s.esito)}</>}
             </span>
         );
+    };
+    const motivoCopiaFallita = (chiave: ChiaveCopiaMcp) => {
+        const s = statoCopia(chiave);
+        return s.aspetto === 'fallita' && s.esito ? motivoCopia(s.esito) : '';
     };
     const indirizzoMcp = mcpStato ? `http://127.0.0.1:${mcpStato.porta}/images-tag-manager` : '';
     const configMcp = (tipo: 'claudeCode' | 'desktop' | 'cursor'): string => {
@@ -2215,19 +2220,15 @@ export default function App() {
                                          word, and the reason for an error goes on the line below. */}
                             <button onClick={() => copiaMcp(mcpStato.codice, 'codice')} title={t.mcpCopyToken} aria-label={t.mcpCopyToken}
                                 className={`flex items-center gap-1 p-1 rounded-md border shrink-0 text-[10px] font-medium ${isDarkMode ? 'border-gray-700 hover:bg-gray-700' : 'border-gray-300 hover:bg-gray-100'}${coloreCopia('codice')}`}>
-                                <span aria-live="polite" className="inline-flex items-center gap-1">
-                                    {!riscontroDi('codice') ? <Copy size={12}/>
-                                        : riscontroDi('codice')?.esito.ok ? <><Check size={12}/>{t.mcpCopiedShort}</>
-                                        : <><AlertTriangle size={12}/>{t.mcpNotCopiedShort}</>}
-                                </span>
+                                {testoCopia('codice', <Copy size={12}/>, '', true)}
                             </button>
                             <button onClick={nuovoCodiceMcp} title={t.mcpNewToken} aria-label={t.mcpNewToken}
                                 className={`p-1 rounded-md border shrink-0 ${isDarkMode ? 'border-gray-700 hover:bg-gray-700' : 'border-gray-300 hover:bg-gray-100'}`}>
                                 <RefreshCw size={12}/>
                             </button>
                         </div>
-                        {riscontroCopia && riscontroCopia.chiave === 'codice' && !riscontroCopia.esito.ok && (
-                            <p data-mcp-copia-fallita className="text-red-500 leading-snug text-[11px]">{motivoCopia(riscontroCopia.esito)}</p>
+                        {motivoCopiaFallita('codice') && (
+                            <p data-mcp-copia-fallita className="text-red-500 leading-snug text-[11px]">{motivoCopiaFallita('codice')}</p>
                         )}
                     </div>
                     {(['claudeCode', 'desktop', 'cursor'] as const).map(tipo => (

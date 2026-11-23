@@ -88,7 +88,9 @@ const avviaPonte = (indirizzo, codice) => {
 //           intestazioni e nient'altro (niente User-Agent, niente X-ITM-Bridge).
 // ENGLISH: a request made the way the earlier bridge (2.0.0-2.0.3) made it: Node's http, these
 //          headers and nothing else (no User-Agent, no X-ITM-Bridge).
-const comeIlPonteVecchio = (porta, messaggio, controllo = false, codice = CODICE) => new Promise((risolvi) => {
+//           `altre`: intestazioni in piu', per i client che NON sono il ponte.
+// ENGLISH: `altre`: extra headers, for the clients that are NOT the bridge.
+const comeIlPonteVecchio = (porta, messaggio, controllo = false, codice = CODICE, altre = {}) => new Promise((risolvi) => {
     const corpo = Buffer.from(JSON.stringify(messaggio));
     const req = http.request({
         hostname: '127.0.0.1', port: porta, path: '/images-tag-manager', method: 'POST',
@@ -96,6 +98,7 @@ const comeIlPonteVecchio = (porta, messaggio, controllo = false, codice = CODICE
             'Content-Type': 'application/json', Accept: 'application/json, text/event-stream',
             Authorization: `Bearer ${codice}`, 'Content-Length': corpo.length,
             ...(controllo ? { 'X-ITM-Check': '1' } : {}),
+            ...altre,
         },
     }, (res) => { res.resume(); res.on('end', () => risolvi(res.statusCode)); });
     req.on('error', () => risolvi('errore'));
@@ -194,6 +197,36 @@ try {
     azzera();
     await comeIlPonteVecchio(acceso.porta, { jsonrpc: '2.0', id: 0, method: 'initialize', params: presentati }, false, 'x'.repeat(32));
     dice('il ponte di prima con un codice sbagliato: niente registrato', [], ponteVisto);
+    azzera();
+    // ITALIANO: Claude Desktop rimasto aperto mentre il programma si aggiorna o si riavvia: il ponte
+    //           di prima non si ripresenta (niente initialize) e, se nel frattempo Claude non l'ha
+    //           usato, nemmeno il suo controllo parte. Arrivano solo le richieste normali.
+    // ENGLISH: Claude Desktop left open while the program updates or restarts: the earlier bridge does
+    //          not introduce itself again (no initialize) and, if Claude did not use it meanwhile, its
+    //          check does not start either. Only the normal requests arrive.
+    const richiesteNormali = [
+        ['tools/list', { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }],
+        ['tools/call', { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_photos', arguments: {} } }],
+        ['notifications/initialized', { jsonrpc: '2.0', method: 'notifications/initialized' }],
+        ['ping', { jsonrpc: '2.0', id: 3, method: 'ping' }],
+    ];
+    for (const [metodo, messaggio] of richiesteNormali) {
+        const risposta = await comeIlPonteVecchio(acceso.porta, messaggio);
+        dice(`il ponte di prima, Claude rimasto aperto, solo ${metodo}: risposta riuscita e registrato come vecchio`, [true, [{ impronta: '' }]],
+            [risposta === 200 || risposta === 202, ponteVisto.map((p) => ({ impronta: p.impronta }))]);
+        azzera();
+    }
+    await comeIlPonteVecchio(acceso.porta, richiesteNormali[1][1], false, 'x'.repeat(32));
+    dice('...ma non con un codice sbagliato', [], ponteVisto);
+    azzera();
+    await comeIlPonteVecchio(acceso.porta, richiesteNormali[0][1], false, CODICE, { 'MCP-Protocol-Version': '2025-06-18' });
+    dice('un client senza User-Agent che segue le regole MCP (MCP-Protocol-Version dopo la presentazione): non e\' il ponte', [], ponteVisto);
+    azzera();
+    await comeIlPonteVecchio(acceso.porta, richiesteNormali[0][1], false, CODICE, { 'Accept-Encoding': 'gzip' });
+    dice('un client senza User-Agent con un\'intestazione che il ponte di prima non manda: non e\' il ponte', [], ponteVisto);
+    azzera();
+    await comeIlPonteVecchio(acceso.porta, richiesteNormali[0][1], false, CODICE, { 'User-Agent': 'node' });
+    dice('le stesse intestazioni del ponte di prima piu\' un User-Agent (fetch di Node, mcp-remote): non e\' il ponte', [], ponteVisto);
     azzera();
     await comeIlPonteVecchio(acceso.porta, { jsonrpc: '2.0', id: 0, method: 'initialize', params: { ...presentati, clientInfo: { name: 'un-client-rust', version: '1' } } });
     dice('un client qualsiasi senza User-Agent che non e\' Claude Desktop: non e\' il ponte', [], ponteVisto);

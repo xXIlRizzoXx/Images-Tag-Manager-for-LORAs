@@ -1162,14 +1162,14 @@ const segnaContattoMcp = (giro) => {
 //           electron/mcp-server.src.mjs), con la sua impronta ('' = ponte di prima della 2.0.4). La
 //           pagina la confronta con quella del ponte che salverebbe oggi e avvisa se va ritrascinato.
 //           NON si azzera spegnendo il server o cambiando il codice: l'estensione installata in Claude
-//           resta la stessa, e di un ponte vecchio si riconoscono solo alcune richieste. Non tocca
+//           resta la stessa, e il ponte si riconosce solo quando Claude lo usa. Non tocca
 //           l'ultimo contatto: il semaforino non diventa verde per questo. La finestra si avvisa solo
 //           quando il ponte cambia, non a ogni richiesta.
 // ENGLISH: the Claude Desktop extension bridge seen by the server (see riconosciPonte in
 //          electron/mcp-server.src.mjs), with its fingerprint ('' = bridge older than 2.0.4). The page
 //          compares it with the one of the bridge it would save today and warns if it must be dragged
 //          in again. It is NOT cleared when the server stops or the token changes: the extension
-//          installed in Claude stays the same, and only some requests of an old bridge are recognised.
+//          installed in Claude stays the same, and the bridge is recognised only when Claude uses it.
 //          It does not touch the last contact: the light does not turn green for it. The window is
 //          told only when the bridge changes, not on every request.
 let mcpPonte = null;
