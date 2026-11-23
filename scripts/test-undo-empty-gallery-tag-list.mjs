@@ -18,6 +18,8 @@
    8) ...ma un tag scritto a mano (prima di una trigger scritta a galleria vuota, o dopo averlo tolto
       dalla foto) usciva lo stesso, e dopo un salvataggio, con oltre 50 passi, la trigger messa
       all'import restava in quasi tutti i passi.
+   9) ...e con una cronologia di oltre 50 passi il tag scritto a mano usciva lo stesso: i passi in cui
+      era stato scritto non c'erano piu', e la foto veniva confrontata con il .txt dell'import.
    Si eseguono i testi VERI di src/App.tsx con il banco di prova scripts/undo-harness.mjs.
    Uso:  node scripts/test-undo-empty-gallery-tag-list.mjs      (esce con codice 1 se qualcosa non torna)
 
@@ -41,6 +43,8 @@
    8) ...but a tag typed by hand (before a trigger typed with an empty gallery, or after removing it
       from the photo) left all the same, and after a save, with over 50 steps, the trigger set at
       import stayed in almost every step.
+   9) ...and with a history over 50 steps the tag typed by hand left all the same: the steps where it
+      had been typed were gone, and the photo was checked against the import's .txt.
    The REAL texts of src/App.tsx run on the scripts/undo-harness.mjs bench.
    Usage:  node scripts/test-undo-empty-gallery-tag-list.mjs      (exits with code 1 if anything is off) */
 
@@ -348,6 +352,87 @@ console.log('\n--- trigger tolta a galleria vuota: maiuscole e foto importate do
     s.render().handleGlobalTagsChange(['ohwx']); await s.attendi();
     s.render().handleGlobalTagsChange([]); await s.attendi();
     dice('il tag a mano con un\'altra grafia resta, quello della trigger esce', [[], ['a:cat'], ['a:ohwx+cat']], passiDi(s));
+}
+
+console.log('\n--- trigger tolta a galleria vuota con una cronologia corta e con una oltre 50 passi ---');
+{
+    // ITALIANO: lo stesso gesto deve dare lo stesso esito con 3 e con 55 modifiche (oltre 50 passi il passo dell'import e
+    //           quelli in cui l'utente ha scritto il tag a mano escono dalla cronologia). Prima, con 55, la foto del primo
+    //           passo rimasto veniva confrontata con il .txt dell'import e il tag scritto a mano usciva da tutti i passi.
+    // ENGLISH: the same gesture must give the same outcome with 3 and with 55 edits (over 50 steps the import step and
+    //          the ones where the user typed the tag by hand leave the history). With 55 the photo of the first step left
+    //          used to be checked against the import's .txt, and the tag typed by hand left every step.
+    const conOhwx = (r) => passiDi(r).filter(p => p.some(x => /ohwx/.test(x))).length;
+    const conFoto = (r) => passiDi(r).filter(p => p.length > 0).length;
+    const ultimoConFoto = (r) => passiDi(r).filter(p => p.length > 0).at(-1);
+    for (const n of [3, 55]) {
+        // ITALIANO: T1, la trigger dell'import tolta dalla foto e riscritta a mano, poi n modifiche. Esce solo dal passo
+        //           dell'import (se c'e' ancora), resta dove l'utente l'ha riscritta.
+        // ENGLISH: T1, the import's trigger removed from the photo and typed again by hand, then n edits. It only leaves
+        //          the import step (if still there), it stays where the user typed it again.
+        const r = creaApp([conTriggerDiImport('a', ['ohwx', 'cat'])], { trigger: ['ohwx'] });
+        r.importa(); await r.attendi();
+        r.modifica(prev => prev.map(f => ({ ...f, tags: f.tags.filter(t => t !== 'ohwx') }))); await r.attendi();
+        r.modifica(prev => prev.map(f => ({ ...f, tags: [...f.tags, 'ohwx'] }))); await r.attendi();
+        for (let k = 0; k < n; k++) { r.modifica(prev => prev.map(f => ({ ...f, tags: [...f.tags, 't' + k] }))); await r.attendi(); }
+        r.modifica(() => []); await r.attendi();
+        r.render().handleGlobalTagsChange([]); await r.attendi();
+        dice(`T1, ${n} modifiche: «ohwx» scritta a mano resta in ogni passo dopo la riscrittura`, n === 3 ? 4 : 49, conOhwx(r));
+        dice(`T1, ${n} modifiche: l'ultimo passo con la foto ha ancora «ohwx»`, true, ultimoConFoto(r).some(x => /ohwx/.test(x)));
+
+        // ITALIANO: T2, «ohwx» scritto a mano, poi la trigger «ohwx» scritta con le foto, poi n modifiche: resta ovunque.
+        // ENGLISH: T2, "ohwx" typed by hand, then the trigger "ohwx" typed with the photos, then n edits: it stays everywhere.
+        const s = creaApp([foto('a', ['cat'])]);
+        s.importa(); await s.attendi();
+        s.modifica(prev => prev.map(f => ({ ...f, tags: [...f.tags, 'ohwx'] }))); await s.attendi();
+        s.render().handleGlobalTagsChange(['ohwx']); await s.attendi();
+        for (let k = 0; k < n; k++) { s.modifica(prev => prev.map(f => ({ ...f, tags: [...f.tags, 't' + k] }))); await s.attendi(); }
+        s.modifica(() => []); await s.attendi();
+        s.render().handleGlobalTagsChange([]); await s.attendi();
+        dice(`T2, ${n} modifiche: «ohwx» scritto a mano prima della trigger resta in ogni passo dove c'era`,
+            [n === 3 ? 5 : 49, n === 3 ? 6 : 49], [conOhwx(s), conFoto(s)]);
+
+        // ITALIANO: T3, come T1 ma con un Salva subito dopo la riscrittura a mano.
+        // ENGLISH: T3, like T1 but with a Save right after typing it again by hand.
+        const u = creaApp([conTriggerDiImport('a', ['ohwx', 'cat'])], { trigger: ['ohwx'] });
+        u.importa(); await u.attendi();
+        u.modifica(prev => prev.map(f => ({ ...f, tags: f.tags.filter(t => t !== 'ohwx') }))); await u.attendi();
+        u.modifica(prev => prev.map(f => ({ ...f, tags: [...f.tags, 'ohwx'] }))); await u.attendi();
+        u.refs.isUndoRedoAction.current = true;
+        u.modifica(prev => prev.map(f => ({ ...f, originalTags: [...f.tags] }))); await u.attendi();
+        for (let k = 0; k < n; k++) { u.modifica(prev => prev.map(f => ({ ...f, tags: [...f.tags, 't' + k] }))); await u.attendi(); }
+        u.modifica(() => []); await u.attendi();
+        u.render().handleGlobalTagsChange([]); await u.attendi();
+        dice(`T3, ${n} modifiche con un salvataggio: «ohwx» scritta a mano resta`, n === 3 ? 4 : 49, conOhwx(u));
+        dice(`T3, ${n} modifiche con un salvataggio: l'ultimo passo con la foto ha ancora «ohwx»`, true, ultimoConFoto(u).some(x => /ohwx/.test(x)));
+
+        // ITALIANO: T5, la trigger scritta a galleria vuota, Ctrl+Shift+Z, Salva, n modifiche: e' della trigger, esce ovunque.
+        // ENGLISH: T5, the trigger typed with an empty gallery, Ctrl+Shift+Z, Save, n edits: it is the trigger's, it leaves everywhere.
+        const v = creaApp([foto('a', ['cat'])]);
+        v.importa(); await v.attendi();
+        await undo(v);
+        v.render().handleGlobalTagsChange(['ohwx']); await v.attendi();
+        await redo(v);
+        v.refs.isUndoRedoAction.current = true;
+        v.modifica(prev => prev.map(f => ({ ...f, originalTags: [...f.tags] }))); await v.attendi();
+        for (let k = 0; k < n; k++) { v.modifica(prev => prev.map(f => ({ ...f, tags: [...f.tags, 't' + k] }))); await v.attendi(); }
+        v.modifica(() => []); await v.attendi();
+        v.render().handleGlobalTagsChange([]); await v.attendi();
+        dice(`T5, ${n} modifiche: la trigger scritta a galleria vuota esce da tutti i passi`, 0, conOhwx(v));
+    }
+
+    // ITALIANO: T4, la trigger tolta dal riquadro con le foto, riscritta a mano, poi rimessa come trigger: esce solo dal
+    //           passo dell'import.
+    // ENGLISH: T4, the trigger removed from the box with the photos, typed again by hand, then set as a trigger again: it
+    //          only leaves the import step.
+    const r = creaApp([conTriggerDiImport('a', ['ohwx', 'cat'])], { trigger: ['ohwx'] });
+    r.importa(); await r.attendi();
+    r.render().handleGlobalTagsChange([]); await r.attendi();
+    r.modifica(prev => prev.map(f => ({ ...f, tags: [...f.tags, 'ohwx'] }))); await r.attendi();
+    r.render().handleGlobalTagsChange(['ohwx']); await r.attendi();
+    r.modifica(() => []); await r.attendi();
+    r.render().handleGlobalTagsChange([]); await r.attendi();
+    dice('T4: esce dal passo dell\'import, resta dove era scritta a mano', [[], ['a:cat'], ['a:cat'], ['a:cat+ohwx'], ['a:ohwx+cat'], []], passiDi(r));
 }
 
 console.log('\n--- quello che NON deve cambiare ---');

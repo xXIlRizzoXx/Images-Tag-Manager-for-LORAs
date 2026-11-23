@@ -49,7 +49,7 @@ import { isLetterShortcut, isTextEditingWithText } from './utils/shortcuts';
 import { qualityWarningText } from './utils/imageQuality';
 import { useChiusuraSfondo } from './utils/backdropClose';
 import { avvisoImport } from './utils/importNotice';
-import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger } from './utils/historyUtils';
+import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger, segnaPassoNuovo } from './utils/historyUtils';
 import { hasTagIgnoringCase, uniqueTagsIgnoringCase, countNewTagsIgnoringCase, hasTagsBeyondTriggers, splitTagInput } from './utils/tagCase';
 import { scriviZip, ERRORE_LETTURA_ZIP, type VoceZip } from './utils/zipWriter';
 import { scanDirectoryHandle, fileDiMac } from './utils/folderScan';
@@ -829,8 +829,23 @@ export default function App() {
             isUndoRedoAction.current = false;
             return;
         }
+        // ITALIANO: il riquadro delle trigger del passo da cui si parte, letto prima dei tagli qui sotto.
+        // ENGLISH: the trigger box of the step we start from, read before the cuts below.
+        const triggerPassoPrima = triggerHistoryRef.current[historyIndex] || [];
         setHistory(prev => {
             const newHistory = prev.slice(0, historyIndex + 1);
+            // ITALIANO: quali tag delle foto di questo passo ha messo una trigger si decide adesso, confrontando
+            //           con il passo da cui si parte (vedi segnaPassoNuovo): prima si ricavava solo quando si
+            //           toglieva una trigger a galleria vuota, sui passi rimasti, e oltre 50 passi un tag scritto
+            //           a mano usciva da tutti. Le foto gia' segnate si saltano: ripetere l'aggiornamento
+            //           (StrictMode) non cambia niente.
+            // ENGLISH: which tags of this step's photos a trigger put there is decided now, against the step we
+            //          start from (see segnaPassoNuovo): it used to be worked out only when a trigger was removed
+            //          with an empty gallery, on the steps left, and past 50 steps a tag typed by hand left every
+            //          one of them. Photos already marked are skipped: running the update again (StrictMode)
+            //          changes nothing.
+            segnaPassoNuovo(newHistory[newHistory.length - 1], triggerPassoPrima, images, globalTriggers,
+                tagDelleTriggerRef.current, txtAllImportRef.current);
             newHistory.push(images);
             if (newHistory.length > 50) newHistory.shift();
             return newHistory;

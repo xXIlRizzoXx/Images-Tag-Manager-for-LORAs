@@ -168,7 +168,9 @@ export const withLiveOriginalTags = <T extends { id: string; originalTags?: unkn
 //   hanno un segno solo, e una foto gia' segnata non si ricalcola. Chi cambia i passi senza farne
 //   uno nuovo (la trigger scritta o tolta a galleria vuota) prima chiama questa funzione sui passi
 //   com'erano, poi segna da se' le foto nuove: rifatto dopo, il calcolo sbaglierebbe, perche' la
-//   trigger scritta a galleria vuota compare anche nei passi di prima.
+//   trigger scritta a galleria vuota compare anche nei passi di prima. Ogni passo nuovo e' gia'
+//   segnato quando entra (segnaPassoNuovo): qui restano da segnare solo le foto che altre pulizie
+//   della cronologia hanno copiato senza segno.
 //   Le foto non ancora segnate, passo per passo in ordine: e' della trigger un tag che sta nel
 //   riquadro delle trigger di quel passo (`triggerPassi`, allo stesso indice) e
 //   - se la foto aveva quel tag anche l'ultima volta che c'era, vale quello che era li';
@@ -187,7 +189,9 @@ export const withLiveOriginalTags = <T extends { id: string; originalTags?: unkn
 //   mark, and a photo already marked is not worked out again. Whoever changes the steps without
 //   making a new one (the trigger typed or removed with an empty gallery) first calls this function
 //   on the steps as they were, then marks the new photos itself: done afterwards the reckoning would
-//   go wrong, because a trigger typed with an empty gallery shows up in the earlier steps too.
+//   go wrong, because a trigger typed with an empty gallery shows up in the earlier steps too. Every
+//   new step is already marked when it comes in (segnaPassoNuovo): what is left to mark here is only
+//   the photos other history clean-ups copied without a mark.
 //   Photos not marked yet, step by step in order: a tag belongs to the trigger if it is in that
 //   step's trigger box (`triggerPassi`, at the same index) and
 //   - if the photo had that tag the last time it was there too, what it was there holds;
@@ -237,4 +241,30 @@ export const segnaTagDelleTrigger = <T extends { id: string; tags: string[]; ori
             ultimaVolta.set(foto.id, { foto, trigger });
         });
     });
+};
+
+// ITALIANO: Segna le foto di un passo NUOVO della cronologia nel momento in cui entra (l'effetto della
+//   cronologia in App.tsx), con le regole di segnaTagDelleTrigger, guardando solo il passo prima
+//   (`passoPrima`, con il suo riquadro `triggerPrima`). Cosi' l'origine di un tag si decide quando
+//   il tag nasce, e non dipende dai passi che il limite dei 50 taglia via: prima si calcolava solo
+//   al cambio della trigger a galleria vuota, sui passi rimasti, e oltre 50 passi un tag scritto a
+//   mano veniva confrontato con il .txt dell'import e preso per della trigger.
+//   Costa poco: le foto che non cambiano sono lo stesso oggetto, gia' segnato; il passo prima si
+//   scorre solo se nel passo nuovo c'e' una foto da segnare, e solo per quelle foto.
+// ENGLISH: Marks the photos of a NEW history step at the moment it comes in (the history effect in
+//   App.tsx), with the rules of segnaTagDelleTrigger, looking only at the step before (`passoPrima`,
+//   with its box `triggerPrima`). This way the origin of a tag is decided when the tag is born, and
+//   does not depend on the steps the 50-step limit cuts away: it used to be worked out only when the
+//   trigger changed with an empty gallery, on the steps left, and past 50 steps a tag typed by hand
+//   was checked against the import's .txt and taken for the trigger's.
+//   It costs little: photos that do not change are the same object, already marked; the step before
+//   is scanned only if the new step has a photo to mark, and only for those photos.
+export const segnaPassoNuovo = <T extends { id: string; tags: string[]; originalTags?: unknown }>(
+    passoPrima: T[] | undefined, triggerPrima: string[], passo: T[], trigger: string[],
+    segnati: WeakMap<object, string[]>, txtAllImport: Map<string, unknown>): void => {
+    const daSegnare = passo.filter(foto => !segnati.has(foto));
+    if (daSegnare.length === 0) return;
+    const ids = new Set(daSegnare.map(foto => foto.id));
+    const prima = (passoPrima || []).filter(foto => ids.has(foto.id));
+    segnaTagDelleTrigger([prima, daSegnare], [triggerPrima, trigger], trigger, segnati, txtAllImport);
 };
