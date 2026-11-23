@@ -6,6 +6,7 @@
    e i byte dopo il profilo. Ora il flusso si legge davvero (zlib, VP8, VP8L) e parte solo quello che
    chi disegna usa. Le foto normali partono identiche byte per byte. Qui anche la tRNS di un PNG a
    tavolozza a 4 bit con 256 voci: si taglia ai 16 colori invece di toglierla (decisione del 23/11/2026).
+   In fondo il tetto al lavoro e alla memoria della lettura VP8L (revisione del 23/11/2026).
    Che i pixel restino identici per libpng, libwebp e Pillow e' stato provato a parte su foto vere.
    Gira SENZA rete: si prova la VERA stripImageMetadata di src/utils/imageMetadata.ts, compilata
    con esbuild.
@@ -19,14 +20,18 @@
    of the iCCP profile and the bytes after the profile. Now the stream is really read (zlib, VP8, VP8L)
    and only what the decoder uses goes. Normal photos go byte for byte identical. Here also the tRNS
    of a 4-bit palette PNG with 256 entries: it is cut to the 16 colours instead of being removed
-   (decision of 23/11/2026). That the pixels stay identical for libpng, libwebp and Pillow was tested
+   (decision of 23/11/2026). At the end the work and memory cap of the VP8L reading (review of
+   23/11/2026). That the pixels stay identical for libpng, libwebp and Pillow was tested
    separately on real photos.
    Runs WITHOUT network: the REAL stripImageMetadata of src/utils/imageMetadata.ts is tested,
    compiled with esbuild.
    Usage:  node scripts/test-ai-metadata-stream-ends.mjs   (exits with code 1 if anything is off) */
 
 import * as esbuild from 'esbuild';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
@@ -161,6 +166,13 @@ const NORMALE = B(FIRMA, IHDR_RGB, chunk('IDAT', FLUSSO), IEND);
         B(FIRMA, IHDR(2, 2, 4, 3), chunk('PLTE', plte.subarray(0, 48)), chunk('tRNS', trns.subarray(0, 16)), pixel, IEND));
     identica('caso vicino: tRNS piu\' corta della tavolozza parte identica',
         B(FIRMA, IHDR(2, 2, 4, 3), chunk('PLTE', plte.subarray(0, 48)), chunk('tRNS', trns.subarray(0, 5)), pixel, IEND));
+    // ITALIANO: tagliata, libpng (Chrome) la usa mentre prima la ignorava: la foto cambia aspetto per Google.
+    //           La decisione resta (23/11/2026), ma deve stare fra le cose note in testa al file.
+    // ENGLISH: once cut, libpng (Chrome) uses it while it used to ignore it: the photo looks different to
+    //          Google. The decision stays (23/11/2026), but it must be among the known issues at the top.
+    const testa = fs.readFileSync(path.join(radice, 'src/utils/imageMetadata.ts'), 'utf8').split('*/')[0].replace(/\*\*|\s+/g, ' ');
+    dice('la tRNS tagliata che libpng ora usa e\' fra le cose note in testa al file (italiano e inglese)',
+        /COSE NOTE:.*tRNS.*libpng.*opaca/.test(testa) && /KNOWN ISSUES:.*tRNS.*libpng.*opaque/.test(testa));
 }
 
 // =============================================================================
@@ -215,6 +227,167 @@ const VP8X_16 = (flag) => wchunk('VP8X', B([flag, 0, 0, 0], [15, 0, 0], [15, 0, 
     dice('  restano intestazione, alfa e immagine di ogni fotogramma', r.dati.includes(B('ALPH', le32(5), ALFA_RAW)) && r.dati.includes(B('VP8L', le32(VP8L_2.length), VP8L_2))
         && r.dati.includes(VP8_2.subarray(0, VP8_2.length - 3)) && !r.dati.includes(B('XYZW')) && !r.dati.includes(B('XMP ')));
     rifiutata('fotogramma ANMF senza immagine: la foto non parte', riff(VP8X_A, ANIM, wchunk('ANMF', B(testaFot, wchunk('XYZW', SEGRETO)))), 'Unsupported file type');
+}
+
+// =============================================================================
+// ITALIANO: TETTO AL LAVORO DELLA LETTURA VP8L (revisione del 23/11/2026). Flussi VP8L scritti a mano
+//           bit per bit: pochi byte che descrivono 16384 x 16384 pixel (anche per tanti fotogrammi) con
+//           codici che non leggono bit tenevano occupata la finestra per secondi o minuti; 65536 gruppi
+//           di codici occupavano 680 MB. Ora i tratti che non leggono bit si saltano in un colpo, le
+//           tabelle si costruiscono solo per i gruppi usati, e oltre un tetto la foto non parte.
+//           Che i flussi validi qui sotto siano WebP veri e' stato provato a parte con libwebp 1.6.
+// ENGLISH: WORK CAP OF THE VP8L READING (review of 23/11/2026). VP8L streams written by hand bit by
+//          bit: a few bytes describing 16384 x 16384 pixels (also for many frames) with codes that read
+//          no bits kept the window busy for seconds or minutes; 65536 code groups took 680 MB. Now the
+//          runs that read no bits are skipped at once, tables are built only for the used groups, and
+//          beyond a cap the photo is not sent. That the valid streams below are real WebP files was
+//          tested separately with libwebp 1.6.
+console.log('\n--- WebP senza perdita: tetto al lavoro e alla memoria ---');
+// ITALIANO: scrittore di bit dal meno significativo, come li legge VP8L.
+// ENGLISH: bit writer, least significant bit first, as VP8L reads them.
+class Bit {
+    constructor() { this.b = []; this.acc = 0; this.n = 0; }
+    w(v, k) { for (let i = 0; i < k; i++) { this.acc |= ((v >>> i) & 1) << this.n; if (++this.n === 8) { this.b.push(this.acc); this.acc = 0; this.n = 0; } } return this; }
+    // ITALIANO: un codice di Huffman si scrive dal bit piu' alto. / ENGLISH: a Huffman code is written from its top bit.
+    codice(v, k) { for (let i = k - 1; i >= 0; i--) this.w((v >>> i) & 1, 1); return this; }
+    out() { return Buffer.from(this.n ? [...this.b, this.acc] : this.b); }
+}
+const testaVp8l = (w, h) => new Bit().w(0x2F, 8).w(w - 1, 14).w(h - 1, 14).w(0, 1).w(0, 3);
+// ITALIANO: codice "semplice" di un simbolo (0 bit per pixel) o di due (1 bit).
+// ENGLISH: "simple" code of one symbol (0 bits per pixel) or of two (1 bit).
+const uno = (bw, s) => s < 2 ? bw.w(1, 1).w(0, 1).w(0, 1).w(s, 1) : bw.w(1, 1).w(0, 1).w(1, 1).w(s, 8);
+const due = (bw, a, z) => (a < 2 ? bw.w(1, 1).w(1, 1).w(0, 1).w(a, 1) : bw.w(1, 1).w(1, 1).w(1, 1).w(a, 8)).w(z, 8);
+// ITALIANO: codice "normale" con tutti i primi `quanti` simboli lunghi `l` (codice delle lunghezze a un
+//           solo simbolo, quindi 0 bit per lunghezza); quanti = 2^l rende il codice completo.
+// ENGLISH: "normal" code with all the first `quanti` symbols of length `l` (code-length code with a single
+//          symbol, so 0 bits per length); quanti = 2^l makes the code complete.
+const ORDINE = [17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+const pieno = (bw, l, quanti, alfabeto) => {
+    const k = ORDINE.indexOf(l);
+    bw.w(0, 1).w(k + 1 - 4, 4);
+    for (let j = 0; j <= k; j++) bw.w(j === k ? 1 : 0, 3);
+    if (quanti === alfabeto) return bw.w(0, 1);
+    const bits = Math.max(2, Math.ceil(Math.log2(quanti - 1)) + (Math.ceil(Math.log2(quanti - 1)) % 2));
+    return bw.w(1, 1).w((bits - 2) / 2, 3).w(quanti - 2, bits);
+};
+// ITALIANO: codice "normale" con un solo simbolo s (anche >= 256, che il codice semplice non sa dire),
+//           scritto con le corse di zeri (17 e 18) del codice delle lunghezze.
+// ENGLISH: "normal" code with a single symbol s (also >= 256, which the simple code cannot express),
+//          written with the zero runs (17 and 18) of the code-length code.
+const soloLungo = (bw, s, alfabeto) => {
+    bw.w(0, 1).w(0, 4).w(2, 3).w(2, 3).w(0, 3).w(1, 3).w(0, 1); // 17 e 18 lunghi 2, 1 lungo 1 / 17 and 18 of length 2, 1 of length 1
+    const zeri = (k) => {
+        while (k > 0) {
+            if (k >= 11) { let r = Math.min(k, 138); if (k - r > 0 && k - r < 3) r -= 3; bw.codice(3, 2).w(r - 11, 7); k -= r; }
+            else { bw.codice(2, 2).w(k - 3, 3); k = 0; }
+        }
+    };
+    zeri(s); bw.codice(0, 1); zeri(alfabeto - s - 1);
+    return bw;
+};
+const vp8lFile = (bw) => riff(wchunk('VP8L', bw.out()));
+const animato = (n, w, h, flusso) => riff(wchunk('VP8X', B([0x02, 0, 0, 0], le32(w - 1).slice(0, 3), le32(h - 1).slice(0, 3))), wchunk('ANIM', B([0, 0, 0, 0, 0, 0])),
+    ...Array.from({ length: n }, () => wchunk('ANMF', B([0, 0, 0, 0, 0, 0], le32(w - 1).slice(0, 3), le32(h - 1).slice(0, 3), [100, 0, 0, 0], wchunk('VP8L', flusso)))));
+const aTempo = (file) => { const t = performance.now(); const r = pulisci(file); return { ...r, ms: performance.now() - t }; };
+// ITALIANO: 16384 x 16384 di un solo colore, codici a un simbolo: 28 byte (il caso del revisore).
+// ENGLISH: 16384 x 16384 of one colour, one-symbol codes: 28 bytes (the reviewer's case).
+const piatta = () => { const bw = testaVp8l(16384, 16384).w(0, 1).w(0, 1).w(0, 1); for (let k = 0; k < 5; k++) uno(bw, 0); return bw; };
+{
+    const una = aTempo(vp8lFile(piatta()));
+    dice('16384 x 16384 di un colore in 28 byte: parte identica, subito', !una.errore && una.dati.equals(vp8lFile(piatta())) && una.ms < 1500, una.errore || Math.round(una.ms) + ' ms');
+    const venti = animato(20, 16384, 16384, piatta().out());
+    const tante = aTempo(venti);
+    dice('  e 20 fotogrammi cosi\' (prima: quasi un minuto): parte identico, subito', !tante.errore && tante.dati.equals(venti) && tante.ms < 3000, tante.errore || Math.round(tante.ms) + ' ms');
+}
+{
+    // ITALIANO: zone di 512 pixel; la prima fila di zone e' di un colore (gruppo 0), le altre copiano 4
+    //           pixel dalla riga sopra senza leggere bit (gruppo 1): 65 milioni di passi da 0 bit.
+    // ENGLISH: 512-pixel areas; the first row of areas is one colour (group 0), the others copy 4 pixels
+    //          from the row above reading no bits (group 1): 65 million 0-bit steps.
+    const bw = testaVp8l(16384, 16384).w(0, 1).w(0, 1).w(1, 1).w(7, 3);
+    bw.w(0, 1); due(bw, 0, 1); for (let k = 0; k < 4; k++) uno(bw, 0);
+    for (let k = 0; k < 32 * 32; k++) bw.w(k < 32 ? 0 : 1, 1);
+    uno(bw, 10); uno(bw, 20); uno(bw, 30); uno(bw, 200); uno(bw, 0);
+    soloLungo(bw, 256 + 3, 280); uno(bw, 0); uno(bw, 0); uno(bw, 0); uno(bw, 0);
+    const r = aTempo(vp8lFile(bw));
+    dice('copie di 4 pixel senza leggere bit su 16384 x 16384: oltre il tetto, la foto non parte, subito', r.errore === M.METADATI_NON_PULIBILI && r.ms < 3000, String(r.errore || 'la foto partirebbe') + ', ' + Math.round(r.ms) + ' ms');
+    // ITALIANO: caso vicino, le stesse zone su 2048 x 2048: sotto il tetto, parte identica.
+    // ENGLISH: neighbouring case, the same areas on 2048 x 2048: below the cap, it goes identical.
+    const p = testaVp8l(2048, 2048).w(0, 1).w(0, 1).w(1, 1).w(7, 3);
+    p.w(0, 1); due(p, 0, 1); for (let k = 0; k < 4; k++) uno(p, 0);
+    for (let k = 0; k < 4 * 4; k++) p.w(k < 4 ? 0 : 1, 1);
+    uno(p, 10); uno(p, 20); uno(p, 30); uno(p, 200); uno(p, 0);
+    soloLungo(p, 256 + 3, 280); uno(p, 0); uno(p, 0); uno(p, 0); uno(p, 0);
+    identica('caso vicino: le stesse copie su 2048 x 2048 (un milione di passi) partono identiche', vp8lFile(p));
+}
+{
+    // ITALIANO: zone di 4 pixel alternate fra un colore (gruppo 0, 0 bit) e un verde a due simboli (gruppo
+    //           1, 1 bit), con un testo dopo la fine del flusso: si salta giusto, e il testo non parte.
+    // ENGLISH: 4-pixel areas alternating between one colour (group 0, 0 bits) and a two-symbol green
+    //          (group 1, 1 bit), with a text after the end of the stream: skipped right, the text is not sent.
+    const W = 64, H = 8;
+    const bw = testaVp8l(W, H).w(0, 1).w(0, 1).w(1, 1).w(0, 3);
+    bw.w(0, 1); due(bw, 0, 1); for (let k = 0; k < 4; k++) uno(bw, 0);
+    for (let k = 0; k < (W / 4) * (H / 4); k++) bw.w(k & 1, 1);
+    uno(bw, 10); uno(bw, 20); uno(bw, 30); uno(bw, 200); uno(bw, 0);
+    due(bw, 0, 1); uno(bw, 0); uno(bw, 0); uno(bw, 255); uno(bw, 0);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ((x >> 2) & 1) bw.w((x * 7 + y) & 1, 1);
+    const flusso = bw.out();
+    identica('caso vicino: zone alternate di un colore e a 1 bit partono identiche', riff(wchunk('VP8L', flusso)));
+    uguale('  e con un testo dopo la fine del flusso: parte la sola VP8L', riff(wchunk('VP8L', B(flusso, SEGRETO))), riff(wchunk('VP8L', flusso)));
+}
+// ITALIANO: 65536 gruppi di codici, di cui uno solo usato (il caso del revisore, 491 KB).
+// ENGLISH: 65536 code groups, only one of them used (the reviewer's case, 491 KB).
+const gruppi = () => {
+    const bw = testaVp8l(4, 4).w(0, 1).w(0, 1).w(1, 1).w(0, 3);
+    bw.w(0, 1); uno(bw, 255); uno(bw, 255); uno(bw, 0); uno(bw, 0); uno(bw, 0);
+    for (let g = 0; g < 65536; g++) for (let k = 0; k < 5; k++) due(bw, 0, 1);
+    bw.w(0, 4 * 4 * 4);
+    return vp8lFile(bw);
+};
+{
+    const file = gruppi();
+    const r = aTempo(file);
+    dice('65536 gruppi di codici, uno solo usato: parte identico', !r.errore && r.dati.equals(file), r.errore || Math.round(r.ms) + ' ms');
+    // ITALIANO: la memoria si misura in un processo a parte (il picco, maxRSS): prima 680 MB.
+    // ENGLISH: memory is measured in a separate process (the peak, maxRSS): 680 MB before.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'itm-vp8l-'));
+    try {
+        fs.writeFileSync(path.join(dir, 'modulo.mjs'), uscita.outputFiles[0].text);
+        fs.writeFileSync(path.join(dir, 'gruppi.webp'), file);
+        const figlio = `const M = await import(${JSON.stringify(pathToFileURL(path.join(dir, 'modulo.mjs')).href)});
+            const fs = await import('node:fs');
+            let e = ''; try { M.stripImageMetadata(new Uint8Array(fs.readFileSync(${JSON.stringify(path.join(dir, 'gruppi.webp'))}))); } catch (x) { e = String(x.code || x.message); }
+            console.log(JSON.stringify({ mb: Math.round(process.resourceUsage().maxRSS / 1024), e }));`;
+        const p = spawnSync(process.execPath, ['--input-type=module', '-e', figlio], { encoding: 'utf8' });
+        const esito = JSON.parse(p.stdout.trim() || '{}');
+        dice('  e la memoria resta bassa (picco sotto i 300 MB)', p.status === 0 && !esito.e && esito.mb < 300, (p.stderr || '').slice(0, 300) + ' picco ' + esito.mb + ' MB ' + (esito.e || ''));
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+{
+    // ITALIANO: 65536 zone, ognuna con il suo gruppo, e codici di 256 simboli: le tabelle dei gruppi usati
+    //           passerebbero gli 800 MB; oltre il loro tetto la foto non parte.
+    // ENGLISH: 65536 areas, each with its own group, and 256-symbol codes: the tables of the used groups
+    //          would exceed 800 MB; beyond their cap the photo is not sent.
+    const bw = testaVp8l(1024, 1024).w(0, 1).w(0, 1).w(1, 1).w(0, 3);
+    bw.w(0, 1); pieno(bw, 8, 256, 280); pieno(bw, 8, 256, 256); uno(bw, 0); uno(bw, 0); uno(bw, 0);
+    for (let k = 0; k < 65536; k++) bw.codice(k & 0xFF, 8).codice(k >> 8, 8);
+    for (let g = 0; g < 65536; g++) { pieno(bw, 8, 256, 280); pieno(bw, 8, 256, 256); pieno(bw, 8, 256, 256); pieno(bw, 8, 256, 256); uno(bw, 0); }
+    // ITALIANO: i pixel, tutti a 0: 4 codici di 8 bit a zero ciascuno (bit a zero = byte a zero in coda).
+    // ENGLISH: the pixels, all 0: 4 zero 8-bit codes each (zero bits = zero bytes at the end).
+    const r = aTempo(riff(wchunk('VP8L', B(bw.out(), Buffer.alloc(1024 * 1024 * 4)))));
+    dice('65536 gruppi usati con tabelle grandi: oltre il tetto delle tabelle, la foto non parte', r.errore === M.METADATI_NON_PULIBILI, String(r.errore || 'la foto partirebbe') + ', ' + Math.round(r.ms) + ' ms');
+}
+{
+    // ITALIANO: 65536 gruppi non usati, ognuno con un verde di 2328 simboli (cache di 11 bit) in 10 byte:
+    //           leggerli e controllarli costa anche senza costruire le tabelle; oltre il tetto la foto non parte.
+    // ENGLISH: 65536 unused groups, each with a 2328-symbol green (11-bit cache) in 10 bytes: reading and
+    //          checking them costs even without building the tables; beyond the cap the photo is not sent.
+    const bw = testaVp8l(4, 4).w(0, 1).w(1, 1).w(11, 4).w(1, 1).w(0, 3);
+    bw.w(0, 1); uno(bw, 255); uno(bw, 255); uno(bw, 0); uno(bw, 0); uno(bw, 0);
+    for (let g = 0; g < 65536; g++) { pieno(bw, 11, 2048, 2328); for (let k = 0; k < 4; k++) uno(bw, 0); }
+    const r = aTempo(riff(wchunk('VP8L', B(bw.out(), Buffer.alloc(16 * 11 / 8))))); // 16 pixel da 11 bit a zero / 16 zero 11-bit pixels
+    dice('65536 gruppi con alfabeti di 2328 simboli in pochi byte: oltre il tetto, la foto non parte', r.errore === M.METADATI_NON_PULIBILI, String(r.errore || 'la foto partirebbe') + ', ' + Math.round(r.ms) + ' ms');
 }
 
 console.log(`\n${guai === 0 ? 'TUTTO A POSTO' : 'PROBLEMI: ' + guai} (${fatti} controlli)`);

@@ -5,7 +5,8 @@
    stesso caso per cui JFXX e la miniatura dell'Exif si tolgono gia') e i byte dopo i suoi campi;
    un APP14 che non e' di Adobe e i byte dopo i 12 di quello Adobe; il segmento DNL; nel PNG le
    tavolozze suggerite sPLT e l'istogramma hIST; nel WebP i byte dopo i 10 di VP8X. Ora partono
-   solo i campi che chi disegna legge. Le foto normali devono partire identiche byte per byte.
+   solo i campi che chi disegna legge. Le foto normali devono partire identiche byte per byte. In
+   fondo il profilo colore di JPEG e WebP, che ora parte solo fino alla sua misura (23/11/2026).
    Gira SENZA rete: si prova la VERA stripImageMetadata di src/utils/imageMetadata.ts, compilata
    con esbuild.
    Uso:  node scripts/test-ai-metadata-image-parts.mjs   (esce con codice 1 se qualcosa non torna)
@@ -17,7 +18,8 @@
    Exif thumbnail are already removed) and the bytes after its fields; an APP14 that is not
    Adobe's and the bytes after the 12 of Adobe's; the DNL segment; in PNG the suggested palettes
    sPLT and the histogram hIST; in WebP the bytes after the 10 of VP8X. Now only the fields the
-   decoder reads go. Normal photos must go byte for byte identical.
+   decoder reads go. Normal photos must go byte for byte identical. At the end the colour profile
+   of JPEG and WebP, which now goes only up to its size (23/11/2026).
    Runs WITHOUT network: the REAL stripImageMetadata of src/utils/imageMetadata.ts is tested,
    compiled with esbuild.
    Usage:  node scripts/test-ai-metadata-image-parts.mjs   (exits with code 1 if anything is off) */
@@ -327,6 +329,56 @@ const VP8L = wchunk('VP8L', B([0x2F, 1, 0, 0, 0]));
     confronta('  resta la sola VP8', coda.dati, riff(VP8));
     const sempliceL = riff(VP8L);
     confronta('caso vicino: WebP semplice senza perdita (VP8L) parte identico', pulisci(sempliceL).dati, sempliceL);
+}
+
+// =============================================================================
+// ITALIANO: PROFILO COLORE, NIENTE DOPO LA SUA MISURA (revisione del 23/11/2026). Chi usa il profilo
+//           (skcms in Chromium, libpng) non legge niente dopo la misura scritta nei suoi primi 4 byte:
+//           nel PNG quei byte non partivano gia', nel JPEG (APP2) e nel WebP (ICCP) si'. Nel JPEG il
+//           profilo puo' essere diviso in piu' APP2 numerati, uniti in ordine di numero.
+// ENGLISH: COLOUR PROFILE, NOTHING AFTER ITS SIZE (review of 23/11/2026). Whoever uses the profile
+//          (skcms in Chromium, libpng) reads nothing after the size written in its first 4 bytes: in
+//          PNG those bytes were already not sent, in JPEG (APP2) and WebP (ICCP) they were. In JPEG
+//          the profile can be split over several numbered APP2 segments, joined in number order.
+console.log('\n--- Profilo colore: niente dopo la sua misura (JPEG APP2, WebP ICCP) ---');
+{
+    const profilo = (n) => { const p = Buffer.alloc(n, 0x41); p.writeUInt32BE(n, 0); p.write('acsp', 36, 'latin1'); return p; };
+    const P = profilo(200);
+    const app2 = (n, quanti, pezzo) => seg(0xE2, B('ICC_PROFILE\0', [n, quanti], pezzo));
+    const jpeg = (...parti) => B([0xFF, 0xD8], JFIF_NORMALE, ...parti, IMMAGINE);
+
+    const normale = jpeg(app2(1, 1, P));
+    confronta('caso vicino: JPEG con il profilo della misura giusta parte identico', pulisci(normale).dati, normale);
+    const coda = pulisci(jpeg(app2(1, 1, B(P, SEGRETO))));
+    senza('JPEG: testo dopo la misura del profilo (un APP2): non parte', coda.dati, [SEGRETO]);
+    confronta('  resta l\'APP2 con il solo profilo', coda.dati, normale);
+
+    // ITALIANO: tre APP2 in disordine (2, 1, 3): la misura finisce nel 2, il 3 e' tutto dopo.
+    // ENGLISH: three APP2 out of order (2, 1, 3): the size ends in number 2, number 3 is all after it.
+    const diviso = pulisci(jpeg(app2(2, 3, B(P.subarray(120), SEGRETO.slice(0, 10))), app2(1, 3, P.subarray(0, 120)), app2(3, 3, B(SEGRETO.slice(10)))));
+    senza('JPEG: profilo diviso in tre APP2 in disordine, testo nel secondo e nel terzo: non parte', diviso.dati, [SEGRETO.slice(0, 10), SEGRETO.slice(10)]);
+    confronta('  restano i tre APP2 nello stesso ordine: il 2 accorciato, il 3 con la sola intestazione', diviso.dati,
+        jpeg(app2(2, 3, P.subarray(120)), app2(1, 3, P.subarray(0, 120)), app2(3, 3, B([]))));
+    const divisoGiusto = jpeg(app2(1, 2, P.subarray(0, 77)), app2(2, 2, P.subarray(77)));
+    confronta('caso vicino: profilo diviso in due APP2 senza niente dopo: parte identico', pulisci(divisoGiusto).dati, divisoGiusto);
+    const numeriSbagliati = jpeg(app2(1, 2, P.subarray(0, 100)), app2(1, 2, P.subarray(100)));
+    confronta('caso vicino: numeri degli APP2 che non tornano (il profilo non si usa): parte com\'era prima', pulisci(numeriSbagliati).dati, numeriSbagliati);
+    const SOF2 = seg(0xC2, B([8], be16(16), be16(16), [1, 1, 0x11, 0]));
+    const dopoScansione = pulisci(B([0xFF, 0xD8], JFIF_NORMALE, app2(1, 1, P), DQT, SOF2, DHT, SOS, DATI, app2(1, 1, B(SEGRETO)), DHT, SOS, DATI, EOI));
+    senza('JPEG: un APP2 del profilo dopo la prima scansione (nessuno lo legge): non parte', dopoScansione.dati, [SEGRETO]);
+    confronta('  il resto identico', dopoScansione.dati, B([0xFF, 0xD8], JFIF_NORMALE, app2(1, 1, P), DQT, SOF2, DHT, SOS, DATI, DHT, SOS, DATI, EOI));
+
+    const conIcc = (...icc) => riff(wchunk('VP8X', campiVp8x(0x20)), ...icc, VP8);
+    const webpNormale = conIcc(wchunk('ICCP', P));
+    confronta('caso vicino: WebP con il profilo della misura giusta parte identico', pulisci(webpNormale).dati, webpNormale);
+    const webpCoda = pulisci(conIcc(wchunk('ICCP', B(P, SEGRETO))));
+    senza('WebP: testo dopo la misura del profilo (ICCP): non parte', webpCoda.dati, [SEGRETO]);
+    confronta('  resta l\'ICCP con il solo profilo, lunghezza RIFF giusta', webpCoda.dati, webpNormale);
+    const P201 = profilo(201);
+    confronta('WebP: profilo di misura dispari con la coda: ICCP con il byte di riempimento', pulisci(conIcc(wchunk('ICCP', B(P201, SEGRETO)))).dati, conIcc(wchunk('ICCP', P201)));
+    const secondo = pulisci(conIcc(wchunk('ICCP', P), wchunk('ICCP', B(SEGRETO))));
+    senza('WebP: un secondo ICCP (Chromium legge solo il primo): non parte', secondo.dati, [SEGRETO]);
+    confronta('  resta il primo', secondo.dati, webpNormale);
 }
 
 console.log(`\n${guai === 0 ? 'TUTTO A POSTO' : 'PROBLEMI: ' + guai} (${fatti} controlli)`);
