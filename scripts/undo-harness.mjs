@@ -160,7 +160,10 @@ const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedF
     'chiusuraInScritturaRef',
     // ITALIANO: per la finestra a tre scelte: una scrittura in corso, la richiesta di chiudere la finestra.
     // ENGLISH: for the three-choice dialog: a write in progress, the request to close the window.
-    'isSavingRef', 'chiudiFinestraSeRichiesto', 'chiusuraFinestraRef'];
+    'isSavingRef', 'chiudiFinestraSeRichiesto', 'chiusuraFinestraRef',
+    // ITALIANO: il confronto senza maiuscole dell'elenco dei tag del progetto (vedi tagCase).
+    // ENGLISH: the case-insensitive comparison of the project tag list (see tagCase).
+    'hasTagIgnoringCase'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...Object.keys(PEZZI), 'effettoCronologia', 'effettoDisco', 'effettoSelezione', 'effettoElenco', 'effettoDomanda',
     ...(visualizzatore ? ['effettoVisualizzatore'] : []), ...(conferma ? ['confermaSovrascrittura'] : []),
@@ -265,7 +268,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         // ITALIANO: come chiudiFinestraSeRichiesto: si chiude la finestra solo se la domanda era nata dalla X.
         // ENGLISH: like chiudiFinestraSeRichiesto: the window closes only if the question came from the X.
         refs.isSavingRef, () => { if (!refs.chiusuraFinestraRef.current) return; refs.chiusuraFinestraRef.current = false; r.finestreChiuse++; },
-        refs.chiusuraFinestraRef));
+        refs.chiusuraFinestraRef, C.hasTagIgnoringCase));
     // ITALIANO: il montaggio (galleria vuota), poi l'import.
     // ENGLISH: the mount (empty gallery), then the import.
     render().effettoCronologia();
