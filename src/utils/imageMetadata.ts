@@ -8,11 +8,23 @@
 **  pixel di JPEG, PNG, WebP e HEIC. Regola pura, senza React: le prove la    **
 **  possono eseguire da sola.                                                 **
 **                                                                            **
+**  COSE NOTE: un PNG a tavolozza con la trasparenza (tRNS) piu' lunga della  **
+**  tavolozza. libpng (quella di Chrome, e con ogni probabilita' di Google)   **
+**  la ignorava tutta e disegnava la foto opaca; ora si taglia ai colori      **
+**  della tavolozza (decisione del 23/11/2026) e libpng la usa: la foto parte **
+**  con le zone trasparenti che Pillow vedeva gia'.                           **
+**                                                                            **
 **  ENGLISH: A PHOTO'S HIDDEN DATA, REMOVED BEFORE IT IS SENT TO GOOGLE       **
 **  A phone photo carries its GPS position, the camera's serial number, the   **
 **  author's name and its editing history. Tagging needs only the pixels:    **
 **  the rest is removed here, without touching the pixels of JPEG, PNG, WebP  **
 **  and HEIC. Pure rule, no React: the tests can run it on its own.           **
+**                                                                            **
+**  KNOWN ISSUES: a palette PNG whose transparency (tRNS) is longer than the  **
+**  palette. libpng (Chrome's, and in all likelihood Google's) ignored it all **
+**  and drew the photo opaque; now it is cut to the palette colours (decision **
+**  of 23/11/2026) and libpng uses it: the photo goes with the transparent    **
+**  areas Pillow already saw.                                                 **
 **                                                                            **
 *******************************************************************************
 *******************************************************************************/
@@ -101,6 +113,18 @@ const readExifOrientation = (b: Uint8Array, start: number, end: number): number 
     return null;
 };
 
+// ITALIANO: la misura scritta in testa a un profilo colore ICC, o -1 se non e' un profilo che si usa
+//           (meno di 132 byte, senza la firma 'acsp', misura fuori dai byte che ci sono). Chi lo usa
+//           (skcms in Chromium, libpng) non legge niente dopo la misura: li' puo' viaggiare un testo.
+// ENGLISH: the size written at the top of an ICC colour profile, or -1 if it is not a usable profile
+//          (under 132 bytes, without the 'acsp' signature, size outside the bytes present). Whoever
+//          uses it (skcms in Chromium, libpng) reads nothing after the size: a text can travel there.
+const iccMisura = (p: Uint8Array): number => {
+    if (p.length < 132 || ascii(p, 36, 4) !== 'acsp') return -1;
+    const misura = be32(p, 0);
+    return misura >= 132 && misura <= p.length ? misura : -1;
+};
+
 const minimalExifSegment = (orientation: number): number[] => [
     0xFF, 0xE1, 0x00, 0x22,
     0x45, 0x78, 0x69, 0x66, 0x00, 0x00,             // "Exif\0\0"
@@ -121,7 +145,47 @@ const soliCampi = (b: Uint8Array, i: number, campi: number, zeri = campi + 4): U
     return s;
 };
 
-// ITALIANO: JPEG. Restano APP0 solo se JFIF, il profilo colore (APP2 ICC_PROFILE), APP14 solo se Adobe
+// ITALIANO: il profilo colore di un JPEG sta in uno o piu' APP2 "ICC_PROFILE\0", ognuno con il suo numero
+//           d'ordine e il totale (2 byte) prima del suo pezzo di profilo. libjpeg-turbo e Chromium
+//           leggono solo quelli prima della prima scansione e li uniscono in ordine di numero; se i
+//           numeri non tornano il profilo non si usa. Dopo la misura scritta del profilo non si legge
+//           niente: i byte in piu' non partono. Un APP2 tutto dopo la misura resta con la sola
+//           intestazione (togliendolo i numeri non tornerebbero piu'). Un profilo che non si usa parte
+//           com'e', come prima.
+// ENGLISH: a JPEG's colour profile lies in one or more "ICC_PROFILE\0" APP2 segments, each with its
+//          sequence number and the total (2 bytes) before its piece of the profile. libjpeg-turbo and
+//          Chromium read only those before the first scan and join them in number order; if the
+//          numbers do not add up the profile is not used. Nothing is read after the profile's written
+//          size: the extra bytes are not sent. An APP2 entirely after the size keeps only its header
+//          (removing it would break the numbering). A profile that is not used goes as it is, as before.
+type IccJpeg = { at: number; i: number; end: number };
+const jpegIcc = (b: Uint8Array, out: Uint8Array[], pezzi: IccJpeg[]): void => {
+    if (pezzi.length === 0) return;
+    const quanti = b[pezzi[0].i + 17];
+    const ordine: IccJpeg[] = [];
+    for (const p of pezzi) {
+        const n = b[p.i + 16];
+        if (b[p.i + 17] !== quanti || n === 0 || n > quanti || ordine[n]) return;
+        ordine[n] = p;
+    }
+    for (let n = 1; n <= quanti; n++) if (!ordine[n]) return;
+    const misura = iccMisura(concat(ordine.slice(1).map(p => b.subarray(p.i + 18, p.end))));
+    if (misura < 0) return;
+    let at = 0;
+    for (let n = 1; n <= quanti; n++) {
+        const p = ordine[n], lun = p.end - p.i - 18;
+        const tieni = Math.max(0, Math.min(lun, misura - at));
+        if (tieni < lun) {
+            const s = b.slice(p.i, p.i + 18 + tieni);
+            s[2] = (16 + tieni) >> 8; s[3] = (16 + tieni) & 0xFF;
+            out[p.at] = s;
+        }
+        at += lun;
+    }
+};
+
+// ITALIANO: JPEG. Restano APP0 solo se JFIF, il profilo colore (APP2 ICC_PROFILE, fino alla sua misura:
+//           vedi jpegIcc), APP14 solo se Adobe
 //           (serve a decodificare i colori) e le parti dell'immagine; via APP1 (Exif, XMP), gli altri
 //           APPn (Photoshop/IPTC, C2PA, dati dei produttori), i commenti, anche fra una scansione e
 //           l'altra di un JPEG progressivo, e il DNL (chi disegna lo ignora). Di JFIF e Adobe partono
@@ -129,7 +193,8 @@ const soliCampi = (b: Uint8Array, i: number, campi: number, zeri = campi + 4): U
 //           compressi, magari della foto prima del ritaglio) e i byte in coda non partono. Quello
 //           che segue la fine dell'immagine (foto secondarie, video delle "foto in movimento", dati
 //           dei produttori) non si manda.
-// ENGLISH: JPEG. Kept: APP0 only if JFIF, the colour profile (APP2 ICC_PROFILE), APP14 only if Adobe
+// ENGLISH: JPEG. Kept: APP0 only if JFIF, the colour profile (APP2 ICC_PROFILE, up to its size: see
+//          jpegIcc), APP14 only if Adobe
 //          (needed to decode the colours) and the parts of the image; removed: APP1 (Exif, XMP), the
 //          other APPn (Photoshop/IPTC, C2PA, maker data), comments, also between the scans of a
 //          progressive JPEG, and DNL (the decoder ignores it). Of JFIF and Adobe only the fields the
@@ -150,6 +215,8 @@ const stripJpeg = (b: Uint8Array): Uint8Array => {
     const out: Uint8Array[] = [b.subarray(0, 2)];
     let i = 2;
     let orientationDone = false;
+    let scansione = false;             // prima scansione (SOS) gia' vista / first scan (SOS) already seen
+    const icc: IccJpeg[] = [];
     while (true) {
         // ITALIANO: byte di troppo fra due parti: Chromium li salta, qui si saltano e non partono.
         // ENGLISH: extra bytes between two parts: Chromium skips them, here they are skipped and not sent.
@@ -180,7 +247,9 @@ const stripJpeg = (b: Uint8Array): Uint8Array => {
                 if (o !== null) out.push(new Uint8Array(minimalExifSegment(o)));
             }
         } else if (m === 0xE2) {
-            if (ascii(b, i + 4, 12) === 'ICC_PROFILE\0') out.push(b.subarray(i, end));
+            // ITALIANO: un pezzo di profilo dopo la prima scansione, o senza numero e totale, nessuno lo legge.
+            // ENGLISH: a profile piece after the first scan, or without number and total, is read by nobody.
+            if (!scansione && len >= 16 && ascii(b, i + 4, 12) === 'ICC_PROFILE\0') { icc.push({ at: out.length, i, end }); out.push(b.subarray(i, end)); }
         } else if (m === 0xE0) {
             // ITALIANO: solo JFIF; via JFXX (miniatura), CIFF (proprietario e numero di serie), AVI1...
             //           Del JFIF una copia di 16 byte con la miniatura 0x0; uno piu' corto parte com'e'.
@@ -196,6 +265,7 @@ const stripJpeg = (b: Uint8Array): Uint8Array => {
         }
         i = end;
         if (m === 0xDA) {
+            scansione = true;
             // ITALIANO: dati compressi: FF 00 e FF D0..D7 ne fanno parte, ogni altro FF xx e' il
             //           prossimo marcatore. Se il file finisce qui (JPEG troncato) si manda cosi'.
             // ENGLISH: compressed data: FF 00 and FF D0..D7 belong to it, any other FF xx is the
@@ -215,6 +285,7 @@ const stripJpeg = (b: Uint8Array): Uint8Array => {
             i = j;
         }
     }
+    jpegIcc(b, out, icc);
     return concat(out);
 };
 
@@ -277,9 +348,16 @@ class LettoreBit {
 //          zlib, an incomplete code only with a single symbol of length 1, or no symbol; 'lunghezze'
 //          (deflate's code-length code) never; 'vp8l' (libwebp) a single symbol of any length becomes a
 //          0-bit code, the others must be complete. null = invalid code (the decoder stops).
-type Huffman = { veloce: Int32Array; conta: Int32Array; simboli: Int32Array; max: number; unico: number };
+// ITALIANO: la tabella veloce ha 2^bit voci, con bit = la lunghezza massima del codice (al piu' 9): un
+//           codice di 1 bit ne ha 2, non 512. `soloControllo` = si controlla soltanto che il codice
+//           sia valido, senza costruire niente (i gruppi di codici VP8L che nessuna zona usa).
+// ENGLISH: the fast table has 2^bits entries, with bits = the longest code length (at most 9): a 1-bit
+//          code has 2, not 512. `soloControllo` = only check that the code is valid, building nothing
+//          (the VP8L code groups no area uses).
+type Huffman = { veloce: Int32Array; conta: Int32Array; simboli: Int32Array; max: number; bits: number; unico: number };
 const VELOCE = 9;
-const costruisciHuffman = (lun: ArrayLike<number>, n: number, modo: 'deflate' | 'lunghezze' | 'vp8l'): Huffman | null => {
+const NESSUNA = new Int32Array(0);
+const costruisciHuffman = (lun: ArrayLike<number>, n: number, modo: 'deflate' | 'lunghezze' | 'vp8l', soloControllo = false): Huffman | null => {
     const conta = new Int32Array(16);
     let quanti = 0, ultimo = -1, max = 0;
     for (let s = 0; s < n; s++) {
@@ -289,32 +367,34 @@ const costruisciHuffman = (lun: ArrayLike<number>, n: number, modo: 'deflate' | 
         conta[l]++; quanti++; ultimo = s;
         if (l > max) max = l;
     }
-    if (quanti === 0) return modo === 'deflate' ? { veloce: new Int32Array(0), conta, simboli: new Int32Array(0), max: 0, unico: -1 } : null;
-    if (modo === 'vp8l' && quanti === 1) return { veloce: new Int32Array(0), conta, simboli: new Int32Array(0), max: 0, unico: ultimo };
+    if (quanti === 0) return modo === 'deflate' ? { veloce: NESSUNA, conta, simboli: NESSUNA, max: 0, bits: 0, unico: -1 } : null;
+    if (modo === 'vp8l' && quanti === 1) return { veloce: NESSUNA, conta, simboli: NESSUNA, max: 0, bits: 0, unico: ultimo };
     let resto = 1;
     for (let l = 1; l <= 15; l++) { resto = resto * 2 - conta[l]; if (resto < 0) return null; }
     if (resto > 0 && !(modo === 'deflate' && max === 1)) return null;
+    if (soloControllo) return { veloce: NESSUNA, conta, simboli: NESSUNA, max, bits: 0, unico: -1 };
     const inizio = new Int32Array(16);
     for (let l = 1; l < 15; l++) inizio[l + 1] = inizio[l] + conta[l];
     const simboli = new Int32Array(quanti);
     for (let s = 0; s < n; s++) if (lun[s]) simboli[inizio[lun[s]]++] = s;
-    const veloce = new Int32Array(1 << VELOCE).fill(-1);
+    const bits = Math.min(max, VELOCE);
+    const veloce = new Int32Array(1 << bits).fill(-1);
     let codice = 0, k = 0;
     for (let l = 1; l <= max; l++) {
         for (let j = 0; j < conta[l]; j++, k++, codice++) {
-            if (l > VELOCE) continue;
+            if (l > bits) continue;
             let inv = 0;
             for (let b = 0; b < l; b++) inv |= ((codice >> b) & 1) << (l - 1 - b);
-            for (let x = inv; x < (1 << VELOCE); x += 1 << l) veloce[x] = (simboli[k] << 4) | l;
+            for (let x = inv; x < (1 << bits); x += 1 << l) veloce[x] = (simboli[k] << 4) | l;
         }
         codice <<= 1;
     }
-    return { veloce, conta, simboli, max, unico: -1 };
+    return { veloce, conta, simboli, max, bits, unico: -1 };
 };
 const simbolo = (r: LettoreBit, h: Huffman): number => {
     if (h.max === 0) { if (h.unico >= 0) return h.unico; throw malformed(); }
-    if (r.carica(VELOCE)) {
-        const e = h.veloce[r.buf & ((1 << VELOCE) - 1)];
+    if (r.carica(h.bits)) {
+        const e = h.veloce[r.buf & ((1 << h.bits) - 1)];
         if (e >= 0) { r.buf >>>= e & 15; r.n -= e & 15; return e >> 4; }
     }
     // ITALIANO: codice lungo, o pochi bit rimasti: un bit alla volta.
@@ -475,20 +555,65 @@ const VP8L_PIANO = [
     0x64, 0x6c, 0x42, 0x4e, 0x76, 0x7a, 0x21, 0x2f, 0x75, 0x7b, 0x31, 0x3f, 0x63, 0x6d, 0x52, 0x5e, 0x00, 0x74, 0x7c, 0x41,
     0x4f, 0x10, 0x20, 0x62, 0x6e, 0x30, 0x73, 0x7d, 0x51, 0x5f, 0x40, 0x72, 0x7e, 0x61, 0x6f, 0x50, 0x71, 0x7f, 0x60, 0x70,
 ];
+// ITALIANO: TETTO AL LAVORO. Pochi byte di VP8L possono descrivere un'immagine di 16384 x 16384 pixel
+//           (o tanti fotogrammi cosi') con codici che non leggono bit, o 65536 gruppi di codici: la
+//           lettura teneva occupata la finestra per secondi o minuti, o centinaia di MB di memoria.
+//           Ora i tratti di pixel che non leggono bit si saltano in un colpo, e il lavoro di tutta la
+//           foto (simboli degli alfabeti letti, voci delle tabelle, pixel letti uno per uno o a
+//           tratti, pixel delle immagini di servizio, contati PRIMA di crearle) ha un tetto che cresce
+//           con il file: 2^24 piu' 32 per byte, al piu' 2^27. Oltre, la foto non parte (dati nascosti
+//           che non si sanno togliere). Le foto vere restano sotto: un WebP senza perdita di 6000 x 4000
+//           (9 MB) ne usa il 13%, uno animato di 23 MB fra il 26 e il 33% (meno di 2 per byte), uno di
+//           16383 x 16383 quasi tutto di un colore lo 0,8%. Le tabelle dei codici di un'immagine hanno
+//           un tetto loro (2^23 voci, 32 MB; le foto vere ne usano al piu' 135000).
+// ENGLISH: WORK CAP. A few VP8L bytes can describe a 16384 x 16384 pixel image (or many such frames)
+//          with codes that read no bits, or 65536 code groups: reading them kept the window busy for
+//          seconds or minutes, or took hundreds of MB of memory. Now the pixel runs that read no bits
+//          are skipped at once, and the work of the whole photo (alphabet symbols read, table entries,
+//          pixels read one by one or in runs, pixels of the service images, counted BEFORE they are
+//          created) has a cap that grows with the file: 2^24 plus 32 per byte, at most 2^27. Beyond it
+//          the photo is not sent (hidden data that cannot be removed). Real photos stay below: a 6000 x
+//          4000 lossless WebP (9 MB) uses 13% of it, a 23 MB animated one 26 to 33% (under 2 per byte),
+//          a 16383 x 16383 one almost all of one colour 0.8%. The code tables of one image have a cap
+//          of their own (2^23 entries, 32 MB; real photos use at most 135000).
+const VP8L_LAVORO_MAX = 1 << 27;
+const VP8L_LAVORO_BASE = 1 << 24;
+const VP8L_LAVORO_PER_BYTE = 32;
+const VP8L_VOCI_MAX = 1 << 23;
+let vp8lFatto = 0, vp8lTetto = VP8L_LAVORO_MAX;
+const vp8lLavoro = (n: number): void => { vp8lFatto += n; if (vp8lFatto > vp8lTetto) throw nonPulibile(); };
 const sottocampione = (n: number, bits: number): number => Math.floor((n + (1 << bits) - 1) / (1 << bits));
 const vp8lCopia = (r: LettoreBit, s: number): number => {
     if (s < 4) return s + 1;
     const e = (s - 2) >> 1;
     return ((2 + (s & 1)) << e) + r.leggi(e) + 1;
 };
-const vp8lCodice = (r: LettoreBit, alfabeto: number): Huffman => {
-    const lun = new Uint8Array(alfabeto);
+// ITALIANO: un codice "semplice" (uno o due simboli lunghi 1) si costruisce subito, senza le lunghezze
+//           di tutto l'alfabeto: e' il caso di migliaia di gruppi di codici in pochi byte.
+// ENGLISH: a "simple" code (one or two symbols of length 1) is built at once, without the lengths of the
+//          whole alphabet: the case of thousands of code groups in a few bytes.
+const vp8lSemplice = (simboli: number[]): Huffman | null => {
+    const conta = new Int32Array(16);
+    if (simboli.length === 0) return null;
+    if (simboli.length === 1) return { veloce: NESSUNA, conta, simboli: NESSUNA, max: 0, bits: 0, unico: simboli[0] };
+    conta[1] = 2;
+    const [a, z] = simboli[0] < simboli[1] ? simboli : [simboli[1], simboli[0]];
+    return { veloce: Int32Array.of((a << 4) | 1, (z << 4) | 1), conta, simboli: Int32Array.of(a, z), max: 1, bits: 1, unico: -1 };
+};
+const vp8lCodice = (r: LettoreBit, alfabeto: number, tieni: boolean): Huffman => {
     if (r.leggi(1)) {
+        vp8lLavoro(1);
         const quanti = r.leggi(1) + 1;
         const s0 = r.leggi(r.leggi(1) === 0 ? 1 : 8);
-        if (s0 < alfabeto) lun[s0] = 1;
-        if (quanti === 2) { const s1 = r.leggi(8); if (s1 < alfabeto) lun[s1] = 1; }
-    } else {
+        const s1 = quanti === 2 ? r.leggi(8) : -1;
+        const simboli = [s0, s1].filter((s, k) => s >= 0 && s < alfabeto && (k === 0 || s !== s0));
+        const h = vp8lSemplice(simboli);
+        if (!h) throw malformed();
+        return h;
+    }
+    vp8lLavoro(alfabeto);
+    const lun = new Uint8Array(alfabeto);
+    {
         const cl = new Uint8Array(19);
         const n = r.leggi(4) + 4;
         for (let k = 0; k < n; k++) cl[VP8L_ORDINE[k]] = r.leggi(3);
@@ -507,7 +632,7 @@ const vp8lCodice = (r: LettoreBit, alfabeto: number): Huffman => {
             while (rip-- > 0) lun[s++] = v;
         }
     }
-    const h = costruisciHuffman(lun, alfabeto, 'vp8l');
+    const h = costruisciHuffman(lun, alfabeto, 'vp8l', !tieni);
     if (!h) throw malformed();
     return h;
 };
@@ -537,19 +662,57 @@ const vp8lImmagine = (r: LettoreBit, w: number, h: number, livello0: boolean): U
     if (livello0 && r.leggi(1)) {
         precisione = r.leggi(3) + 2;
         zx = sottocampione(lx, precisione);
-        const img = vp8lImmagine(r, zx, sottocampione(h, precisione), false)!;
-        zone = new Uint32Array(img.length);
-        for (let k = 0; k < img.length; k++) { zone[k] = (img[k] >>> 8) & 0xFFFF; if (zone[k] + 1 > gruppi) gruppi = zone[k] + 1; }
+        zone = vp8lImmagine(r, zx, sottocampione(h, precisione), false)!;
+        for (let k = 0; k < zone.length; k++) { zone[k] = (zone[k] >>> 8) & 0xFFFF; if (zone[k] + 1 > gruppi) gruppi = zone[k] + 1; }
     }
+    // ITALIANO: come libwebp, i codici di un gruppo che nessuna zona usa si leggono e si controllano, ma
+    //           le loro tabelle non si costruiscono; quelle dei gruppi usati hanno un tetto (VP8L_VOCI_MAX).
+    // ENGLISH: as libwebp does, the codes of a group no area uses are read and checked, but their tables
+    //          are not built; those of the used groups have a cap (VP8L_VOCI_MAX).
+    const usati = new Uint8Array(gruppi);
+    if (zone) for (let k = 0; k < zone.length; k++) usati[zone[k]] = 1;
+    else usati[0] = 1;
     const verdi = 280 + (cache ? 1 << cache : 0);
-    const codici: Huffman[][] = [];
-    for (let g = 0; g < gruppi; g++) codici.push([vp8lCodice(r, verdi), vp8lCodice(r, 256), vp8lCodice(r, 256), vp8lCodice(r, 256), vp8lCodice(r, 40)]);
+    const codici: Huffman[][] = new Array(gruppi);
+    // ITALIANO: per ogni gruppo, il pixel che i suoi codici danno senza leggere nemmeno un bit (tutti a
+    //           un solo simbolo, di colore o della cache), o -1.
+    // ENGLISH: for each group, the pixel its codes give without reading a single bit (all with a single
+    //          symbol, a colour or a cache one), or -1.
+    const fissi = new Float64Array(gruppi).fill(-1);
+    let voci = 0;
+    for (let g = 0; g < gruppi; g++) {
+        const tieni = usati[g] === 1;
+        const c = [vp8lCodice(r, verdi, tieni), vp8lCodice(r, 256, tieni), vp8lCodice(r, 256, tieni), vp8lCodice(r, 256, tieni), vp8lCodice(r, 40, tieni)];
+        if (!tieni) continue;
+        for (const x of c) voci += x.veloce.length + x.simboli.length;
+        if (voci > VP8L_VOCI_MAX) throw nonPulibile();
+        codici[g] = c;
+        if (c[0].max === 0 && c[0].unico < 256 && c[1].max === 0 && c[2].max === 0 && c[3].max === 0)
+            fissi[g] = ((c[3].unico << 24) | (c[1].unico << 16) | (c[0].unico << 8) | c[2].unico) >>> 0;
+        else if (c[0].max === 0 && c[0].unico >= 280 && livello0) fissi[g] = 0;
+    }
+    vp8lLavoro(voci);
     const totale = lx * h;
+    if (!livello0) vp8lLavoro(totale);
     const valori = livello0 ? null : new Uint32Array(totale);
     const tabella = valori && cache ? new Uint32Array(1 << cache) : null;
     let pos = 0, x = 0, y = 0, inseriti = 0;
     while (pos < totale) {
-        const g = zone ? codici[zone[(y >> precisione) * zx + (x >> precisione)]] : codici[0];
+        vp8lLavoro(1);
+        const gi = zone ? zone[(y >> precisione) * zx + (x >> precisione)] : 0;
+        // ITALIANO: un tratto di pixel che non legge bit (una zona tutta di un colore, anche enorme): si
+        //           salta in un colpo, fino alla fine della zona nella riga (o dell'immagine, senza zone).
+        // ENGLISH: a run of pixels that reads no bits (an area all of one colour, even a huge one): it is
+        //          skipped at once, up to the end of the area in the row (or of the image, without areas).
+        const fisso = fissi[gi];
+        if (fisso >= 0) {
+            const tratto = zone ? Math.min(lx, ((x >> precisione) + 1) << precisione) - x : totale - pos;
+            if (valori) valori.fill(fisso, pos, pos + tratto);
+            pos += tratto; x += tratto;
+            if (x >= lx) { x = 0; y++; }
+            continue;
+        }
+        const g = codici[gi];
         const c = simbolo(r, g[0]);
         if (c < 256 || c >= 280) {
             if (c < 256) {
@@ -811,7 +974,10 @@ const vp8Parti = (b: Uint8Array, da: number, a: number): { inizio: number; fine:
 //           che la profondita' permette (nelle altre e' solo "suggerita", o vietata); tRNS, bKGD, sBIT
 //           e le parti a misura fissa solo con la loro misura giusta (con un'altra libpng le ignora);
 //           tRNS mai nelle foto con il canale alfa e, a tavolozza, solo dopo la PLTE e tagliata ai
-//           colori tenuti (decisione del 23/11/2026: Pillow la usava anche piu' lunga); acTL, fcTL e
+//           colori tenuti (decisione del 23/11/2026). Attenzione: una tRNS piu' lunga della tavolozza
+//           libpng (Chrome, e con ogni probabilita' Google) la ignora tutta e disegna la foto opaca,
+//           Pillow invece la usa; tagliata, la usa anche libpng: una foto che prima Google vedeva
+//           opaca ora parte con le zone trasparenti (e' fra le cose note in testa al file); acTL, fcTL e
 //           fdAT solo in un APNG vero (acTL prima del primo IDAT); IEND sempre vuota.
 //           Dei pixel (la serie di IDAT, le fdAT di ogni fotogramma) partono solo i byte fino alla
 //           fine del flusso zlib: i byte dopo, nella stessa parte o in un IDAT in piu', e un IDAT
@@ -834,7 +1000,10 @@ const vp8Parti = (b: Uint8Array, da: number, a: number): { inizio: number; fine:
 //          bit depth allows (elsewhere it is only "suggested", or forbidden); tRNS, bKGD, sBIT and
 //          the fixed-size parts only with their right size (with another one libpng ignores them);
 //          tRNS never in photos with an alpha channel and, with a palette, only after PLTE and cut to
-//          the kept colours (decision of 23/11/2026: Pillow used it even when longer); acTL, fcTL and
+//          the kept colours (decision of 23/11/2026). Beware: a tRNS longer than the palette is ignored
+//          as a whole by libpng (Chrome, and in all likelihood Google), which draws the photo opaque,
+//          while Pillow uses it; once cut, libpng uses it too: a photo Google used to see opaque now
+//          goes with its transparent areas (it is among the known issues at the top of the file); acTL, fcTL and
 //          fdAT only in a real APNG (acTL before the first IDAT); IEND always empty.
 //          Of the pixels (the IDAT run, the fdAT parts of each frame) only the bytes up to the end of
 //          the zlib stream go: the bytes after it, in the same part or in an extra IDAT, and an IDAT
@@ -943,9 +1112,8 @@ const pngIccp = (b: Uint8Array, i: number, len: number): Uint8Array | null => {
     let esito: Zlib;
     try { esito = leggiZlib(flusso, 1 << 24, true); } catch { return null; }
     const profilo = esito.dati!;
-    if (esito.fine < 0 || profilo.length < 132 || ascii(profilo, 36, 4) !== 'acsp') return null;
-    const misura = be32(profilo, 0);
-    if (misura < 132 || misura > profilo.length) return null;
+    const misura = iccMisura(profilo);
+    if (esito.fine < 0 || misura < 0) return null;
     const nuovo = misura < profilo.length ? zlibSenzaCompressione(profilo.subarray(0, misura)) : flusso.subarray(0, esito.fine);
     if (nuovo.length === flusso.length && ascii(b, da, z - da) === ICC_NOME) return b.subarray(i, a + 4);
     const nome = Uint8Array.from(ICC_NOME + '\0\0', c => c.charCodeAt(0));
@@ -1069,8 +1237,9 @@ const WEBP_KEEP = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP
 //           in fondo alle altre (che hanno una misura scritta) diventano zeri, salvo i 3 subito dopo
 //           quelli letti (vedi webpImmagine). Di un fotogramma ANMF
 //           partono l'intestazione, l'alfa e l'immagine, non le parti sconosciute dopo. Un'alfa con un
-//           metodo che libwebp non conosce rende la foto illeggibile: la foto non parte. Il profilo
-//           colore (ICCP) parte com'e'.
+//           metodo che libwebp non conosce rende la foto illeggibile: la foto non parte. Del profilo
+//           colore (ICCP) parte solo il primo (l'unico che Chromium legge) e solo fino alla sua misura
+//           scritta (vedi iccMisura); un profilo che non si usa parte com'e', come prima.
 // ENGLISH: of the kept parts only what libwebp (Chromium's) really reads goes, tested with libwebp 1.6:
 //          in a simple WebP (first part VP8 or VP8L) only that first part, the others are ignored;
 //          ALPH only in a still photo with the transparency flag, the first one, before its VP8 (with
@@ -1082,7 +1251,9 @@ const WEBP_KEEP = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP
 //          the last partition are not sent and those at the end of the others (which have a written
 //          size) become zeros, except the 3 right after those read (see webpImmagine). Of an ANMF frame its header, alpha and image go, not the unknown parts
 //          after them. An alpha with a method libwebp does not know makes the photo unreadable: the
-//          photo is not sent. The colour profile (ICCP) goes as it is.
+//          photo is not sent. Of the colour profile (ICCP) only the first one goes (the only one
+//          Chromium reads), and only up to its written size (see iccMisura); a profile that is not
+//          used goes as it is, as before.
 const webpParte = (tipo: string, dati: Uint8Array): Uint8Array => {
     const n = dati.length;
     const s = new Uint8Array(8 + n + (n & 1));
@@ -1161,6 +1332,8 @@ const webpFotogramma = (b: Uint8Array, x: WebpParte): Uint8Array => {
     return webpParte('ANMF', concat(pezzi));
 };
 const stripWebp = (b: Uint8Array): Uint8Array => {
+    vp8lFatto = 0;
+    vp8lTetto = Math.min(VP8L_LAVORO_MAX, VP8L_LAVORO_BASE + VP8L_LAVORO_PER_BYTE * b.length);
     let riffEnd = 8 + (b[4] | (b[5] << 8) | (b[6] << 16)) + b[7] * 0x1000000;
     if (riffEnd === b.length + 1) riffEnd = b.length;
     if (riffEnd > b.length) throw malformed();
@@ -1171,6 +1344,7 @@ const stripWebp = (b: Uint8Array): Uint8Array => {
     const animata = (flag & 0x02) !== 0;
     const out: Uint8Array[] = [];
     let alfaPresa = false;
+    let profiloPreso = false;
     let immagine = false;
     for (let k = 0; k < (semplice ? 1 : parti.length); k++) {
         const x = parti[k];
@@ -1184,7 +1358,12 @@ const stripWebp = (b: Uint8Array): Uint8Array => {
             continue;
         }
         if ((type === 'ANIM' || type === 'ANMF') && !animata) continue;
-        if (type === 'ICCP' && (flag & 0x20) === 0) continue;
+        if (type === 'ICCP') {
+            if ((flag & 0x20) === 0 || profiloPreso) continue;
+            profiloPreso = true;
+            const misura = iccMisura(b.subarray(i + 8, i + 8 + len));
+            if (misura >= 0 && misura < len) { out.push(webpParte('ICCP', b.subarray(i + 8, i + 8 + misura))); continue; }
+        }
         if (type === 'VP8 ' || type === 'VP8L') { immagine = true; out.push(webpImmagine(b, x, riffEnd)); continue; }
         if (type === 'ANMF') { out.push(webpFotogramma(b, x)); continue; }
         if (type === 'ANIM' && len > 6) { out.push(webpParte('ANIM', b.subarray(i + 8, i + 14))); continue; }
