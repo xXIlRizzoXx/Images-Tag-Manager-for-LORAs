@@ -33,6 +33,7 @@ import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -104,6 +105,51 @@ const comeIlPonteVecchio = (porta, messaggio, controllo = false, codice = CODICE
     req.on('error', () => risolvi('errore'));
     req.end(corpo);
 });
+
+// ITALIANO: una richiesta scritta a mano sulla connessione, con le intestazioni esatte (nomi, maiuscole,
+//           ordine) di un client che non usa http di Node: http.request aggiunge sempre Connection, che
+//           HttpClient di .NET 5+ e reqwest di Rust (SDK C# e rmcp vecchi) non mandano. `{porta}` e
+//           `{lunghezza}` nei valori si riempiono qui. Risponde con il codice HTTP.
+// ENGLISH: a request written by hand on the connection, with the exact headers (names, case, order)
+//          of a client that does not use Node's http: http.request always adds Connection, which
+//          .NET 5+ HttpClient and Rust's reqwest (older C# SDK and rmcp) do not send. `{porta}` and
+//          `{lunghezza}` in the values are filled in here. Answers with the HTTP status.
+const aMano = (porta, intestazioni, messaggio) => new Promise((risolvi) => {
+    const corpo = Buffer.from(JSON.stringify(messaggio));
+    const righe = intestazioni.map(([nome, valore]) => `${nome}: ${String(valore).replace('{porta}', porta).replace('{lunghezza}', corpo.length)}`);
+    let arrivato = '';
+    const presa = net.connect(porta, '127.0.0.1', () => {
+        presa.write(`POST /images-tag-manager HTTP/1.1\r\n${righe.join('\r\n')}\r\n\r\n`);
+        presa.write(corpo);
+    });
+    const fine = (valore) => { clearTimeout(limite); presa.destroy(); risolvi(valore); };
+    const limite = setTimeout(() => fine('tempo scaduto'), 5000);
+    presa.on('data', (pezzo) => {
+        arrivato += pezzo.toString('latin1');
+        if (arrivato.endsWith('\r\n0\r\n\r\n')) fine(Number((/^HTTP\/1\.1 (\d{3})/.exec(arrivato) || [])[1]) || 'risposta strana');
+    });
+    presa.on('error', () => fine('errore'));
+});
+// ITALIANO: le intestazioni dei client senza User-Agent che NON sono il ponte, ricostruite dal loro
+//           codice: HttpClient di .NET 5+ con StringContent (charset nel Content-Type, niente
+//           Connection), lo stesso con il Content-Type messo a mano o con ConnectionClose, reqwest di
+//           Rust (nomi minuscoli, niente Connection) con l'Accept di rmcp o con quello del ponte.
+// ENGLISH: the headers of the User-Agent-less clients that are NOT the bridge, rebuilt from their
+//          code: .NET 5+ HttpClient with StringContent (charset in the Content-Type, no Connection),
+//          the same with the Content-Type set by hand or with ConnectionClose, Rust's reqwest
+//          (lower-case names, no Connection) with rmcp's Accept or with the bridge's.
+const CLIENT_SENZA_USER_AGENT = [
+    ['HttpClient di .NET 5+ (SDK C#)', [['Host', '127.0.0.1:{porta}'], ['Accept', 'application/json, text/event-stream'], ['Authorization', `Bearer ${CODICE}`],
+        ['Content-Type', 'application/json; charset=utf-8'], ['Content-Length', '{lunghezza}']]],
+    ['HttpClient di .NET 5+ con il Content-Type messo a mano', [['Host', '127.0.0.1:{porta}'], ['Accept', 'application/json, text/event-stream'], ['Authorization', `Bearer ${CODICE}`],
+        ['Content-Type', 'application/json'], ['Content-Length', '{lunghezza}']]],
+    ['HttpClient di .NET 5+ con ConnectionClose', [['Host', '127.0.0.1:{porta}'], ['Accept', 'application/json, text/event-stream'], ['Authorization', `Bearer ${CODICE}`],
+        ['Connection', 'close'], ['Content-Type', 'application/json; charset=utf-8'], ['Content-Length', '{lunghezza}']]],
+    ['reqwest di Rust (rmcp)', [['accept', 'text/event-stream, application/json'], ['content-type', 'application/json'], ['authorization', `Bearer ${CODICE}`],
+        ['host', '127.0.0.1:{porta}'], ['content-length', '{lunghezza}']]],
+    ['reqwest di Rust con l\'Accept del ponte', [['accept', 'application/json, text/event-stream'], ['content-type', 'application/json'], ['authorization', `Bearer ${CODICE}`],
+        ['host', '127.0.0.1:{porta}'], ['content-length', '{lunghezza}']]],
+];
 
 try {
     console.log('\n--- l\'impronta del ponte: la stessa nel ponte, nel file .mcpb e nel programma ---');
@@ -247,6 +293,66 @@ try {
         req.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }));
     });
     dice('un\'impronta che non e\' un\'impronta non passa com\'e\': registrata vuota (vecchia)', [200, [{ impronta: '' }]], [strano, ponteVisto.map((p) => ({ impronta: p.impronta }))]);
+    azzera();
+
+    console.log('\n--- programma riavviato con Claude rimasto aperto: solo richieste normali, nessun segno sicuro prima ---');
+    // ITALIANO: server appena acceso, che non ha ancora visto ne' il controllo del ponte ne' una
+    //           presentazione: e' il caso di 7bbd8c1, e il ponte di prima va riconosciuto lo stesso.
+    //           I client senza User-Agent con intestazioni diverse da quelle esatte del ponte no.
+    // ENGLISH: server just started, which has seen neither the bridge's check nor an introduction: it
+    //          is the case of 7bbd8c1, and the earlier bridge must be recognised all the same. The
+    //          User-Agent-less clients with headers other than the bridge's exact ones must not.
+    const ponteRiavviato = [];
+    let contattiRiavviato = 0;
+    const riavviato = await avviaServerMcp({
+        porta: 0, codice: CODICE, chiedi: async () => ({ risultato: [] }), versione: '2.0.4',
+        contatto: () => { contattiRiavviato++; }, ponte: (p) => { ponteRiavviato.push(p); },
+    });
+    serverAccesi.push(riavviato);
+    const listaStrumenti = { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} };
+    for (const [chi, intestazioni] of CLIENT_SENZA_USER_AGENT) {
+        const risposta = await aMano(riavviato.porta, intestazioni, listaStrumenti);
+        dice(`${chi}, tools/list: risposta 200, contatto si', ponte no (nessun avviso «estensione vecchia»)`, [200, true, []], [risposta, contattiRiavviato > 0, ponteRiavviato]);
+        ponteRiavviato.length = 0; contattiRiavviato = 0;
+    }
+    await aMano(riavviato.porta, CLIENT_SENZA_USER_AGENT[1][1], { jsonrpc: '2.0', id: 0, method: 'initialize', params: presentati });
+    dice('un initialize «claude-ai» con le intestazioni di .NET: non e\' il ponte', [], ponteRiavviato);
+    ponteRiavviato.length = 0;
+    for (const [metodo, messaggio] of richiesteNormali) {
+        const risposta = await comeIlPonteVecchio(riavviato.porta, messaggio);
+        dice(`il ponte di prima dopo il riavvio, solo ${metodo}: registrato come vecchio`, [true, [{ impronta: '' }]],
+            [risposta === 200 || risposta === 202, ponteRiavviato.map((p) => ({ impronta: p.impronta }))]);
+        ponteRiavviato.length = 0;
+    }
+    await comeIlPonteVecchio(riavviato.porta, listaStrumenti, false, CODICE, { Accept: 'application/json' });
+    dice('le intestazioni del ponte di prima con un Accept diverso: non e\' il ponte', [], ponteRiavviato);
+    ponteRiavviato.length = 0;
+    await comeIlPonteVecchio(riavviato.porta, listaStrumenti, false, CODICE, { 'Content-Type': 'application/json; charset=utf-8' });
+    dice('le intestazioni del ponte di prima con un Content-Type diverso: non e\' il ponte', [], ponteRiavviato);
+    ponteRiavviato.length = 0;
+
+    console.log('\n--- ponte di oggi acceso insieme a un client senza User-Agent: l\'avviso non lampeggia ---');
+    // ITALIANO: dopo che il ponte di oggi si e' fatto vedere (con la sua impronta), le richieste che
+    //           somigliano soltanto al ponte di prima non lo sostituiscono piu': lo fanno solo i segni
+    //           sicuri (il suo controllo, la sua presentazione). Cosi' l'avviso non si accende e spegne.
+    // ENGLISH: once today's bridge has shown up (with its fingerprint), the requests that only look
+    //          like the earlier bridge no longer replace it: only the sure signs (its check, its
+    //          introduction) do. So the notice does not flash on and off.
+    await nuovo.chiedi('tools/list', {});
+    dice('il ponte di oggi si fa vedere', [improntaFile], [...new Set(ponteVisto.map((p) => p.impronta))]);
+    azzera();
+    await comeIlPonteVecchio(acceso.porta, listaStrumenti);
+    for (const [, intestazioni] of CLIENT_SENZA_USER_AGENT) await aMano(acceso.porta, intestazioni, listaStrumenti);
+    await nuovo.chiedi('tools/list', {});
+    await comeIlPonteVecchio(acceso.porta, listaStrumenti);
+    dice('...poi richieste che somigliano al ponte di prima e client senza User-Agent: resta solo quello di oggi', [improntaFile],
+        [...new Set(ponteVisto.map((p) => p.impronta))]);
+    azzera();
+    await comeIlPonteVecchio(acceso.porta, { jsonrpc: '2.0', id: 'itm-check', method: 'ping' }, true);
+    await comeIlPonteVecchio(acceso.porta, listaStrumenti);
+    dice('...un segno sicuro del ponte di prima (il suo controllo) invece conta, e le richieste dopo di nuovo', [{ impronta: '' }, { impronta: '' }],
+        ponteVisto.map((p) => ({ impronta: p.impronta })));
+    dice('il server passa a main.cjs solo l\'impronta', [['impronta']], [...new Set(ponteVisto.map((p) => Object.keys(p).join(',')))].map((k) => k.split(',')));
 
     console.log('\n--- main.cjs: ricorda il ponte visto e avvisa la finestra quando cambia ---');
     const handlers = new Map();
