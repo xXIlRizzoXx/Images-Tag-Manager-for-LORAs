@@ -90,7 +90,12 @@ const exifConOrientamento = (o) => {
     return B('Exif\0\0', 'II', [0x2A, 0x00, 0x08, 0x00, 0x00, 0x00], ifd, testo);
 };
 const JFIF = seg(0xE0, B('JFIF\0', [1, 1, 0, 0, 1, 0, 1, 0, 0]));
-const ICC = seg(0xE2, B('ICC_PROFILE\0', [1, 1], 'profilo-colore'));
+// ITALIANO: un profilo colore vero (il piu' piccolo che si usa: 132 byte con la firma 'acsp'); uno finto
+//           non parte piu' (revisione 2 del 23/11/2026, come nel PNG).
+// ENGLISH: a real colour profile (the smallest usable one: 132 bytes with the 'acsp' signature); a fake
+//          one is no longer sent (review 2 of 23/11/2026, as in PNG).
+const PROFILO_JPEG = Buffer.alloc(132); PROFILO_JPEG.writeUInt32BE(132, 0); PROFILO_JPEG.write('mntrRGB XYZ ', 12, 'latin1'); PROFILO_JPEG.write('acsp', 36, 'latin1');
+const ICC = seg(0xE2, B('ICC_PROFILE\0', [1, 1], PROFILO_JPEG));
 const ADOBE = seg(0xEE, B('Adobe', [0, 100, 0, 0, 0, 0, 1]));
 const DQT = seg(0xDB, B([0], Array.from({ length: 64 }, (_, i) => i + 1)));
 const SOF = seg(0xC0, B([8], be16(16), be16(16), [1, 1, 0x11, 0]));
