@@ -103,6 +103,12 @@ export const haEffettoVisualizzatore = Boolean(visualizzatore);
 //          have it, and then it does not run.
 const RIGA_DISCO = '        images.forEach((foto: any) => discoNotoRef.current.set(';
 const disco = sorgente.includes(RIGA_DISCO) ? effetto('    }, [images]);', RIGA_DISCO) : '';
+// ITALIANO: l'effetto che ricorda i tag del .txt letto all'import (txtAllImportRef): il codice di prima
+//           non lo aveva, e allora non gira.
+// ENGLISH: the effect that remembers the tags of the .txt read at import (txtAllImportRef): the
+//          previous code did not have it, and then it does not run.
+const RIGA_TXT_IMPORT = '        images.forEach((foto: any) => { if (!txtAllImportRef.current.has(';
+const txtImport = sorgente.includes(RIGA_TXT_IMPORT) ? effetto('    }, [images]);', RIGA_TXT_IMPORT) : '';
 // ITALIANO: l'effetto che toglie dalla selezione in blocco le foto uscite o nel cestino: il codice
 //           di prima non lo aveva, e allora non gira.
 // ENGLISH: the effect that drops from the bulk selection the photos gone or in the trash: the
@@ -128,6 +134,7 @@ export const haTreScelte = treScelte.every(Boolean);
 const testi = [...Object.values(PEZZI), gemelli, conferma, ...(haTreScelte ? treScelte : []), 'const effettoCronologia = ' + testoCronologia + ';'];
 if (visualizzatore) testi.push('const effettoVisualizzatore = ' + visualizzatore + ';');
 testi.push('const effettoDisco = ' + (disco || '() => { }') + ';');
+testi.push('const effettoTxtImport = ' + (txtImport || '() => { }') + ';');
 testi.push('const effettoSelezione = ' + (selezione || '() => { }') + ';');
 // ITALIANO: l'effetto che fa un passo della cronologia quando cambia solo l'elenco dei tag del progetto:
 //           il codice di prima non lo aveva, e allora non gira.
@@ -163,9 +170,14 @@ const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedF
     'isSavingRef', 'chiudiFinestraSeRichiesto', 'chiusuraFinestraRef',
     // ITALIANO: il confronto senza maiuscole dell'elenco dei tag del progetto (vedi tagCase).
     // ENGLISH: the case-insensitive comparison of the project tag list (see tagCase).
-    'hasTagIgnoringCase'];
+    'hasTagIgnoringCase',
+    // ITALIANO: per togliere una trigger a galleria vuota solo dove era li' come trigger: i tag del .txt letto
+    //           all'import, i tag messi dalle trigger (vedi segnaTagDelleTrigger in historyUtils).
+    // ENGLISH: to remove a trigger with an empty gallery only where it was there as a trigger: the tags of the
+    //          .txt read at import, the tags put by the triggers (see segnaTagDelleTrigger in historyUtils).
+    'segnaTagDelleTrigger', 'txtAllImportRef', 'tagDelleTriggerRef'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
-const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...Object.keys(PEZZI), 'effettoCronologia', 'effettoDisco', 'effettoSelezione', 'effettoElenco', 'effettoDomanda',
+const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...Object.keys(PEZZI), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport', 'effettoSelezione', 'effettoElenco', 'effettoDomanda',
     ...(visualizzatore ? ['effettoVisualizzatore'] : []), ...(conferma ? ['confermaSovrascrittura'] : []),
     ...(haTreScelte ? ['handleSaveAndCloseProject', 'handleDiscardAndClose', 'handleCancelClose'] : [])].join(', ') + ' };');
 
@@ -212,7 +224,8 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         globalTriggersRef: { current: trigger }, triggerHistoryRef: { current: [] },
         customProjectTagsRef: { current: elenco }, customTagsHistoryRef: { current: [] }, elencoRegistratoRef: { current: elenco },
         domandaSovrascritturaRef: { current: null }, confirmDialogRef: { current: stato.confirmDialog }, chiusuraInScritturaRef: { current: false },
-        isSavingRef: { current: false }, chiusuraFinestraRef: { current: false } };
+        isSavingRef: { current: false }, chiusuraFinestraRef: { current: false },
+        txtAllImportRef: { current: new Map() }, tagDelleTriggerRef: { current: new WeakMap() } };
     r.refs = refs;
     const coda = [];
     let programmato = false;
@@ -232,6 +245,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
                 render().effettoCronologia();
                 refs.imagesRef.current = stato.images;
                 render().effettoDisco();
+                render().effettoTxtImport();
             }
             if ((stato.images !== primaImmagini || stato.selectedImageId !== primaAperta) && haEffettoVisualizzatore) {
                 render().effettoVisualizzatore();
@@ -268,7 +282,8 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         // ITALIANO: come chiudiFinestraSeRichiesto: si chiude la finestra solo se la domanda era nata dalla X.
         // ENGLISH: like chiudiFinestraSeRichiesto: the window closes only if the question came from the X.
         refs.isSavingRef, () => { if (!refs.chiusuraFinestraRef.current) return; refs.chiusuraFinestraRef.current = false; r.finestreChiuse++; },
-        refs.chiusuraFinestraRef, C.hasTagIgnoringCase));
+        refs.chiusuraFinestraRef, C.hasTagIgnoringCase,
+        H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef));
     // ITALIANO: il montaggio (galleria vuota), poi l'import.
     // ENGLISH: the mount (empty gallery), then the import.
     render().effettoCronologia();

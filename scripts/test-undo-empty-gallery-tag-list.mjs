@@ -15,6 +15,9 @@
    6) anche le trigger portate in ogni passo confrontavano le maiuscole: «Foo» e «foo» insieme nel riquadro;
    7) togliendo una trigger a galleria vuota spariva da ogni passo anche il tag uguale che la foto aveva
       gia' nel .txt o come tag normale: ora esce solo dove l'aveva messa la trigger.
+   8) ...ma un tag scritto a mano (prima di una trigger scritta a galleria vuota, o dopo averlo tolto
+      dalla foto) usciva lo stesso, e dopo un salvataggio, con oltre 50 passi, la trigger messa
+      all'import restava in quasi tutti i passi.
    Si eseguono i testi VERI di src/App.tsx con il banco di prova scripts/undo-harness.mjs.
    Uso:  node scripts/test-undo-empty-gallery-tag-list.mjs      (esce con codice 1 se qualcosa non torna)
 
@@ -35,6 +38,9 @@
    6) the triggers carried into every step compared case too: "Foo" and "foo" together in the box;
    7) removing a trigger with an empty gallery also took from every step the equal tag the photo already
       had in its .txt or as an ordinary tag: now it only leaves where the trigger had put it.
+   8) ...but a tag typed by hand (before a trigger typed with an empty gallery, or after removing it
+      from the photo) left all the same, and after a save, with over 50 steps, the trigger set at
+      import stayed in almost every step.
    The REAL texts of src/App.tsx run on the scripts/undo-harness.mjs bench.
    Usage:  node scripts/test-undo-empty-gallery-tag-list.mjs      (exits with code 1 if anything is off) */
 
@@ -245,6 +251,103 @@ console.log('\n--- trigger tolta a galleria vuota con un\'altra grafia ---');
     r.render().handleGlobalTagsChange([]); await r.attendi();
     dice('tolta «foo»: esce da ogni riquadro e da ogni foto, anche scritta «Foo»', [[[], [], [], [], []], [[], ['a:x'], ['a:x'], ['a:x'], []]],
         [r.refs.triggerHistoryRef.current, r.stato.history.map(p => p.map(f => f.id + ':' + f.tags.join('+')))]);
+}
+
+const passiDi = (r) => r.stato.history.map(p => p.map(f => f.id + ':' + f.tags.join('+')));
+// ITALIANO: una foto la cui trigger «ohwx» l'ha messa l'import (il suo .txt non l'ha), come tagDiImport.
+// ENGLISH: a photo whose trigger "ohwx" was put by the import (its .txt does not have it), as tagDiImport does.
+const conTriggerDiImport = (id, tags) => ({ ...foto(id, tags), originalTags: tags.filter(t => t !== 'ohwx') });
+
+console.log('\n--- trigger scritta e tolta a galleria vuota dopo un tag scritto a mano ---');
+{
+    // ITALIANO: il caso S1 della revisione: «ohwx» scritto a mano al secondo passo, poi Ctrl+Z fino alla galleria
+    //           vuota, trigger «ohwx» scritta e tolta. Resta dove era scritto a mano, esce dove l'ha messo la trigger.
+    // ENGLISH: the review's S1 case: "ohwx" typed by hand at the second step, then Ctrl+Z down to the empty gallery,
+    //          trigger "ohwx" typed and removed. It stays where it was typed by hand, it leaves where the trigger put it.
+    const r = creaApp([foto('a', ['cat'])]);
+    r.importa(); await r.attendi();
+    r.modifica(prev => prev.map(f => ({ ...f, tags: [...f.tags, 'ohwx'] }))); await r.attendi();
+    r.modifica(prev => prev.map(f => ({ ...f, tags: [...f.tags, 'hat'] }))); await r.attendi();
+    await undo(r); await undo(r); await undo(r);
+    dice('premessa: galleria vuota, «ohwx» scritto a mano dal secondo passo', [[], ['a:cat'], ['a:cat+ohwx'], ['a:cat+ohwx+hat']], passiDi(r));
+    r.render().handleGlobalTagsChange(['ohwx']); await r.attendi();
+    r.render().handleGlobalTagsChange([]); await r.attendi();
+    dice('tolta: esce solo dal passo dove l\'aveva messa la trigger', [[], ['a:cat'], ['a:ohwx+cat'], ['a:ohwx+cat+hat']], passiDi(r));
+    await redo(r); await redo(r); await redo(r);
+    dice('tre Ctrl+Shift+Z: il tag scritto a mano c\'e\' ancora, il riquadro e\' vuoto', [['a:ohwx+cat+hat'], []], [schermo(r), r.stato.globalTriggers]);
+
+    // ITALIANO: due giri di trigger scritta e tolta, con una modifica normale in mezzo: vale lo stesso.
+    // ENGLISH: two rounds of trigger typed and removed, with an ordinary edit in between: the same holds.
+    const s = creaApp([foto('a', ['cat']), foto('b', ['dog'])]);
+    s.importa(); await s.attendi();
+    s.modifica(prev => prev.map(f => ({ ...f, tags: [...f.tags, f.id === 'a' ? 'ohwx' : 'hat'] }))); await s.attendi();
+    await undo(s); await undo(s);
+    s.render().handleGlobalTagsChange(['ohwx']); await s.attendi();
+    await redo(s); await redo(s);
+    s.modifica(prev => prev.map(f => ({ ...f, tags: [...f.tags, 'sun'] }))); await s.attendi();
+    s.modifica(() => []); await s.attendi();
+    s.render().handleGlobalTagsChange([]); await s.attendi();
+    s.render().handleGlobalTagsChange(['ohwx']); await s.attendi();
+    s.render().handleGlobalTagsChange([]); await s.attendi();
+    dice('due giri: «ohwx» resta su «a» (a mano) dal secondo passo, esce da «b» ovunque',
+        [[], ['a:cat', 'b:dog'], ['a:ohwx+cat', 'b:dog+hat'], ['a:ohwx+cat+sun', 'b:dog+hat+sun'], []], passiDi(s));
+}
+
+console.log('\n--- trigger dell\'import tolta dalla foto e riscritta a mano ---');
+{
+    // ITALIANO: il caso S2: la trigger «ohwx» c'e' dall'import, l'utente la toglie dalla foto e poi riscrive «ohwx» a mano.
+    // ENGLISH: the S2 case: the trigger "ohwx" is there from the import, the user removes it from the photo, then types "ohwx" by hand.
+    const r = creaApp([conTriggerDiImport('a', ['ohwx', 'cat'])], { trigger: ['ohwx'] });
+    r.importa(); await r.attendi();
+    r.modifica(prev => prev.map(f => ({ ...f, tags: f.tags.filter(t => t !== 'ohwx') }))); await r.attendi();
+    r.modifica(prev => prev.map(f => ({ ...f, tags: [...f.tags, 'ohwx'] }))); await r.attendi();
+    r.modifica(() => []); await r.attendi();
+    r.render().handleGlobalTagsChange([]); await r.attendi();
+    dice('esce dal passo dell\'import, resta dove l\'utente l\'ha riscritta', [[], ['a:cat'], ['a:cat'], ['a:cat+ohwx'], []], passiDi(r));
+}
+
+console.log('\n--- trigger dell\'import tolta a galleria vuota dopo un salvataggio ---');
+{
+    // ITALIANO: il caso della revisione: dopo «Salva» il .txt ha la trigger (originalTags la contiene). Con pochi
+    //           passi o con oltre 50 (il passo dell'import non c'e' piu') la trigger esce da tutti i passi.
+    // ENGLISH: the review's case: after "Save" the .txt holds the trigger (originalTags contains it). With few
+    //          steps or with over 50 (the import step is gone) the trigger leaves every step.
+    for (const n of [3, 55]) {
+        const r = creaApp([conTriggerDiImport('a', ['ohwx', 'cat'])], { trigger: ['ohwx'] });
+        r.importa(); await r.attendi();
+        // ITALIANO: come performSave: originalTags = i tag scritti, senza passo.
+        // ENGLISH: like performSave: originalTags = the tags written, no step.
+        r.refs.isUndoRedoAction.current = true;
+        r.modifica(prev => prev.map(f => ({ ...f, originalTags: [...f.tags] }))); await r.attendi();
+        for (let k = 0; k < n; k++) { r.modifica(prev => prev.map(f => ({ ...f, tags: [...f.tags, 't' + k] }))); await r.attendi(); }
+        r.modifica(() => []); await r.attendi();
+        r.render().handleGlobalTagsChange([]); await r.attendi();
+        dice(`${n} modifiche dopo il salvataggio: nessun passo ha piu' «ohwx»`, 0, passiDi(r).filter(p => p.some(x => /ohwx/.test(x))).length);
+    }
+}
+
+console.log('\n--- trigger tolta a galleria vuota: maiuscole e foto importate dopo ---');
+{
+    // ITALIANO: la trigger «OHWX» messa all'import su «a» (il .txt non l'ha) e su «b» il cui .txt ha «ohwx»; poi
+    //           «c» importata dopo (il .txt non l'ha). Esce da «a» e «c», resta su «b»: e' del suo .txt.
+    // ENGLISH: the trigger "OHWX" set at import on "a" (the .txt lacks it) and on "b" whose .txt has "ohwx"; then
+    //          "c" imported later (the .txt lacks it). It leaves "a" and "c", it stays on "b": it belongs to its .txt.
+    const r = creaApp([{ ...foto('a', ['OHWX', 'cat']), originalTags: ['cat'] }, { ...foto('b', ['OHWX', 'dog']), originalTags: ['ohwx', 'dog'] }], { trigger: ['OHWX'] });
+    r.importa(); await r.attendi();
+    r.modifica(prev => [...prev, { ...foto('c', ['OHWX', 'cow']), originalTags: ['cow'] }]); await r.attendi();
+    r.modifica(() => []); await r.attendi();
+    r.render().handleGlobalTagsChange([]); await r.attendi();
+    dice('«a» e «c» perdono la trigger, «b» la tiene', [[], ['a:cat', 'b:OHWX+dog'], ['a:cat', 'b:OHWX+dog', 'c:cow'], []], passiDi(r));
+
+    // ITALIANO: «OHWX» scritto a mano, poi la trigger «ohwx» scritta e tolta a galleria vuota: il tag a mano resta.
+    // ENGLISH: "OHWX" typed by hand, then the trigger "ohwx" typed and removed with an empty gallery: the hand tag stays.
+    const s = creaApp([foto('a', ['cat'])]);
+    s.importa(); await s.attendi();
+    s.modifica(prev => prev.map(f => ({ ...f, tags: [...f.tags, 'OHWX'] }))); await s.attendi();
+    await undo(s); await undo(s);
+    s.render().handleGlobalTagsChange(['ohwx']); await s.attendi();
+    s.render().handleGlobalTagsChange([]); await s.attendi();
+    dice('il tag a mano con un\'altra grafia resta, quello della trigger esce', [[], ['a:cat'], ['a:ohwx+cat']], passiDi(s));
 }
 
 console.log('\n--- quello che NON deve cambiare ---');
