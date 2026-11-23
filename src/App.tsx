@@ -1271,7 +1271,9 @@ export default function App() {
         if (passo >= 0) {
             isUndoRedoAction.current = true;
             setHistoryIndex(passo);
-            setImages(withLiveOriginalTags(history[passo], discoNotoRef.current));
+            // ITALIANO: le copie fatte per la galleria portano il segno dei tag delle trigger (vedi withLiveOriginalTags).
+            // ENGLISH: the copies made for the gallery carry the trigger-tag mark (see withLiveOriginalTags).
+            setImages(withLiveOriginalTags(history[passo], discoNotoRef.current, tagDelleTriggerRef.current));
             const triggerDelPasso = triggerHistoryRef.current[passo];
             if (triggerDelPasso && history[passo].length > 0) { globalTriggersRef.current = triggerDelPasso; setGlobalTriggers(triggerDelPasso); }
             const elencoDelPasso = customTagsHistoryRef.current[passo];
@@ -1286,7 +1288,8 @@ export default function App() {
         if (passo >= 0) {
             isUndoRedoAction.current = true;
             setHistoryIndex(passo);
-            setImages(withLiveOriginalTags(history[passo], discoNotoRef.current));
+            // ITALIANO: come in handleUndo, con il segno dei tag delle trigger.  ENGLISH: as in handleUndo, with the trigger-tag mark.
+            setImages(withLiveOriginalTags(history[passo], discoNotoRef.current, tagDelleTriggerRef.current));
             const triggerDelPasso = triggerHistoryRef.current[passo];
             if (triggerDelPasso && history[passo].length > 0) { globalTriggersRef.current = triggerDelPasso; setGlobalTriggers(triggerDelPasso); }
             const elencoDelPasso = customTagsHistoryRef.current[passo];
