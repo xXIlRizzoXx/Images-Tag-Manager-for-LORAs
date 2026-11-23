@@ -286,8 +286,10 @@ console.log('\n--- foto senza cartella ---');
         const finestra = { electronAPI: { getPathForFile: (f) => percorsi.get(f) || '' } };
         const P = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({ entryPoints: [fileURLToPath(new URL('../src/utils/pathUtils.ts', import.meta.url))], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent' })).outputFiles[0].text).toString('base64'));
         const S = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({ entryPoints: [fileURLToPath(new URL('../src/utils/sidecarTags.ts', import.meta.url))], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent' })).outputFiles[0].text).toString('base64'));
-        const gemelliDelTxt = new Function('imagesRef', 'window', 'sidecarTagFileName', 'isUndoRedoAction', 'setImages', 'setHistory', 'tagDopoEditor', 'globalTriggersRef', js + '\nreturn gemelliDelTxt;')(
-            { current: images }, finestra, P.sidecarTagFileName, { current: false }, (f) => { images = f(images); }, () => { }, S.tagDopoEditor, { current: [] });
+        // ITALIANO: portaSegno porta il segno dei tag delle trigger nella gemella allineata: qui non serve, passa la copia.
+        // ENGLISH: portaSegno carries the trigger-tag mark into the synced twin: not needed here, it passes the copy through.
+        const gemelliDelTxt = new Function('imagesRef', 'window', 'sidecarTagFileName', 'isUndoRedoAction', 'setImages', 'setHistory', 'tagDopoEditor', 'globalTriggersRef', 'portaSegno', 'tagDelleTriggerRef', js + '\nreturn gemelliDelTxt;')(
+            { current: images }, finestra, P.sidecarTagFileName, { current: false }, (f) => { images = f(images); }, () => { }, S.tagDopoEditor, { current: [] }, (da, copia) => copia, { current: new WeakMap() });
         (await gemelliDelTxt([{ id: 'A', tags: ['cat', 'dog'] }]))();
         dice('a.jpg (stessa cartella, maiuscole diverse) prende "cat, dog"; a.jpg di un\'altra cartella no', [['cat', 'dog'], ['cat']],
             [images.find(i => i.id === 'B').tags, images.find(i => i.id === 'C').tags]);

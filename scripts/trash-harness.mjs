@@ -139,7 +139,10 @@ const NOMI = ['images', 'trashedImages', 'history', 'historyIndex', 'ultimoSvuot
     'customTagsHistoryRef', 'customProjectTagsRef', 'elencoRegistratoRef',
     // ITALIANO: l'effetto della cronologia segna i tag messi dalle trigger quando un passo entra (segnaPassoNuovo).
     // ENGLISH: the history effect marks the tags put by the triggers as a step comes in (segnaPassoNuovo).
-    'segnaPassoNuovo', 'tagDelleTriggerRef', 'txtAllImportRef'];
+    'segnaPassoNuovo', 'tagDelleTriggerRef', 'txtAllImportRef',
+    // ITALIANO: Annulla lo svuotamento porta il segno nelle foto tornate (portaSegno; il codice di prima non l'aveva).
+    // ENGLISH: Undo the emptying carries the mark into the returned photos (portaSegno; the previous code did not have it).
+    'portaSegno'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...FUNZIONI, ...nomiFacoltativi, 'handleUndo', ...(redo ? ['handleRedo'] : []), 'effettoCronologia', 'effettoDisco'].join(', ') + ' };');
 
@@ -271,7 +274,7 @@ export const creaApp = (immagini, { api = null } = {}) => {
         H.addPhotosToHistory || ((h) => h),
         S.parseSidecarText, S.tagDopoEditor, nulla, nulla, S.txtNonLettoInVigore || (() => false), refs.svuotamentoInCorsoRef, { current: null },
         refs.customTagsHistoryRef, refs.customProjectTagsRef, refs.elencoRegistratoRef,
-        H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef);
+        H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef, H.portaSegno || ((da, copia) => copia));
     // ITALIANO: il montaggio: l'effetto della cronologia gira una volta con l'elenco iniziale.
     // ENGLISH: the mount: the history effect runs once with the initial list.
     render().effettoCronologia();
