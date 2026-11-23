@@ -1,11 +1,13 @@
 // ITALIANO: COPIA NEGLI APPUNTI CON IL RISCONTRO SUL PULSANTE (pulsanti di copia MCP in src/App.tsx).
 //           L'avviso in basso a destra da solo non bastava: chi preme un pulsante guarda il pulsante.
 //           Qui la copia vera e propria, che dice anche PERCHE' non e' riuscita, e il tempo del
-//           riscontro (2 secondi), che riparte a ogni copia nuova. Il disegno sta in App.tsx.
+//           riscontro (2 secondi), che riparte a ogni copia nuova, e lo stato di ogni pulsante (colori,
+//           motivo). Il disegno sta in App.tsx.
 // ENGLISH: COPY TO THE CLIPBOARD WITH FEEDBACK ON THE BUTTON (MCP copy buttons in src/App.tsx).
 //          The notice at the bottom right alone was not enough: whoever presses a button looks at the
 //          button. Here the copy itself, which also says WHY it failed, and the feedback time
-//          (2 seconds), restarting with every new copy. The drawing is in App.tsx.
+//          (2 seconds), restarting with every new copy, and the state of each button (colours,
+//          reason). The drawing is in App.tsx.
 
 // ITALIANO: `motivo` c'e' solo quando ok e' false. ENGLISH: `motivo` is there only when ok is false.
 export type EsitoCopia = { ok: boolean; motivo?: 'vuoto' | 'bloccato' | 'altro' };
@@ -32,6 +34,32 @@ export const copiaNegliAppunti = async (testo: string, appunti: Appunti = global
 };
 
 export type RiscontroCopia = { chiave: string; esito: EsitoCopia; id: number } | null;
+
+// ITALIANO: il motivo di una copia fallita, nella lingua di `testi` (le traduzioni di src/constants.ts).
+// ENGLISH: the reason of a failed copy, in the language of `testi` (the translations of src/constants.ts).
+export type TestiMotivoCopia = { mcpCopyEmpty: string; mcpCopyDenied: string; mcpCopyFailed: string };
+export const testoMotivoCopia = (esito: EsitoCopia, testi: TestiMotivoCopia): string =>
+    esito.ok ? '' : esito.motivo === 'vuoto' ? testi.mcpCopyEmpty : esito.motivo === 'bloccato' ? testi.mcpCopyDenied : testi.mcpCopyFailed;
+
+// ITALIANO: lo stato del pulsante di copia `chiave` con il riscontro di adesso: 'normale' se il riscontro
+//           e' di un altro pulsante o non c'e', 'riuscita' (verde) o 'fallita' (rosso, con l'esito per il
+//           motivo). `classi` va in coda alle classi del pulsante: i colori vincono sui suoi (!). App.tsx
+//           disegna i pulsanti solo da qui.
+// ENGLISH: the state of the `chiave` copy button with the current feedback: 'normale' if the feedback
+//          belongs to another button or there is none, 'riuscita' (green) or 'fallita' (red, with the
+//          outcome for the reason). `classi` goes after the button's classes: the colours win over its
+//          own (!). App.tsx draws the buttons only from here.
+export type AspettoCopia = 'normale' | 'riuscita' | 'fallita';
+export const CLASSI_RISCONTRO: Record<AspettoCopia, string> = {
+    normale: '',
+    riuscita: ' !bg-emerald-600 !border-emerald-600 !text-white',
+    fallita: ' !bg-red-600 !border-red-600 !text-white',
+};
+export const statoPulsanteCopia = (riscontro: RiscontroCopia, chiave: string): { aspetto: AspettoCopia; classi: string; esito: EsitoCopia | null } => {
+    const r = riscontro && riscontro.chiave === chiave ? riscontro : null;
+    const aspetto: AspettoCopia = !r ? 'normale' : r.esito.ok ? 'riuscita' : 'fallita';
+    return { aspetto, classi: CLASSI_RISCONTRO[aspetto], esito: r ? r.esito : null };
+};
 
 // ITALIANO: `segna` mostra il riscontro sul pulsante `chiave` e lo toglie dopo `durata`; una copia nuova
 //           prima della fine prende il posto della vecchia e fa ripartire il tempo (il vecchio timer

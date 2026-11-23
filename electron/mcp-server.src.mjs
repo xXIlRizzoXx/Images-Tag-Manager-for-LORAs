@@ -159,32 +159,47 @@ const leggiCorpo = (req) => new Promise((risolvi, rifiuta) => {
 // ITALIANO: la richiesta viene dal ponte dell'estensione per Claude Desktop (electron/claude-bridge.cjs)?
 //           Risponde { impronta } oppure null. Il ponte di oggi manda X-ITM-Bridge (l'impronta del suo
 //           file); un valore che non e' un'impronta vale come impronta vuota, cioe' "ponte vecchio".
-//           I ponti di prima della 2.0.4 non la mandano, e si riconoscono in due modi sicuri: il loro
-//           controllo porta X-ITM-Check, che manda solo il ponte; la presentazione di Claude Desktop
-//           (initialize con clientInfo "claude-ai") arriva SENZA User-Agent, perche' il ponte usa http di
-//           Node. mcp-remote, Claude Code, Cursor e gli altri client usano fetch o librerie che mandano
-//           sempre un User-Agent: non sono il ponte, anche quando mcp-remote si presenta come claude-ai.
-//           Le altre richieste di un ponte vecchio (tools/call...) non si riconoscono: per questo il
-//           ponte visto resta ricordato finche' il programma e' aperto (main.cjs).
+//           I ponti di prima della 2.0.4 non la mandano. Il loro controllo porta X-ITM-Check, che manda
+//           solo il ponte. Le altre richieste si riconoscono dalle intestazioni: il ponte usa http di
+//           Node e manda SOLO Content-Type, Accept, Authorization e Content-Length (Node aggiunge Host e
+//           Connection), cioe' niente User-Agent e niente MCP-Protocol-Version. mcp-remote, Claude
+//           Code, Cursor, il client MCP ufficiale e curl mandano sempre un User-Agent (mcp-remote
+//           0.15: "undici"/"node", piu' Accept-Language, Sec-Fetch-Mode, Accept-Encoding, MCP-Method),
+//           e un client che segue le regole MCP manda MCP-Protocol-Version a ogni richiesta dopo la
+//           presentazione: nessuno di loro e' preso per il ponte, anche quando mcp-remote si presenta
+//           come claude-ai. Cosi' il ponte vecchio si riconosce anche quando Claude Desktop resta aperto
+//           mentre il programma si aggiorna o si riavvia, e arrivano solo tools/list, tools/call...
+//           Una presentazione (initialize) senza User-Agent vale solo se viene da Claude Desktop
+//           (clientInfo "claude-ai"). Il controllo del ponte non conta come contatto (avviaServerMcp).
 // ENGLISH: does the request come from the Claude Desktop extension's bridge (electron/claude-bridge.cjs)?
 //          Answers { impronta } or null. Today's bridge sends X-ITM-Bridge (its file's fingerprint); a
 //          value that is not a fingerprint counts as an empty fingerprint, i.e. "old bridge". Bridges
-//          older than 2.0.4 do not send it, and are recognised in two safe ways: their check carries
-//          X-ITM-Check, which only the bridge sends; Claude Desktop's introduction (initialize with
-//          clientInfo "claude-ai") arrives WITHOUT a User-Agent, because the bridge uses Node's http.
-//          mcp-remote, Claude Code, Cursor and the other clients use fetch or libraries that always send
-//          a User-Agent: they are not the bridge, even when mcp-remote introduces itself as claude-ai.
-//          An old bridge's other requests (tools/call...) are not recognised: that is why the bridge
-//          seen stays remembered while the program is open (main.cjs).
+//          older than 2.0.4 do not send it. Their check carries X-ITM-Check, which only the bridge
+//          sends. Their other requests are recognised by the headers: the bridge uses Node's http and
+//          sends ONLY Content-Type, Accept, Authorization and Content-Length (Node adds Host and
+//          Connection), i.e. no User-Agent and no MCP-Protocol-Version. mcp-remote, Claude Code,
+//          Cursor, the official MCP client and curl always send a User-Agent (mcp-remote 0.15:
+//          "undici"/"node", plus Accept-Language, Sec-Fetch-Mode, Accept-Encoding, MCP-Method), and a
+//          client following the MCP rules sends MCP-Protocol-Version on every request after the
+//          introduction: none of them is taken for the bridge, even when mcp-remote introduces itself
+//          as claude-ai. So the old bridge is recognised also when Claude Desktop stays open while the
+//          program updates or restarts, and only tools/list, tools/call... arrive. An introduction
+//          (initialize) without a User-Agent counts only if it comes from Claude Desktop (clientInfo
+//          "claude-ai"). The bridge's check does not count as a contact (avviaServerMcp).
 const IMPRONTA_PONTE = /^[0-9a-f]{16}$/;
+const INTESTAZIONI_PONTE_VECCHIO = new Set(['host', 'connection', 'content-type', 'accept', 'authorization', 'content-length']);
 export const riconosciPonte = (intestazioni, corpo) => {
     const h = intestazioni || {};
     const dichiarata = h['x-itm-bridge'];
     if (dichiarata !== undefined) return { impronta: typeof dichiarata === 'string' && IMPRONTA_PONTE.test(dichiarata) ? dichiarata : '' };
     if (h['x-itm-check'] === '1') return { impronta: '' };
-    const presentazione = corpo && !Array.isArray(corpo) && corpo.method === 'initialize' && corpo.params && corpo.params.clientInfo;
-    if (h['user-agent'] === undefined && presentazione && presentazione.name === 'claude-ai') return { impronta: '' };
-    return null;
+    if (!Object.keys(h).every((nome) => INTESTAZIONI_PONTE_VECCHIO.has(nome))) return null;
+    if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo) || typeof corpo.method !== 'string') return null;
+    if (corpo.method === 'initialize') {
+        const presentazione = corpo.params && corpo.params.clientInfo;
+        return presentazione && presentazione.name === 'claude-ai' ? { impronta: '' } : null;
+    }
+    return { impronta: '' };
 };
 
 const rispondi = (res, codice, messaggio) => {
