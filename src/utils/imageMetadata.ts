@@ -14,6 +14,10 @@
 **  della tavolozza (decisione del 23/11/2026) e libpng la usa: la foto parte **
 **  con le zone trasparenti che Pillow vedeva gia'.                           **
 **                                                                            **
+**  Nel WebP un ICCP che non e' un profilo che si usa (senza 'acsp', misura   **
+**  oltre i suoi byte) parte ancora com'e': Chromium lo ignora, ma i byte     **
+**  partono. Nel JPEG (dalla revisione 2 del 23/11/2026) e nel PNG no.        **
+**                                                                            **
 **  ENGLISH: A PHOTO'S HIDDEN DATA, REMOVED BEFORE IT IS SENT TO GOOGLE       **
 **  A phone photo carries its GPS position, the camera's serial number, the   **
 **  author's name and its editing history. Tagging needs only the pixels:    **
@@ -25,6 +29,10 @@
 **  and drew the photo opaque; now it is cut to the palette colours (decision **
 **  of 23/11/2026) and libpng uses it: the photo goes with the transparent    **
 **  areas Pillow already saw.                                                 **
+**                                                                            **
+**  In WebP an ICCP that is not a usable profile (no 'acsp', size beyond its  **
+**  bytes) still goes as it is: Chromium ignores it, but the bytes are sent.  **
+**  In JPEG (since review 2 of 23/11/2026) and PNG it is not sent.            **
 **                                                                            **
 *******************************************************************************
 *******************************************************************************/
@@ -148,36 +156,58 @@ const soliCampi = (b: Uint8Array, i: number, campi: number, zeri = campi + 4): U
 // ITALIANO: il profilo colore di un JPEG sta in uno o piu' APP2 "ICC_PROFILE\0", ognuno con il suo numero
 //           d'ordine e il totale (2 byte) prima del suo pezzo di profilo. libjpeg-turbo e Chromium
 //           leggono solo quelli prima della prima scansione e li uniscono in ordine di numero; se i
-//           numeri non tornano il profilo non si usa. Dopo la misura scritta del profilo non si legge
-//           niente: i byte in piu' non partono. Un APP2 tutto dopo la misura resta con la sola
-//           intestazione (togliendolo i numeri non tornerebbero piu'). Un profilo che non si usa parte
-//           com'e', come prima.
+//           numeri non tornano il profilo non si usa: libjpeg-turbo (jpeg_read_icc_profile) lo scarta
+//           se un numero e' 0 o oltre il totale, se i totali non sono uguali, se un numero e' doppio o
+//           manca, o se tutti i pezzi sono vuoti; Chromium (Skia) negli stessi casi. Allora, come nel
+//           PNG, non parte nessun APP2 del profilo; lo stesso se il profilo unito non e' un profilo che
+//           si usa (vedi iccMisura). Dopo la misura scritta del profilo non si legge niente: i byte in
+//           piu' non partono. Gli APP2 tutti dopo la misura non partono e negli altri il totale scritto
+//           diventa il numero dell'ultimo che resta: un APP2 con la sola intestazione farebbe scartare
+//           il profilo a Chromium, che salta i pezzi vuoti e poi lo trova incompleto. Un APP2 vuoto
+//           prima della fine del profilo resta com'e' (libjpeg-turbo lo usa, Skia no, come prima).
 // ENGLISH: a JPEG's colour profile lies in one or more "ICC_PROFILE\0" APP2 segments, each with its
 //          sequence number and the total (2 bytes) before its piece of the profile. libjpeg-turbo and
 //          Chromium read only those before the first scan and join them in number order; if the
-//          numbers do not add up the profile is not used. Nothing is read after the profile's written
-//          size: the extra bytes are not sent. An APP2 entirely after the size keeps only its header
-//          (removing it would break the numbering). A profile that is not used goes as it is, as before.
+//          numbers do not add up the profile is not used: libjpeg-turbo (jpeg_read_icc_profile) drops
+//          it if a number is 0 or beyond the total, if the totals are not equal, if a number is doubled
+//          or missing, or if all the pieces are empty; Chromium (Skia) in the same cases. Then, as in
+//          PNG, no APP2 of the profile is sent; the same if the joined profile is not a usable one (see
+//          iccMisura). Nothing is read after the profile's written size: the extra bytes are not sent.
+//          The APP2 segments entirely after the size are not sent and in the others the written total
+//          becomes the number of the last one kept: an APP2 with only its header would make Chromium
+//          drop the profile, since it skips empty pieces and then finds it incomplete. An empty APP2
+//          before the end of the profile stays as it is (libjpeg-turbo uses it, Skia does not, as before).
 type IccJpeg = { at: number; i: number; end: number };
+const NIENTE = new Uint8Array(0);
 const jpegIcc = (b: Uint8Array, out: Uint8Array[], pezzi: IccJpeg[]): void => {
     if (pezzi.length === 0) return;
+    const via = (): void => { for (const p of pezzi) out[p.at] = NIENTE; };
     const quanti = b[pezzi[0].i + 17];
     const ordine: IccJpeg[] = [];
     for (const p of pezzi) {
         const n = b[p.i + 16];
-        if (b[p.i + 17] !== quanti || n === 0 || n > quanti || ordine[n]) return;
+        if (b[p.i + 17] !== quanti || n === 0 || n > quanti || ordine[n]) return via();
         ordine[n] = p;
     }
-    for (let n = 1; n <= quanti; n++) if (!ordine[n]) return;
+    for (let n = 1; n <= quanti; n++) if (!ordine[n]) return via();
     const misura = iccMisura(concat(ordine.slice(1).map(p => b.subarray(p.i + 18, p.end))));
-    if (misura < 0) return;
+    if (misura < 0) return via();
+    // ITALIANO: l'ultimo APP2 che contiene byte prima della misura (non e' mai vuoto).
+    // ENGLISH: the last APP2 holding bytes before the size (it is never empty).
+    let ultimo = 0;
+    for (let n = 1, at = 0; n <= quanti; n++) {
+        if (at < misura) ultimo = n;
+        at += ordine[n].end - ordine[n].i - 18;
+    }
     let at = 0;
     for (let n = 1; n <= quanti; n++) {
         const p = ordine[n], lun = p.end - p.i - 18;
-        const tieni = Math.max(0, Math.min(lun, misura - at));
-        if (tieni < lun) {
+        if (n > ultimo) { out[p.at] = NIENTE; continue; }
+        const tieni = Math.min(lun, misura - at);
+        if (tieni < lun || ultimo < quanti) {
             const s = b.slice(p.i, p.i + 18 + tieni);
             s[2] = (16 + tieni) >> 8; s[3] = (16 + tieni) & 0xFF;
+            s[17] = ultimo;
             out[p.at] = s;
         }
         at += lun;

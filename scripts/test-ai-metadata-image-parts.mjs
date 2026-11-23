@@ -357,12 +357,51 @@ console.log('\n--- Profilo colore: niente dopo la sua misura (JPEG APP2, WebP IC
     // ENGLISH: three APP2 out of order (2, 1, 3): the size ends in number 2, number 3 is all after it.
     const diviso = pulisci(jpeg(app2(2, 3, B(P.subarray(120), SEGRETO.slice(0, 10))), app2(1, 3, P.subarray(0, 120)), app2(3, 3, B(SEGRETO.slice(10)))));
     senza('JPEG: profilo diviso in tre APP2 in disordine, testo nel secondo e nel terzo: non parte', diviso.dati, [SEGRETO.slice(0, 10), SEGRETO.slice(10)]);
-    confronta('  restano i tre APP2 nello stesso ordine: il 2 accorciato, il 3 con la sola intestazione', diviso.dati,
-        jpeg(app2(2, 3, P.subarray(120)), app2(1, 3, P.subarray(0, 120)), app2(3, 3, B([]))));
+    // ITALIANO: il 3, tutto dopo la misura, non parte e il totale scritto negli altri diventa 2: un APP2
+    //           con la sola intestazione farebbe scartare il profilo a Chromium (Skia salta i pezzi vuoti
+    //           e poi lo trova incompleto), che invece lo usava (revisione 2 del 23/11/2026).
+    // ENGLISH: number 3, all after the size, is not sent and the total written in the others becomes 2: an
+    //          APP2 with only its header would make Chromium drop the profile (Skia skips empty pieces and
+    //          then finds it incomplete), while it used it (review 2 of 23/11/2026).
+    confronta('  restano il 2 accorciato e l\'1, nello stesso ordine, con il totale 2', diviso.dati,
+        jpeg(app2(2, 2, P.subarray(120)), app2(1, 2, P.subarray(0, 120))));
     const divisoGiusto = jpeg(app2(1, 2, P.subarray(0, 77)), app2(2, 2, P.subarray(77)));
     confronta('caso vicino: profilo diviso in due APP2 senza niente dopo: parte identico', pulisci(divisoGiusto).dati, divisoGiusto);
-    const numeriSbagliati = jpeg(app2(1, 2, P.subarray(0, 100)), app2(1, 2, P.subarray(100)));
-    confronta('caso vicino: numeri degli APP2 che non tornano (il profilo non si usa): parte com\'era prima', pulisci(numeriSbagliati).dati, numeriSbagliati);
+    const divisoAlContrario = jpeg(app2(2, 2, P.subarray(77)), app2(1, 2, P.subarray(0, 77)));
+    confronta('caso vicino: profilo diviso in due APP2 in ordine inverso senza niente dopo: parte identico', pulisci(divisoAlContrario).dati, divisoAlContrario);
+    const vuotoInMezzo = jpeg(app2(1, 3, P.subarray(0, 100)), app2(2, 3, B([])), app2(3, 3, P.subarray(100)));
+    confronta('caso vicino: un APP2 vuoto in mezzo (libjpeg-turbo usa il profilo): parte identico', pulisci(vuotoInMezzo).dati, vuotoInMezzo);
+
+    // ITALIANO: NUMERAZIONE ROTTA (revisione 2 del 23/11/2026). libjpeg-turbo (jpeg_read_icc_profile) e
+    //           Chromium (Skia) scartano il profilo se un numero e' 0 o oltre il totale, se i totali non
+    //           sono uguali, se un numero e' doppio o manca, o se il profilo e' vuoto; prima partiva intero
+    //           con il testo in coda. Ora, come nel PNG, non parte nessun APP2 del profilo. Lo stesso per
+    //           un profilo senza la firma 'acsp' o con la misura oltre i suoi byte (skcms lo scarta).
+    // ENGLISH: BROKEN NUMBERING (review 2 of 23/11/2026). libjpeg-turbo (jpeg_read_icc_profile) and
+    //          Chromium (Skia) drop the profile if a number is 0 or beyond the total, if the totals are not
+    //          equal, if a number is doubled or missing, or if the profile is empty; it used to go whole
+    //          with the tail text. Now, as in PNG, no APP2 of the profile is sent. The same for a profile
+    //          without the 'acsp' signature or with its size beyond its bytes (skcms drops it).
+    const a = P.subarray(0, 100), b = P.subarray(100);
+    const rotti = [
+        ['numero doppio', [app2(1, 2, a), app2(1, 2, a), app2(2, 2, B(b, SEGRETO))]],
+        ['totali diversi', [app2(1, 2, a), app2(2, 3, B(b, SEGRETO))]],
+        ['pezzo mancante', [app2(1, 3, a), app2(3, 3, B(b, SEGRETO))]],
+        ['numero 0', [app2(0, 1, B(P, SEGRETO))]],
+        ['numero oltre il totale', [app2(2, 1, B(P, SEGRETO))]],
+        ['totale 0', [app2(1, 0, B(P, SEGRETO))]],
+        ['tutti i pezzi vuoti', [app2(1, 2, B([])), app2(2, 2, B([]))]],
+        ['profilo senza la firma acsp', [app2(1, 1, B(SEGRETO))]],
+        ['misura scritta oltre i byte del profilo', [app2(1, 1, B(be32(300), P.subarray(4)))]],
+    ];
+    for (const [cosa, pezzi] of rotti) {
+        const r = pulisci(jpeg(...pezzi));
+        senza('JPEG, profilo che non si usa (' + cosa + '): non parte', r.dati, [SEGRETO]);
+        confronta('  nessun APP2 del profilo, il resto identico', r.dati, jpeg());
+    }
+    const treTotali = pulisci(jpeg(app2(1, 2, a), app2(2, 3, B(b, SEGRETO)), app2(3, 3, B(SEGRETO))));
+    senza('JPEG, totali diversi su tre APP2: non parte nessuno dei tre', treTotali.dati, [SEGRETO]);
+    confronta('  il resto identico', treTotali.dati, jpeg());
     const SOF2 = seg(0xC2, B([8], be16(16), be16(16), [1, 1, 0x11, 0]));
     const dopoScansione = pulisci(B([0xFF, 0xD8], JFIF_NORMALE, app2(1, 1, P), DQT, SOF2, DHT, SOS, DATI, app2(1, 1, B(SEGRETO)), DHT, SOS, DATI, EOI));
     senza('JPEG: un APP2 del profilo dopo la prima scansione (nessuno lo legge): non parte', dopoScansione.dati, [SEGRETO]);
