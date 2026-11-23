@@ -52,6 +52,13 @@ const app = leggi('src/App.tsx');
 const privacy = (readme.match(/## 🔒 Privacy[\s\S]*?\n---/) || [''])[0];
 dice('il README ha la sezione Privacy', true, privacy.length > 0);
 
+// ITALIANO: una premessa dichiarata, non un `if` che salta: il README promette «Only two addresses»
+//           (Google e GitHub). Se il controllo aggiornamenti andasse a un altro indirizzo, la prova
+//           saltava in silenzio i suoi controlli e restava verde.
+// ENGLISH: a stated premise, not an `if` that skips: the README promises "Only two addresses" (Google
+//          and GitHub). Had the update check gone to another address, the test silently skipped its
+//          checks and stayed green.
+dice('premessa: main.cjs controlla gli aggiornamenti su api.github.com', true, main.includes('https://api.github.com/repos/'));
 if (main.includes('api.github.com')) {
     console.log('Il programma puo\' collegarsi a GitHub (controllo aggiornamenti).');
     dice('niente piu\' "never phones home"', false, readme.includes('never phones home'));

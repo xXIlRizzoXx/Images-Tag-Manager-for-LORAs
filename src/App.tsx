@@ -2087,6 +2087,16 @@ export default function App() {
         const smetti = window.electronAPI?.onFolderRestricted?.(() => { cartellaProtettaOraRef.current = Date.now(); showNotification(t.folderProtected, 'error'); });
         return () => { smetti?.(); };
     }, [t]);
+    // ITALIANO: la pagina e' stata ricaricata dal processo principale dopo un crollo (memoria finita):
+    //           parte vuota, e senza una parola l'utente credeva di aver perso tutto. Il processo
+    //           principale lo dice una volta sola; niente annullamento all'uscita dell'effetto, cosi'
+    //           il doppio avvio di StrictMode non perde la risposta.
+    // ENGLISH: the main process reloaded the page after a crash (out of memory): it starts empty, and
+    //          without a word the user thought everything was lost. The main process says so only
+    //          once; no cancel on effect cleanup, so StrictMode's double start does not lose the answer.
+    useEffect(() => {
+        window.electronAPI?.takeCrashNotice?.().then((crollo) => { if (crollo) showNotification(t.crashReloadNotice, 'error'); }).catch(() => { });
+    }, []);
     const cambiaMcp = async (acceso: boolean) => {
         const api = window.electronAPI?.mcp;
         if (!api) return;
