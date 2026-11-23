@@ -40,7 +40,7 @@
 
 import { creaControlli } from './main-harness.mjs';
 import { creaApp, foto, haRicarica, cartellaFinta } from './undo-harness.mjs';
-import { creaApp as creaCestino, foto as fotoCestino, apiFinta } from './trash-harness.mjs';
+import { creaApp as creaCestino, foto as fotoCestino, apiFinta, haEffettoTxtImport } from './trash-harness.mjs';
 
 const { dice, esito } = creaControlli();
 if (!haRicarica) { console.log('NO  la ricarica (rifai) non trovata in src/App.tsx'); process.exit(1); }
@@ -162,6 +162,61 @@ console.log('\n--- A: foto rimessa da «Annulla lo svuotamento» ---');
             app.stato.history.every(p => p.every(i => i.id !== 'A' || (segni.get(i) || ['?']).length === 0))]);
     app.modifica(prev => prev.map(i => ({ ...i, tags: [...i.tags, 'dopo'] }))); await app.attendi();
     dice('...e dopo una modifica «ohwx» non diventa della trigger', [], segni.get(app.stato.images.find(i => i.id === 'A')));
+}
+
+console.log('\n--- U: Ctrl+Z, Salva e Ctrl+Shift+Z prima di svuotare il cestino, poi «Annulla lo svuotamento» ---');
+for (const n of [3, 55]) {
+    // ITALIANO: come A, con B che prende la trigger come trigger e n modifiche prima del cestino; poi Ctrl+Z, Salva
+    //           (nessun passo, originalTags = i tag scritti) e Ctrl+Shift+Z: Ctrl+Shift+Z rifa' in galleria la foto
+    //           cestinata come copia (il ricordo del disco e' cambiato), e proprio quella copia e' la foto che Svuota
+    //           cestino ricorda e che «Annulla lo svuotamento» rimette in ogni passo. Senza segno, alla modifica dopo
+    //           veniva confrontata con il .txt dell'import (senza «ohwx») e «ohwx» scritto a mano diventava della
+    //           trigger: togliendo la trigger a galleria vuota spariva da tutti i passi. Il gesto finale gira con
+    //           l'handleGlobalTagsChange vero (banco della cronologia) sugli stessi passi, segni e .txt dell'import.
+    // ENGLISH: like A, with B taking the trigger as a trigger and n edits before the trash; then Ctrl+Z, Save (no step,
+    //          originalTags = the tags written) and Ctrl+Shift+Z: Ctrl+Shift+Z redoes the trashed photo in the gallery
+    //          as a copy (the record of the disk changed), and that very copy is the photo Empty trash remembers and
+    //          "Undo the emptying" puts back in every step. With no mark, at the next edit it was checked against the
+    //          import's .txt (without "ohwx") and "ohwx" typed by hand became the trigger's: removing the trigger with
+    //          an empty gallery made it vanish from every step. The final gesture runs the real handleGlobalTagsChange
+    //          (history bench) on the same steps, marks and import .txt.
+    const app = creaCestino([fotoCestino('A', { cestinata: false }), fotoCestino('B', { cestinata: false })], { api: apiFinta({ txtSulDisco: () => true }) });
+    await app.attendi();
+    const txt = app.refs.txtAllImportRef.current;
+    dice(`U ${n}: il banco del cestino ricorda il .txt letto all'import`, [true, ['tag A'], ['tag B']], [haEffettoTxtImport, txt.get('A'), txt.get('B')]);
+    app.modifica(prev => prev.map(i => (i.id === 'A' ? { ...i, tags: [...i.tags, 'ohwx'] } : i))); await app.attendi();
+    app.stato.globalTriggers = ['ohwx']; app.refs.globalTriggersRef.current = ['ohwx'];
+    app.modifica(prev => prev.map(i => ({ ...i, tags: ['ohwx', ...i.tags.filter(x => x !== 'ohwx')] }))); await app.attendi();
+    await modifiche(app, n);
+    const segni = app.refs.tagDelleTriggerRef.current;
+    const fotoA = () => app.stato.images.find(i => i.id === 'A');
+    app.cestina('A'); await app.attendi();
+    app.render().handleUndo(); await app.attendi();
+    // ITALIANO: il Salva, come performSave: nessun passo, originalTags = i tag scritti.
+    // ENGLISH: the Save, like performSave: no step, originalTags = the tags written.
+    app.refs.isUndoRedoAction.current = true;
+    app.modifica(prev => prev.map(i => ({ ...i, originalTags: [...i.tags] }))); await app.attendi();
+    app.render().handleRedo(); await app.attendi();
+    dice(`U ${n}: dopo Ctrl+Shift+Z A e' nel cestino, copiata in galleria con il segno del suo passo`, [true, true, []],
+        [!!fotoA() && fotoA().isTrashed, fotoA() !== app.stato.history[app.stato.historyIndex].find(i => i.id === 'A'), segni.get(fotoA())]);
+    await app.render().handleEmptyTrash(); await app.attendi(10);
+    await app.render().annullaSvuotamento(); await app.attendi(10);
+    dice(`U ${n}: la foto tornata porta il segno di prima`, [true, []], [!!fotoA() && fotoA().tags.includes('ohwx'), segni.get(fotoA())]);
+    app.modifica(prev => prev.map(i => ({ ...i, tags: [...i.tags, 'dopo'] }))); await app.attendi();
+    dice(`U ${n}: dopo una modifica «ohwx» scritto a mano non e' della trigger, in nessun passo`, [[], true],
+        [segni.get(fotoA()), app.stato.history.every(p => p.every(i => i.id !== 'A' || (segni.get(i) || ['?']).length === 0))]);
+    app.modifica(() => []); await app.attendi();
+    const g = creaApp([]);
+    await g.attendi();
+    g.refs.tagDelleTriggerRef.current = segni;
+    g.refs.txtAllImportRef.current = app.refs.txtAllImportRef.current;
+    g.refs.triggerHistoryRef.current = app.refs.triggerHistoryRef.current;
+    g.stato.history = app.stato.history; g.stato.historyIndex = app.stato.historyIndex;
+    g.stato.images = []; g.stato.globalTriggers = ['ohwx'];
+    g.render().handleGlobalTagsChange([]); await g.attendi();
+    const conA = passiDi(g, 'A').filter(Boolean), conB = passiDi(g, 'B').filter(Boolean);
+    dice(`U ${n}: togliendo la trigger a galleria vuota «ohwx» resta su A in ogni passo ed esce da B`, [true, true, 0],
+        [conA.length > 0 && conA.every(x => OHWX.test(x)), conB.length > 0, conOhwx(g, 'B')]);
 }
 
 process.exit(esito());

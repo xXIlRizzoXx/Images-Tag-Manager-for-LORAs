@@ -155,10 +155,24 @@ export const nearestDifferentStep = <T>(history: T[][], index: number, direction
 //   brought back by Ctrl+Z) came back with its step's value, stuck at the import: the same fault.
 //   A photo `suDisco` does not know keeps its step's value. Photos that do not change stay the
 //   SAME object, so the gallery cards are not redrawn for nothing.
-export const withLiveOriginalTags = <T extends { id: string; originalTags?: unknown }>(step: T[], suDisco: Map<string, unknown>): T[] =>
-    step.map(foto => (suDisco.has(foto.id) && suDisco.get(foto.id) !== foto.originalTags
-        ? { ...foto, originalTags: suDisco.get(foto.id) }
-        : foto));
+// ITALIANO: `segnati` (i segni dei tag delle trigger, vedi segnaTagDelleTrigger): la copia prende il segno
+//   della foto del passo (portaSegno), perche' non deve restare in galleria una foto senza segno. Una
+//   copia senza segno, rimessa poi nei passi da «Annulla lo svuotamento» (Ctrl+Z, Salva, Ctrl+Shift+Z,
+//   Svuota cestino), veniva confrontata con il .txt dell'import e un tag uguale alla trigger scritto a
+//   mano era preso per della trigger: togliendo la trigger a galleria vuota spariva.
+// ENGLISH: `segnati` (the trigger-tag marks, see segnaTagDelleTrigger): the copy takes the mark of the
+//   step's photo (portaSegno), because no photo may stay in the gallery without a mark. An unmarked copy,
+//   later put back into the steps by "Undo the emptying" (Ctrl+Z, Save, Ctrl+Shift+Z, Empty trash), was
+//   checked against the import's .txt and a tag equal to the trigger typed by hand was taken for the
+//   trigger's: removing the trigger with an empty gallery made it vanish.
+export const withLiveOriginalTags = <T extends { id: string; tags?: string[]; originalTags?: unknown }>(step: T[], suDisco: Map<string, unknown>,
+    segnati?: WeakMap<object, string[]>): T[] =>
+    step.map(foto => {
+        if (!suDisco.has(foto.id) || suDisco.get(foto.id) === foto.originalTags) return foto;
+        const copia = { ...foto, originalTags: suDisco.get(foto.id) };
+        if (segnati) portaSegno(foto as T & { tags: string[] }, copia as T & { tags: string[] }, segnati);
+        return copia;
+    });
 
 // ITALIANO: Per ogni foto di ogni passo della cronologia, i tag che ci ha messo una TRIGGER WORD (e
 //   non l'utente a mano o il .txt della foto). Serve a togliere una trigger a galleria vuota: esce
@@ -272,7 +286,8 @@ export const segnaPassoNuovo = <T extends { id: string; tags: string[]; original
 
 // ITALIANO: Chi copia una foto dentro la cronologia SENZA farne un passo nuovo (la ricarica di una foto
 //   ritoccata fuori, la cartella ricollegata, le gemelle dello stesso .txt allineate al Salva, le foto
-//   rimesse da «Annulla lo svuotamento») passa qui la copia: prende il segno dell'oggetto da cui nasce
+//   rimesse da «Annulla lo svuotamento»), e chi fa in galleria una copia di una foto dei passi (Ctrl+Z e
+//   Ctrl+Shift+Z, vedi withLiveOriginalTags) passa qui la copia: prende il segno dell'oggetto da cui nasce
 //   (vedi segnaTagDelleTrigger), ristretto ai tag che la copia ha ancora, con la grafia della copia.
 //   Senza segno la copia veniva confrontata con il .txt dell'import (alla modifica dopo, o nei passi
 //   rimasti oltre i 50) e un tag uguale alla trigger scritto a mano era preso per della trigger:
@@ -280,7 +295,8 @@ export const segnaPassoNuovo = <T extends { id: string; tags: string[]; original
 //   copia senza segno (vale la regola di sempre). Restituisce la copia.
 // ENGLISH: Whoever copies a photo inside the history WITHOUT making a new step (the reload of a photo
 //   retouched elsewhere, the relinked folder, the twins of the same .txt synced on Save, the photos put
-//   back by "Undo the emptying") passes the copy here: it takes the mark of the object it comes from
+//   back by "Undo the emptying"), and whoever makes in the gallery a copy of a photo of the steps (Ctrl+Z
+//   and Ctrl+Shift+Z, see withLiveOriginalTags) passes the copy here: it takes the mark of the object it comes from
 //   (see segnaTagDelleTrigger), narrowed to the tags the copy still has, with the copy's spelling.
 //   Without a mark the copy was checked against the import's .txt (at the next edit, or in the steps
 //   left past 50) and a tag equal to the trigger typed by hand was taken for the trigger's: removing
