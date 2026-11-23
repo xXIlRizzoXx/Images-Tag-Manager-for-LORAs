@@ -7213,12 +7213,14 @@ export default function App() {
         const removed = globalTriggers.filter(t => !newGlobalTags.includes(t));
         globalTriggersRef.current = newGlobalTags;
         setGlobalTriggers(newGlobalTags);
-        // ITALIANO: i tag di una foto con le trigger cambiate; `trigger` = il riquadro dopo il cambio.
-        // ENGLISH: a photo's tags with the triggers changed; `trigger` = the box after the change.
-        const conTrigger = (tags: string[], trigger: string[]) => {
+        // ITALIANO: i tag di una foto con le trigger cambiate; `trigger` = il riquadro dopo il cambio,
+        //           `togli` = i tag che escono dalla foto (di solito le trigger tolte).
+        // ENGLISH: a photo's tags with the triggers changed; `trigger` = the box after the change,
+        //          `togli` = the tags that leave the photo (usually the removed triggers).
+        const conTrigger = (tags: string[], trigger: string[], togli: string[] = removed) => {
             let updatedTags = [...tags];
             added.forEach(tag => { if (!updatedTags.includes(tag)) updatedTags.unshift(tag); });
-            removed.forEach(tag => { updatedTags = updatedTags.filter(t => t !== tag); });
+            togli.forEach(tag => { updatedTags = updatedTags.filter(t => t !== tag); });
             // ITALIANO: la trigger "OHWX" su una foto che ha "ohwx" non diventa un secondo tag.
             // ENGLISH: the trigger "OHWX" on a photo that has "ohwx" does not become a second tag.
             updatedTags = uniqueTagsIgnoringCase(updatedTags, trigger);
@@ -7243,19 +7245,57 @@ export default function App() {
         //          Ctrl+Z) to a step with photos used to put back the box saved there, and a trigger
         //          typed or removed with an empty gallery went back to how it was with no notice.
         //          Photos that do not change stay the SAME object.
+        // ITALIANO: il riquadro di ogni passo senza badare alle maiuscole, come l'elenco dei tag del
+        //           progetto: «Foo» tolta e «foo» scritta finivano tutte e due nel riquadro di un passo, e
+        //           Ctrl+Z mostrava ["Foo","foo"]. Di ogni trigger resta la grafia che il passo aveva gia'.
+        // ENGLISH: each step's box regardless of case, like the project tag list: "Foo" removed and
+        //          "foo" typed both ended up in a step's box, and Ctrl+Z showed ["Foo","foo"]. Each
+        //          trigger keeps the spelling the step already had.
         if (added.length === 0 && removed.length === 0) return;
-        const triggerPassi = triggerHistoryRef.current.map(delPasso => {
-            const resta = delPasso.filter(t => !removed.includes(t));
-            return [...resta, ...added.filter(t => !resta.includes(t))];
-        });
+        const triggerPrima = triggerHistoryRef.current;
+        const triggerPassi = triggerPrima.map(delPasso =>
+            uniqueTagsIgnoringCase([...delPasso.filter(t => !hasTagIgnoringCase(removed, t)), ...added]));
         triggerHistoryRef.current = triggerPassi;
-        setHistory(prev => prev.map((passo, i) => {
-            const trigger = triggerPassi[i] || newGlobalTags;
-            return passo.map(img => {
-                const tags = conTrigger(img.tags, trigger);
-                return tags.length === img.tags.length && tags.every((t, k) => t === img.tags[k]) ? img : { ...img, tags };
+        // ITALIANO: una trigger tolta esce dalle foto di un passo solo dove era li' COME TRIGGER: messa
+        //           dalla trigger (all'import, scritta dopo, o a galleria vuota) e non gia' nel .txt della
+        //           foto o messa come tag normale. Questo cambio non e' un passo e Ctrl+Z non lo disfa: prima
+        //           un tag uguale gia' nel .txt (o scritto a mano) spariva da ogni passo senza rimedio.
+        //           Come si riconosce, foto per foto e passo per passo in ordine: la trigger e' nel riquadro
+        //           di quel passo (prima del cambio) e
+        //           - se la foto aveva quel tag anche nel passo prima, vale quello che era li';
+        //           - se no (la foto entra ora, o il tag compare ora), il tag e' della trigger solo se non
+        //             e' nel .txt (originalTags), cioe' se l'ha messo la trigger.
+        //           Un tag rimasto sulla foto in un passo in cui la trigger non c'e' e' un tag normale.
+        // ENGLISH: a removed trigger leaves a step's photos only where it was there AS A TRIGGER: put by
+        //          the trigger (at import, typed later, or with an empty gallery) and not already in the
+        //          photo's .txt or added as an ordinary tag. This change is no step and Ctrl+Z does not
+        //          undo it: an equal tag already in the .txt (or typed by hand) used to vanish from every
+        //          step with no remedy. How it is told, photo by photo and step by step in order: the
+        //          trigger is in that step's box (before the change) and
+        //          - if the photo had that tag in the previous step too, what it was there holds;
+        //          - if not (the photo comes in now, or the tag appears now), the tag belongs to the
+        //            trigger only if it is not in the .txt (originalTags), i.e. if the trigger put it.
+        //          A tag left on the photo in a step without the trigger is an ordinary tag.
+        setHistory(prev => {
+            let passoPrima = new Map<string, { tags: string[]; dellaTrigger: string[] }>();
+            return prev.map((passo, i) => {
+                const prima = triggerPrima[i] || globalTriggers;
+                const trigger = triggerPassi[i] || newGlobalTags;
+                const questoPasso = new Map<string, { tags: string[]; dellaTrigger: string[] }>();
+                const nuovo = passo.map(img => {
+                    const fotoPrima = passoPrima.get(img.id);
+                    const dellaTrigger = img.tags.filter(t => hasTagIgnoringCase(removed, t) && hasTagIgnoringCase(prima, t)
+                        && (fotoPrima && hasTagIgnoringCase(fotoPrima.tags, t)
+                            ? hasTagIgnoringCase(fotoPrima.dellaTrigger, t)
+                            : !hasTagIgnoringCase(img.originalTags || [], t)));
+                    questoPasso.set(img.id, { tags: img.tags, dellaTrigger });
+                    const tags = conTrigger(img.tags, trigger, dellaTrigger);
+                    return tags.length === img.tags.length && tags.every((t, k) => t === img.tags[k]) ? img : { ...img, tags };
+                });
+                passoPrima = questoPasso;
+                return nuovo;
             });
-        }));
+        });
     };
 
     useEffect(() => { soundManager.enabled = soundEnabled; }, [soundEnabled]);
