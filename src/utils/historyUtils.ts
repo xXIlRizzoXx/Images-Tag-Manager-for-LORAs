@@ -12,6 +12,8 @@
 *******************************************************************************
 *******************************************************************************/
 
+import { hasTagIgnoringCase } from './tagCase';
+
 // ITALIANO: Toglie da OGNI passo della cronologia le foto con questi id. Si usa quando i loro file
 //   hanno lasciato il disco (Cestino di Windows o cancellazione definitiva): prima la cronologia
 //   conservava la fotografia di un momento prima, e un Ctrl+Z le rimetteva nel cestino dell'app
@@ -157,3 +159,82 @@ export const withLiveOriginalTags = <T extends { id: string; originalTags?: unkn
     step.map(foto => (suDisco.has(foto.id) && suDisco.get(foto.id) !== foto.originalTags
         ? { ...foto, originalTags: suDisco.get(foto.id) }
         : foto));
+
+// ITALIANO: Per ogni foto di ogni passo della cronologia, i tag che ci ha messo una TRIGGER WORD (e
+//   non l'utente a mano o il .txt della foto). Serve a togliere una trigger a galleria vuota: esce
+//   dai passi solo dove era li' come trigger (decisione del 23/11/2026). Il risultato va in
+//   `segnati` (oggetto della foto -> i suoi tag delle trigger, con la grafia della foto), lo stesso
+//   per tutta la sessione: le foto che non cambiano da un passo all'altro sono lo stesso oggetto e
+//   hanno un segno solo, e una foto gia' segnata non si ricalcola. Chi cambia i passi senza farne
+//   uno nuovo (la trigger scritta o tolta a galleria vuota) prima chiama questa funzione sui passi
+//   com'erano, poi segna da se' le foto nuove: rifatto dopo, il calcolo sbaglierebbe, perche' la
+//   trigger scritta a galleria vuota compare anche nei passi di prima.
+//   Le foto non ancora segnate, passo per passo in ordine: e' della trigger un tag che sta nel
+//   riquadro delle trigger di quel passo (`triggerPassi`, allo stesso indice) e
+//   - se la foto aveva quel tag anche l'ultima volta che c'era, vale quello che era li';
+//   - se no, se la trigger era gia' nel riquadro quella volta, l'ha scritto l'utente: non e' suo;
+//   - se no (la foto entra ora, o la trigger e' appena arrivata nel riquadro) e' suo solo se non
+//     c'era nel .txt letto all'import (`txtAllImport`, id -> i tag di quel .txt, tenuto fuori dalla
+//     cronologia come il ricordo del disco). Non originalTags del passo: dopo un salvataggio
+//     contiene la trigger scritta dal programma, e in una cronologia lunga (oltre 50 passi) il
+//     passo dell'import non c'e' piu'. Una foto che `txtAllImport` non conosce usa originalTags.
+//   Senza badare alle maiuscole (hasTagIgnoringCase), come il resto del programma.
+// ENGLISH: For every photo of every history step, the tags a TRIGGER WORD put there (not the user
+//   by hand, nor the photo's .txt). It serves to remove a trigger with an empty gallery: it leaves
+//   the steps only where it was there as a trigger (decision of 23/11/2026). The result goes into
+//   `segnati` (photo object -> its trigger tags, with the photo's spelling), the same for the whole
+//   session: photos that do not change from one step to the next are the same object and have one
+//   mark, and a photo already marked is not worked out again. Whoever changes the steps without
+//   making a new one (the trigger typed or removed with an empty gallery) first calls this function
+//   on the steps as they were, then marks the new photos itself: done afterwards the reckoning would
+//   go wrong, because a trigger typed with an empty gallery shows up in the earlier steps too.
+//   Photos not marked yet, step by step in order: a tag belongs to the trigger if it is in that
+//   step's trigger box (`triggerPassi`, at the same index) and
+//   - if the photo had that tag the last time it was there too, what it was there holds;
+//   - if not, if the trigger was already in the box that time, the user typed it: not the trigger's;
+//   - if not (the photo comes in now, or the trigger has just entered the box) it is the trigger's
+//     only if it was not in the .txt read at import (`txtAllImport`, id -> the tags of that .txt,
+//     kept outside the history like the record of the disk). Not the step's originalTags: after a
+//     save it holds the trigger written by the program, and in a long history (over 50 steps) the
+//     import step is gone. A photo `txtAllImport` does not know uses originalTags.
+//   Regardless of case (hasTagIgnoringCase), like the rest of the program.
+const NESSUN_TAG: string[] = [];
+export const segnaTagDelleTrigger = <T extends { id: string; tags: string[]; originalTags?: unknown }>(
+    history: T[][], triggerPassi: string[][], triggerDiRiserva: string[],
+    segnati: WeakMap<object, string[]>, txtAllImport: Map<string, unknown>): void => {
+    const ultimaVolta = new Map<string, { foto: T; trigger: string[] }>();
+    const uguali = new Map<string, string[]>();
+    history.forEach((passo, i) => {
+        const trigger = triggerPassi[i] || triggerDiRiserva;
+        passo.forEach(foto => {
+            const prima = ultimaVolta.get(foto.id);
+            // ITALIANO: senza trigger nel riquadro di quel passo nessun tag e' di una trigger.
+            // ENGLISH: with no trigger in that step's box no tag belongs to a trigger.
+            if (trigger.length === 0 && !segnati.has(foto)) segnati.set(foto, NESSUN_TAG);
+            if (!segnati.has(foto)) {
+                const segnoPrima = prima ? segnati.get(prima.foto) || NESSUN_TAG : NESSUN_TAG;
+                const letto = txtAllImport.has(foto.id) ? txtAllImport.get(foto.id) : foto.originalTags;
+                const txt = Array.isArray(letto) ? letto as string[] : NESSUN_TAG;
+                const tags = Array.isArray(foto.tags) ? foto.tags : NESSUN_TAG;
+                // ITALIANO: con lo stesso riquadro di quella volta (il caso comune) le regole qui sotto si
+                //           riducono a «restano della trigger i suoi tag di prima»: si fa prima.
+                // ENGLISH: with the same box as that time (the common case) the rules below come down to
+                //          "the trigger keeps its earlier tags": it is quicker.
+                const stessoRiquadro = !!prima && (prima.trigger === trigger
+                    || (prima.trigger.length === trigger.length && prima.trigger.every((t, k) => t === trigger[k])));
+                const suoi = prima && stessoRiquadro
+                    ?(segnoPrima.length === 0 ? NESSUN_TAG : tags.filter(t => hasTagIgnoringCase(segnoPrima, t)))
+                    : tags.filter(t => hasTagIgnoringCase(trigger, t)
+                    && (prima && hasTagIgnoringCase(prima.foto.tags || NESSUN_TAG, t) ? hasTagIgnoringCase(segnoPrima, t)
+                        : prima && hasTagIgnoringCase(prima.trigger, t) ? false
+                            : !hasTagIgnoringCase(txt, t)));
+                // ITALIANO: segni uguali sono lo stesso array (meno memoria con migliaia di foto per 50 passi).
+                // ENGLISH: equal marks are the same array (less memory with thousands of photos times 50 steps).
+                const chiave = suoi.join('\u0000');
+                if (!uguali.has(chiave)) uguali.set(chiave, suoi.length === 0 ? NESSUN_TAG : suoi);
+                segnati.set(foto, uguali.get(chiave) as string[]);
+            }
+            ultimaVolta.set(foto.id, { foto, trigger });
+        });
+    });
+};

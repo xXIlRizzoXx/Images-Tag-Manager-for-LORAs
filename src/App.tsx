@@ -49,7 +49,7 @@ import { isLetterShortcut, isTextEditingWithText } from './utils/shortcuts';
 import { qualityWarningText } from './utils/imageQuality';
 import { useChiusuraSfondo } from './utils/backdropClose';
 import { avvisoImport } from './utils/importNotice';
-import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep } from './utils/historyUtils';
+import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger } from './utils/historyUtils';
 import { hasTagIgnoringCase, uniqueTagsIgnoringCase, countNewTagsIgnoringCase, hasTagsBeyondTriggers, splitTagInput } from './utils/tagCase';
 import { scriviZip, ERRORE_LETTURA_ZIP, type VoceZip } from './utils/zipWriter';
 import { scanDirectoryHandle, fileDiMac } from './utils/folderScan';
@@ -929,9 +929,31 @@ export default function App() {
     //          (import, Save, the viewer, the tag editor) goes through setImages, hence through
     //          here. It is cleared together with the history (Reset, Close project).
     const discoNotoRef = useRef<Map<string, unknown>>(new Map());
+    // ITALIANO: e, sempre fuori dalla cronologia, i tag del .txt letto all'import di ogni foto (id -> il
+    //           primo originalTags visto, cioe' quello dell'import; gli id sono nuovi a ogni import), e
+    //           quali tag di ogni foto della cronologia ci ha messo una trigger (vedi segnaTagDelleTrigger):
+    //           servono a togliere una trigger a galleria vuota solo dove era li' come trigger.
+    //           Il secondo e' una WeakMap sugli oggetti delle foto: se ne va con loro.
+    // ENGLISH: and, still outside the history, the tags of the .txt read at each photo's import (id -> the
+    //          first originalTags seen, i.e. the import's; ids are new at every import), and which tags
+    //          of each history photo a trigger put there (see segnaTagDelleTrigger): they serve to remove
+    //          a trigger with an empty gallery only where it was there as a trigger. The second is a
+    //          WeakMap on the photo objects: it goes away with them.
+    // ITALIANO: il primo si svuota con la cronologia: una cronologia vuota c'e' solo dopo Reset e
+    //           Chiudi progetto (al montaggio l'effetto della cronologia registra subito il primo passo).
+    // ENGLISH: the first is cleared with the history: an empty history only exists after Reset and
+    //          Close project (on mount the history effect records the first step at once).
+    const txtAllImportRef = useRef<Map<string, unknown>>(new Map());
+    const tagDelleTriggerRef = useRef<WeakMap<object, string[]>>(new WeakMap());
     useEffect(() => {
         images.forEach((foto: any) => discoNotoRef.current.set(foto.id, foto.originalTags));
     }, [images]);
+    useEffect(() => {
+        images.forEach((foto: any) => { if (!txtAllImportRef.current.has(foto.id)) txtAllImportRef.current.set(foto.id, foto.originalTags); });
+    }, [images]);
+    useEffect(() => {
+        if (history.length === 0) txtAllImportRef.current.clear();
+    }, [history]);
 
     // ITALIANO: PRESTAZIONI — copia "sempre aggiornata" della selezione, per far leggere lo stato ai
     //           gestori della galleria SENZA doverli ricreare ad ogni cambio di selezione (cosi' le
@@ -7261,40 +7283,53 @@ export default function App() {
         //           dalla trigger (all'import, scritta dopo, o a galleria vuota) e non gia' nel .txt della
         //           foto o messa come tag normale. Questo cambio non e' un passo e Ctrl+Z non lo disfa: prima
         //           un tag uguale gia' nel .txt (o scritto a mano) spariva da ogni passo senza rimedio.
-        //           Come si riconosce, foto per foto e passo per passo in ordine: la trigger e' nel riquadro
-        //           di quel passo (prima del cambio) e
-        //           - se la foto aveva quel tag anche nel passo prima, vale quello che era li';
-        //           - se no (la foto entra ora, o il tag compare ora), il tag e' della trigger solo se non
-        //             e' nel .txt (originalTags), cioe' se l'ha messo la trigger.
-        //           Un tag rimasto sulla foto in un passo in cui la trigger non c'e' e' un tag normale.
+        //           Quali tag di ogni foto di ogni passo ha messo una trigger lo dice segnaTagDelleTrigger,
+        //           calcolato sui passi COM'ERANO prima di questo cambio; poi le foto nuove si segnano qui:
+        //           restano della trigger i suoi tag di prima meno quelli tolti, piu' le trigger aggiunte
+        //           che la foto non aveva. Prima l'origine si ricavava a ritroso dal passo prima, e una
+        //           trigger scritta a galleria vuota (che compare anche nei passi di prima) faceva credere
+        //           della trigger il tag uguale scritto a mano dopo; e dopo un salvataggio, in una
+        //           cronologia di oltre 50 passi, originalTags conteneva gia' la trigger e non usciva quasi
+        //           da nessun passo.
         // ENGLISH: a removed trigger leaves a step's photos only where it was there AS A TRIGGER: put by
         //          the trigger (at import, typed later, or with an empty gallery) and not already in the
         //          photo's .txt or added as an ordinary tag. This change is no step and Ctrl+Z does not
         //          undo it: an equal tag already in the .txt (or typed by hand) used to vanish from every
-        //          step with no remedy. How it is told, photo by photo and step by step in order: the
-        //          trigger is in that step's box (before the change) and
-        //          - if the photo had that tag in the previous step too, what it was there holds;
-        //          - if not (the photo comes in now, or the tag appears now), the tag belongs to the
-        //            trigger only if it is not in the .txt (originalTags), i.e. if the trigger put it.
-        //          A tag left on the photo in a step without the trigger is an ordinary tag.
+        //          step with no remedy.
+        //          Which tags of each photo of each step a trigger put there is told by
+        //          segnaTagDelleTrigger, worked out on the steps AS THEY WERE before this change; then the
+        //          new photos are marked here: the trigger keeps its earlier tags minus the removed ones,
+        //          plus the added triggers the photo did not have. The origin used to be worked out
+        //          backwards from the previous step, and a trigger typed with an empty gallery (which shows
+        //          up in the earlier steps too) made the equal tag typed by hand later look like the
+        //          trigger's; and after a save, in a history over 50 steps, originalTags already held the
+        //          trigger and it left almost no step.
         setHistory(prev => {
-            let passoPrima = new Map<string, { tags: string[]; dellaTrigger: string[] }>();
+            const segnati = tagDelleTriggerRef.current;
+            segnaTagDelleTrigger(prev, triggerPrima, globalTriggers, segnati, txtAllImportRef.current);
+            const segniUguali = new Map<string, string[]>();
             return prev.map((passo, i) => {
-                const prima = triggerPrima[i] || globalTriggers;
                 const trigger = triggerPassi[i] || newGlobalTags;
-                const questoPasso = new Map<string, { tags: string[]; dellaTrigger: string[] }>();
-                const nuovo = passo.map(img => {
-                    const fotoPrima = passoPrima.get(img.id);
-                    const dellaTrigger = img.tags.filter(t => hasTagIgnoringCase(removed, t) && hasTagIgnoringCase(prima, t)
-                        && (fotoPrima && hasTagIgnoringCase(fotoPrima.tags, t)
-                            ? hasTagIgnoringCase(fotoPrima.dellaTrigger, t)
-                            : !hasTagIgnoringCase(img.originalTags || [], t)));
-                    questoPasso.set(img.id, { tags: img.tags, dellaTrigger });
+                return passo.map(img => {
+                    // ITALIANO: i tag tolti con la grafia della foto (conTrigger li toglie cosi' come sono).
+                    // ENGLISH: the removed tags with the photo's spelling (conTrigger removes them as they are).
+                    const segno = segnati.get(img) || [];
+                    const dellaTrigger = segno.length === 0 ? segno
+                        : img.tags.filter(t => hasTagIgnoringCase(removed, t) && hasTagIgnoringCase(segno, t));
                     const tags = conTrigger(img.tags, trigger, dellaTrigger);
-                    return tags.length === img.tags.length && tags.every((t, k) => t === img.tags[k]) ? img : { ...img, tags };
+                    if (tags.length === img.tags.length && tags.every((t, k) => t === img.tags[k])) return img;
+                    const restano = img.tags.filter(t => !dellaTrigger.includes(t));
+                    const nuova = { ...img, tags };
+                    // ITALIANO: segni uguali condividono lo stesso array (migliaia di foto per 50 passi).
+                    // ENGLISH: equal marks share the same array (thousands of photos times 50 steps).
+                    const resta = dellaTrigger.length === 0 ? segno : segno.filter(t => !hasTagIgnoringCase(dellaTrigger, t));
+                    const messe = added.filter(t => !hasTagIgnoringCase(restano, t));
+                    const nuovoSegno = messe.length === 0 ? resta : [...resta, ...messe];
+                    const chiave = nuovoSegno.join('\u0000');
+                    if (!segniUguali.has(chiave)) segniUguali.set(chiave, nuovoSegno);
+                    segnati.set(nuova, segniUguali.get(chiave) as string[]);
+                    return nuova;
                 });
-                passoPrima = questoPasso;
-                return nuovo;
             });
         });
     };
