@@ -886,13 +886,17 @@ export default function App() {
         // ENGLISH: but the change holds for every step: the added tags go into each step's list and the
         //          removed ones leave it. Without this, Ctrl+Shift+Z (or Ctrl+Z) to a step with photos put
         //          back the list saved there, and a tag typed with an empty gallery vanished with no notice.
+        // ITALIANO: senza badare alle maiuscole, come il resto del programma (vedi tagCase): «Foo» tolto e
+        //           «foo» scritto finivano tutti e due nell'elenco di un passo, e Ctrl+Z mostrava
+        //           ['Foo','foo']. Di ogni tag resta la grafia che il passo aveva gia'.
+        // ENGLISH: regardless of case, like the rest of the program (see tagCase): "Foo" removed and "foo"
+        //          typed both ended up in a step's list, and Ctrl+Z showed ['Foo','foo']. Each tag keeps
+        //          the spelling the step already had.
         if (images.length === 0) {
-            const tolti = registrato.filter(tag => !customProjectTags.includes(tag));
-            const aggiunti = customProjectTags.filter(tag => !registrato.includes(tag));
-            customTagsHistoryRef.current = customTagsHistoryRef.current.map(delPasso => {
-                const resta = delPasso.filter(tag => !tolti.includes(tag));
-                return [...resta, ...aggiunti.filter(tag => !resta.includes(tag))];
-            });
+            const tolti = registrato.filter(tag => !hasTagIgnoringCase(customProjectTags, tag));
+            const aggiunti = customProjectTags.filter(tag => !hasTagIgnoringCase(registrato, tag));
+            customTagsHistoryRef.current = customTagsHistoryRef.current.map(delPasso =>
+                uniqueTagsIgnoringCase([...delPasso.filter(tag => !hasTagIgnoringCase(tolti, tag)), ...aggiunti]));
             elencoRegistratoRef.current = customProjectTags;
             return;
         }
@@ -2272,7 +2276,13 @@ export default function App() {
                 //          saved afterwards came out without the trigger, those of photos imported
                 //          later with it. The box is not emptied: this command removes the photos'
                 //          tags, not the triggers, which stay first in the .txt files.
-                setImages(prev => prev.map(img => ({ ...img, tags: globalTriggers.filter(tg => img.tags.includes(tg)) })));
+                // ITALIANO: a galleria vuota l'elenco delle foto resta lo stesso (prev): un elenco nuovo,
+                //           anche vuoto, diventava un passo vuoto che tagliava i passi da rifare, e dopo un
+                //           Ctrl+Z di troppo le foto e le loro modifiche non salvate non tornavano piu'.
+                // ENGLISH: with an empty gallery the photo list stays the same (prev): a new list, even an
+                //          empty one, became an empty step that cut the steps to redo, and after one Ctrl+Z
+                //          too many the photos and their unsaved edits never came back.
+                setImages(prev => prev.length === 0 ? prev : prev.map(img => ({ ...img, tags: globalTriggers.filter(tg => img.tags.includes(tg)) })));
                 setCustomProjectTags([]);
                 setConfirmDialog(prev => ({ ...prev, isOpen: false }));
                 soundManager.pop();
@@ -2303,7 +2313,9 @@ export default function App() {
         if (globalTriggers.includes(tagToDelete)) {
             handleGlobalTagsChange(globalTriggers.filter(tg => tg !== tagToDelete));
         } else {
-            setImages(prev => prev.map(img => ({
+            // ITALIANO: a galleria vuota niente passo vuoto (vedi handleDeleteAllTags).
+            // ENGLISH: with an empty gallery no empty step (see handleDeleteAllTags).
+            setImages(prev => prev.length === 0 ? prev : prev.map(img => ({
                 ...img,
                 tags: img.tags.filter(t => t !== tagToDelete)
             })));
@@ -7134,23 +7146,49 @@ export default function App() {
         const removed = globalTriggers.filter(t => !newGlobalTags.includes(t));
         globalTriggersRef.current = newGlobalTags;
         setGlobalTriggers(newGlobalTags);
+        // ITALIANO: i tag di una foto con le trigger cambiate; `trigger` = il riquadro dopo il cambio.
+        // ENGLISH: a photo's tags with the triggers changed; `trigger` = the box after the change.
+        const conTrigger = (tags: string[], trigger: string[]) => {
+            let updatedTags = [...tags];
+            added.forEach(tag => { if (!updatedTags.includes(tag)) updatedTags.unshift(tag); });
+            removed.forEach(tag => { updatedTags = updatedTags.filter(t => t !== tag); });
+            // ITALIANO: la trigger "OHWX" su una foto che ha "ohwx" non diventa un secondo tag.
+            // ENGLISH: the trigger "OHWX" on a photo that has "ohwx" does not become a second tag.
+            updatedTags = uniqueTagsIgnoringCase(updatedTags, trigger);
+            return [
+                ...trigger.filter(t => updatedTags.includes(t)),
+                ...updatedTags.filter(t => !trigger.includes(t))
+            ];
+        };
         if (images.length > 0) {
-            setImages(prev => prev.map(img => {
-                let updatedTags = [...img.tags];
-                added.forEach(tag => { if (!updatedTags.includes(tag)) updatedTags.unshift(tag); });
-                removed.forEach(tag => { updatedTags = updatedTags.filter(t => t !== tag); });
-                // ITALIANO: la trigger "OHWX" su una foto che ha "ohwx" non diventa un secondo tag.
-                // ENGLISH: the trigger "OHWX" on a photo that has "ohwx" does not become a second tag.
-                updatedTags = uniqueTagsIgnoringCase(updatedTags, newGlobalTags);
-                
-                const orderedTags = [
-                    ...newGlobalTags.filter(t => updatedTags.includes(t)),
-                    ...updatedTags.filter(t => !newGlobalTags.includes(t))
-                ];
-                
-                return { ...img, tags: orderedTags };
-            }));
+            setImages(prev => prev.map(img => ({ ...img, tags: conTrigger(img.tags, newGlobalTags) })));
+            return;
         }
+        // ITALIANO: a galleria vuota niente passo (sarebbe vuoto e taglierebbe i passi da rifare), ma il
+        //           cambio vale per tutti i passi, come per l'elenco dei tag del progetto: le trigger
+        //           aggiunte entrano nel riquadro e nelle foto di ogni passo, quelle tolte ne escono.
+        //           Prima Ctrl+Shift+Z (o Ctrl+Z) verso un passo con foto rimetteva il riquadro salvato
+        //           li', e una trigger scritta o tolta a galleria vuota tornava com'era senza avviso.
+        //           Le foto che non cambiano restano lo STESSO oggetto.
+        // ENGLISH: with an empty gallery no step (it would be empty and cut the steps to redo), but the
+        //          change holds for every step, as for the project tag list: the added triggers go into
+        //          the box and the photos of each step, the removed ones leave them. Ctrl+Shift+Z (or
+        //          Ctrl+Z) to a step with photos used to put back the box saved there, and a trigger
+        //          typed or removed with an empty gallery went back to how it was with no notice.
+        //          Photos that do not change stay the SAME object.
+        if (added.length === 0 && removed.length === 0) return;
+        const triggerPassi = triggerHistoryRef.current.map(delPasso => {
+            const resta = delPasso.filter(t => !removed.includes(t));
+            return [...resta, ...added.filter(t => !resta.includes(t))];
+        });
+        triggerHistoryRef.current = triggerPassi;
+        setHistory(prev => prev.map((passo, i) => {
+            const trigger = triggerPassi[i] || newGlobalTags;
+            return passo.map(img => {
+                const tags = conTrigger(img.tags, trigger);
+                return tags.length === img.tags.length && tags.every((t, k) => t === img.tags[k]) ? img : { ...img, tags };
+            });
+        }));
     };
 
     useEffect(() => { soundManager.enabled = soundEnabled; }, [soundEnabled]);
