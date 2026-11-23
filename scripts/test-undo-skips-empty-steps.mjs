@@ -138,7 +138,10 @@ console.log('\n--- ricarico di B dopo un ritocco esterno, poi A esce dal disco -
     if (fR) {
         const js = (await esbuild.transform(sorgenteApp.slice(iR, fR.index + fR[0].length), { loader: 'ts' })).code;
         const NOMI_R = ['selectedImageId', 'reloadingRef', 'imagesRef', 'generateThumbnail', 'anteprimeProgettoRef', 'isUndoRedoAction',
-            'setImages', 'setHistory', 'showNotification', 't'];
+            'setImages', 'setHistory', 'showNotification', 't',
+            // ITALIANO: la copia ricaricata porta il segno dei tag delle trigger (portaSegno in historyUtils).
+            // ENGLISH: the reloaded copy carries the trigger-tag mark (portaSegno in historyUtils).
+            'portaSegno', 'tagDelleTriggerRef'];
         const cartella = { getFileHandle: async () => ({ getFile: async () => ({ name: 'B.png', lastModified: 2 }) }) };
         const A0 = { id: 'A', tags: ['a'], isTrashed: false }, At = { ...A0, isTrashed: true };
         const B0 = { id: 'B', tags: ['b'], file: { name: 'B.png', lastModified: 1 }, dirHandle: cartella, thumb: 'blob:vecchia' };
@@ -147,7 +150,8 @@ console.log('\n--- ricarico di B dopo un ritocco esterno, poi A esce dal disco -
         let immagini = [At, B1];
         const ricontrolla = new Function(...NOMI_R, js + '\nreturn ricontrolla;')(
             'B', { current: false }, { current: immagini }, async () => ({ url: 'blob:nuova', width: 10, height: 10 }), { current: new Set() },
-            { current: false }, (f) => { immagini = f(immagini); }, (f) => { cronologiaR = f(cronologiaR); }, () => { }, t);
+            { current: false }, (f) => { immagini = f(immagini); }, (f) => { cronologiaR = f(cronologiaR); }, () => { }, t,
+            cronologia.portaSegno || ((da, copia) => copia), { current: new WeakMap() });
         await ricontrolla();
         dice('premessa: B ricaricato in ogni passo', ['blob:nuova', 'blob:nuova', 'blob:nuova'], cronologiaR.map(p => p[1].thumb));
         dice('i passi che avevano lo stesso B lo hanno ancora', true, cronologiaR[1][1] === cronologiaR[2][1]);

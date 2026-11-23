@@ -5,7 +5,8 @@
    stesso caso per cui JFXX e la miniatura dell'Exif si tolgono gia') e i byte dopo i suoi campi;
    un APP14 che non e' di Adobe e i byte dopo i 12 di quello Adobe; il segmento DNL; nel PNG le
    tavolozze suggerite sPLT e l'istogramma hIST; nel WebP i byte dopo i 10 di VP8X. Ora partono
-   solo i campi che chi disegna legge. Le foto normali devono partire identiche byte per byte.
+   solo i campi che chi disegna legge. Le foto normali devono partire identiche byte per byte. In
+   fondo il profilo colore di JPEG e WebP, che ora parte solo fino alla sua misura (23/11/2026).
    Gira SENZA rete: si prova la VERA stripImageMetadata di src/utils/imageMetadata.ts, compilata
    con esbuild.
    Uso:  node scripts/test-ai-metadata-image-parts.mjs   (esce con codice 1 se qualcosa non torna)
@@ -17,7 +18,8 @@
    Exif thumbnail are already removed) and the bytes after its fields; an APP14 that is not
    Adobe's and the bytes after the 12 of Adobe's; the DNL segment; in PNG the suggested palettes
    sPLT and the histogram hIST; in WebP the bytes after the 10 of VP8X. Now only the fields the
-   decoder reads go. Normal photos must go byte for byte identical.
+   decoder reads go. Normal photos must go byte for byte identical. At the end the colour profile
+   of JPEG and WebP, which now goes only up to its size (23/11/2026).
    Runs WITHOUT network: the REAL stripImageMetadata of src/utils/imageMetadata.ts is tested,
    compiled with esbuild.
    Usage:  node scripts/test-ai-metadata-image-parts.mjs   (exits with code 1 if anything is off) */
@@ -25,6 +27,7 @@
 import * as esbuild from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import zlib from 'node:zlib';
 
 const radice = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const uscita = await esbuild.build({
@@ -137,7 +140,7 @@ const IEND = chunk('IEND', B([]));
     const normale = B(FIRMA, IHDR6, chunk('gAMA', B(be32(45455))), chunk('pHYs', B(be32(2835), be32(2835), [1])), chunk('bKGD', B(be16(0), be16(0), be16(0))), IDAT, IEND);
     confronta('PNG normale (gAMA, pHYs, bKGD): parte identico', pulisci(normale).dati, normale);
     const animato = B(FIRMA, IHDR6, chunk('acTL', B(be32(2), be32(0))), chunk('fcTL', B(be32(0), Array(22).fill(0))), IDAT,
-        chunk('fcTL', B(be32(1), Array(22).fill(0))), chunk('fdAT', B(be32(2), [1, 2, 3])), IEND);
+        chunk('fcTL', B(be32(1), Array(22).fill(0))), chunk('fdAT', B(be32(2), [0x78, 0x9C, 1])), IEND);
     confronta('PNG animato (acTL, fcTL, fdAT): parte identico', pulisci(animato).dati, animato);
 }
 
@@ -146,16 +149,28 @@ console.log('\n--- WebP ---');
 const wchunk = (tipo, corpo) => { const c = Buffer.from(corpo); return B(tipo, le32(c.length), c, c.length & 1 ? [0] : []); };
 const riff = (...chunks) => { const corpo = B('WEBP', ...chunks); return B('RIFF', le32(corpo.length), corpo); };
 const campiVp8x = (flag) => B([flag, 0, 0, 0], [15, 0, 0], [15, 0, 0]);
-const VP8 = wchunk('VP8 ', B([1, 2, 3, 4, 5, 6]));
+// ITALIANO: immagini vere (libwebp 1.6, 16x16 e 2x2): la pulizia legge davvero i flussi VP8 e VP8L.
+// ENGLISH: real images (libwebp 1.6, 16x16 and 2x2): the cleaning really reads the VP8 and VP8L streams.
+const hex = (h) => Buffer.from(h, 'hex');
+const VP8 = wchunk('VP8 ', hex('d001009d012a1000100002c04c25a400023612dd42320000fef93d64abd32ed889974a9a71f683f45d172352edea437244485561843d0e1314853adfe1d8ef15090554e7db0b123d6084a3ce30bf87cc1eab18340000'));
+const VP8_2X2 = wchunk('VP8 ', hex('b001009d012a0200020002c04c25a40002f87438140000feccff80000000'));
+const ALFA_16 = hex('01b98ce87f8048db6666e667fe0d1d9e464cc004506bee02'); // ALPH metodo 1 / method 1
+// ITALIANO: il profilo colore piu' piccolo che si usa (libpng, skcms): 132 byte di intestazione con la firma
+//           'acsp'. Uno finto non parte (nel WebP dalla revisione 2 del 23/11/2026, come in JPEG e PNG).
+// ENGLISH: the smallest usable colour profile (libpng, skcms): a 132-byte header with the 'acsp' signature.
+//          A fake one is not sent (in WebP since review 2 of 23/11/2026, as in JPEG and PNG).
+const PROFILO_MINIMO = (() => { const p = Buffer.alloc(132); p.writeUInt32BE(132, 0); p.write('mntrRGB XYZ ', 12, 'latin1'); p.write('acsp', 36, 'latin1'); return p; })();
 {
     const CODA = 'VP8X-TAIL someone';
     const r = pulisci(riff(wchunk('VP8X', B(campiVp8x(0x20 | 0x08), CODA)), VP8, wchunk('EXIF', B('Exif gps'))));
     senza('coda dopo i 10 byte di VP8X ed EXIF: non partono', r.dati, [CODA, 'Exif gps']);
-    confronta('resta VP8X di 10 byte (senza il segno EXIF), VP8 identica, lunghezza RIFF giusta', r.dati, riff(wchunk('VP8X', campiVp8x(0x20)), VP8));
+    // ITALIANO: senza ICCP va via anche il segno del profilo: resta solo se parte un ICCP (23/11/2026).
+    // ENGLISH: without an ICCP the profile flag goes too: it stays only if an ICCP goes (23/11/2026).
+    confronta('resta VP8X di 10 byte (senza i segni EXIF e del profilo assente), VP8 identica, lunghezza RIFF giusta', r.dati, riff(wchunk('VP8X', campiVp8x(0)), VP8));
     const CODA_DISPARI = 'odd-tail';
     const r2 = pulisci(riff(wchunk('VP8X', B(campiVp8x(0x10), CODA_DISPARI, 'x')), wchunk('ALPH', B([0, 9, 9])), VP8));
     confronta('VP8X di lunghezza dispari con la coda: 10 byte, il resto identico', r2.dati, riff(wchunk('VP8X', campiVp8x(0x10)), wchunk('ALPH', B([0, 9, 9])), VP8));
-    const normale = riff(wchunk('VP8X', campiVp8x(0x20)), wchunk('ICCP', B('profilo')), VP8);
+    const normale = riff(wchunk('VP8X', campiVp8x(0x20)), wchunk('ICCP', PROFILO_MINIMO), VP8);
     confronta('WebP normale (VP8X di 10 byte, ICCP): parte identico', pulisci(normale).dati, normale);
     const semplice = riff(VP8);
     confronta('WebP semplice: parte identico', pulisci(semplice).dati, semplice);
@@ -229,9 +244,11 @@ const PLTE_TESTO = chunk('PLTE', B(SEGRETO, 'xx')); // 42 byte = 14 colori / 14 
     confronta('caso vicino: tRNS di 2 byte in grigio parte identico', pulisci(grigio).dati, grigio);
     const rgb = B(FIRMA, IHDR(2), chunk('tRNS', B(be16(1), be16(2), be16(3))), IDAT, IEND);
     confronta('caso vicino: tRNS di 6 byte a colori pieni parte identico', pulisci(rgb).dati, rgb);
+    // ITALIANO: decisione del 23/11/2026: la tRNS piu' lunga si taglia ai colori della tavolozza.
+    // ENGLISH: decision of 23/11/2026: the longer tRNS is cut to the palette colours.
     const r = pulisci(B(FIRMA, IHDR3, PLTE, chunk('tRNS', B([1, 2], SEGRETO)), IDAT, IEND));
-    senza('tRNS piu\' lunga della tavolozza: non parte', r.dati, [SEGRETO]);
-    confronta('  senza tRNS il resto identico', r.dati, B(FIRMA, IHDR3, PLTE, IDAT, IEND));
+    senza('tRNS piu\' lunga della tavolozza: la parte in piu\' non parte', r.dati, [SEGRETO]);
+    confronta('  resta la tRNS dei 2 colori, con il CRC giusto', r.dati, B(FIRMA, IHDR3, PLTE, chunkCrc('tRNS', B([1, 2])), IDAT, IEND));
     const prima = pulisci(B(FIRMA, IHDR3, TRNS, PLTE, IDAT, IEND));
     confronta('tRNS prima della PLTE (libpng la ignora): non parte', prima.dati, B(FIRMA, IHDR3, PLTE, IDAT, IEND));
 }
@@ -263,7 +280,7 @@ const PLTE_TESTO = chunk('PLTE', B(SEGRETO, 'xx')); // 42 byte = 14 colori / 14 
     senza('gAMA, bKGD, sRGB, pHYs e sBIT della misura sbagliata (libpng le ignora): non partono', r.dati, [SEGRETO]);
     confronta('  il resto identico', r.dati, B(FIRMA, IHDR(2), IDAT, IEND));
     const giuste = B(FIRMA, IHDR(2), chunk('gAMA', B(be32(45455))), chunk('cHRM', B(Array(32).fill(1))), chunk('sRGB', B([0])), chunk('sBIT', B([8, 8, 8])),
-        chunk('bKGD', B(be16(1), be16(2), be16(3))), chunk('pHYs', B(be32(2835), be32(2835), [1])), chunk('iCCP', B('icc\0', [0], [0x78, 0x9C, 1])), IDAT, IEND);
+        chunk('bKGD', B(be16(1), be16(2), be16(3))), chunk('pHYs', B(be32(2835), be32(2835), [1])), chunk('iCCP', B('ICC Profile\0', [0], zlib.deflateSync(PROFILO_MINIMO))), IDAT, IEND);
     confronta('caso vicino: le stesse parti della misura giusta (e iCCP) partono identiche', pulisci(giuste).dati, giuste);
     const pal = B(FIRMA, IHDR3, PLTE, chunk('bKGD', B([1])), chunk('sBIT', B([8, 8, 8])), TRNS, IDAT, IEND);
     confronta('caso vicino: bKGD di 1 byte, sBIT di 3 e tRNS di 2 in un PNG a tavolozza partono identici', pulisci(pal).dati, pal);
@@ -275,13 +292,13 @@ const VP8L = wchunk('VP8L', B([0x2F, 1, 0, 0, 0]));
     const r = pulisci(riff(wchunk('VP8X', campiVp8x(0)), wchunk('ALPH', B([1], SEGRETO)), VP8));
     senza('ALPH senza il segno della trasparenza (libwebp non la usa): non parte', r.dati, [SEGRETO]);
     confronta('  il resto identico', r.dati, riff(wchunk('VP8X', campiVp8x(0)), VP8));
-    const conSegno = riff(wchunk('VP8X', campiVp8x(0x10)), wchunk('ALPH', B([1, 5, 6, 7])), VP8);
+    const conSegno = riff(wchunk('VP8X', campiVp8x(0x10)), wchunk('ALPH', ALFA_16), VP8);
     confronta('caso vicino: ALPH con il segno, prima della VP8, parte identica', pulisci(conSegno).dati, conSegno);
     const ALPH = wchunk('ALPH', B([1], SEGRETO));
     for (const [nome, file, atteso] of [
         ['ALPH prima di una VP8L (ha gia\' la sua trasparenza)', riff(wchunk('VP8X', campiVp8x(0x10)), ALPH, VP8L), riff(wchunk('VP8X', campiVp8x(0x10)), VP8L)],
         ['ALPH dopo la VP8', riff(wchunk('VP8X', campiVp8x(0x10)), VP8, ALPH), riff(wchunk('VP8X', campiVp8x(0x10)), VP8)],
-        ['una seconda ALPH', riff(wchunk('VP8X', campiVp8x(0x10)), wchunk('ALPH', B([1, 5, 6, 7])), ALPH, VP8), riff(wchunk('VP8X', campiVp8x(0x10)), wchunk('ALPH', B([1, 5, 6, 7])), VP8)],
+        ['una seconda ALPH', riff(wchunk('VP8X', campiVp8x(0x10)), wchunk('ALPH', ALFA_16), ALPH, VP8), riff(wchunk('VP8X', campiVp8x(0x10)), wchunk('ALPH', ALFA_16), VP8)],
         ['ALPH in un WebP animato (la trasparenza sta nei fotogrammi)', riff(wchunk('VP8X', campiVp8x(0x10 | 0x02)), wchunk('ANIM', B(Array(6).fill(0))), ALPH, wchunk('ANMF', B(Array(16).fill(0), VP8))),
             riff(wchunk('VP8X', campiVp8x(0x10 | 0x02)), wchunk('ANIM', B(Array(6).fill(0))), wchunk('ANMF', B(Array(16).fill(0), VP8)))],
     ]) {
@@ -292,10 +309,10 @@ const VP8L = wchunk('VP8L', B([0x2F, 1, 0, 0, 0]));
     // ITALIANO: tela 2x2: un'ALPH non compressa (metodo 0) usa 1 + 4 byte.
     // ENGLISH: 2x2 canvas: an uncompressed ALPH (method 0) uses 1 + 4 bytes.
     const tela2 = (flag) => B([flag, 0, 0, 0], [1, 0, 0], [1, 0, 0]);
-    const raw = pulisci(riff(wchunk('VP8X', tela2(0x10)), wchunk('ALPH', B([0], [9, 8, 7, 6], SEGRETO)), VP8));
+    const raw = pulisci(riff(wchunk('VP8X', tela2(0x10)), wchunk('ALPH', B([0], [9, 8, 7, 6], SEGRETO)), VP8_2X2));
     senza('ALPH non compressa con dei byte dopo larghezza x altezza: i byte in piu\' non partono', raw.dati, [SEGRETO]);
-    confronta('  resta l\'ALPH di 1 + 4 byte', raw.dati, riff(wchunk('VP8X', tela2(0x10)), wchunk('ALPH', B([0], [9, 8, 7, 6])), VP8));
-    const rawGiusta = riff(wchunk('VP8X', tela2(0x10)), wchunk('ALPH', B([0], [9, 8, 7, 6])), VP8);
+    confronta('  resta l\'ALPH di 1 + 4 byte', raw.dati, riff(wchunk('VP8X', tela2(0x10)), wchunk('ALPH', B([0], [9, 8, 7, 6])), VP8_2X2));
+    const rawGiusta = riff(wchunk('VP8X', tela2(0x10)), wchunk('ALPH', B([0], [9, 8, 7, 6])), VP8_2X2);
     confronta('caso vicino: ALPH non compressa della misura giusta parte identica', pulisci(rawGiusta).dati, rawGiusta);
 }
 {
@@ -316,6 +333,134 @@ const VP8L = wchunk('VP8L', B([0x2F, 1, 0, 0, 0]));
     confronta('  resta la sola VP8', coda.dati, riff(VP8));
     const sempliceL = riff(VP8L);
     confronta('caso vicino: WebP semplice senza perdita (VP8L) parte identico', pulisci(sempliceL).dati, sempliceL);
+}
+
+// =============================================================================
+// ITALIANO: PROFILO COLORE, NIENTE DOPO LA SUA MISURA (revisione del 23/11/2026). Chi usa il profilo
+//           (skcms in Chromium, libpng) non legge niente dopo la misura scritta nei suoi primi 4 byte:
+//           nel PNG quei byte non partivano gia', nel JPEG (APP2) e nel WebP (ICCP) si'. Nel JPEG il
+//           profilo puo' essere diviso in piu' APP2 numerati, uniti in ordine di numero.
+// ENGLISH: COLOUR PROFILE, NOTHING AFTER ITS SIZE (review of 23/11/2026). Whoever uses the profile
+//          (skcms in Chromium, libpng) reads nothing after the size written in its first 4 bytes: in
+//          PNG those bytes were already not sent, in JPEG (APP2) and WebP (ICCP) they were. In JPEG
+//          the profile can be split over several numbered APP2 segments, joined in number order.
+console.log('\n--- Profilo colore: niente dopo la sua misura (JPEG APP2, WebP ICCP) ---');
+{
+    const profilo = (n) => { const p = Buffer.alloc(n, 0x41); p.writeUInt32BE(n, 0); p.write('acsp', 36, 'latin1'); return p; };
+    const P = profilo(200);
+    const app2 = (n, quanti, pezzo) => seg(0xE2, B('ICC_PROFILE\0', [n, quanti], pezzo));
+    const jpeg = (...parti) => B([0xFF, 0xD8], JFIF_NORMALE, ...parti, IMMAGINE);
+
+    const normale = jpeg(app2(1, 1, P));
+    confronta('caso vicino: JPEG con il profilo della misura giusta parte identico', pulisci(normale).dati, normale);
+    const coda = pulisci(jpeg(app2(1, 1, B(P, SEGRETO))));
+    senza('JPEG: testo dopo la misura del profilo (un APP2): non parte', coda.dati, [SEGRETO]);
+    confronta('  resta l\'APP2 con il solo profilo', coda.dati, normale);
+
+    // ITALIANO: tre APP2 in disordine (2, 1, 3): la misura finisce nel 2, il 3 e' tutto dopo.
+    // ENGLISH: three APP2 out of order (2, 1, 3): the size ends in number 2, number 3 is all after it.
+    const diviso = pulisci(jpeg(app2(2, 3, B(P.subarray(120), SEGRETO.slice(0, 10))), app2(1, 3, P.subarray(0, 120)), app2(3, 3, B(SEGRETO.slice(10)))));
+    senza('JPEG: profilo diviso in tre APP2 in disordine, testo nel secondo e nel terzo: non parte', diviso.dati, [SEGRETO.slice(0, 10), SEGRETO.slice(10)]);
+    // ITALIANO: il 3, tutto dopo la misura, non parte e il totale scritto negli altri diventa 2: un APP2
+    //           con la sola intestazione farebbe scartare il profilo a Chromium (Skia salta i pezzi vuoti
+    //           e poi lo trova incompleto), che invece lo usava (revisione 2 del 23/11/2026).
+    // ENGLISH: number 3, all after the size, is not sent and the total written in the others becomes 2: an
+    //          APP2 with only its header would make Chromium drop the profile (Skia skips empty pieces and
+    //          then finds it incomplete), while it used it (review 2 of 23/11/2026).
+    confronta('  restano il 2 accorciato e l\'1, nello stesso ordine, con il totale 2', diviso.dati,
+        jpeg(app2(2, 2, P.subarray(120)), app2(1, 2, P.subarray(0, 120))));
+    const divisoGiusto = jpeg(app2(1, 2, P.subarray(0, 77)), app2(2, 2, P.subarray(77)));
+    confronta('caso vicino: profilo diviso in due APP2 senza niente dopo: parte identico', pulisci(divisoGiusto).dati, divisoGiusto);
+    const divisoAlContrario = jpeg(app2(2, 2, P.subarray(77)), app2(1, 2, P.subarray(0, 77)));
+    confronta('caso vicino: profilo diviso in due APP2 in ordine inverso senza niente dopo: parte identico', pulisci(divisoAlContrario).dati, divisoAlContrario);
+    const vuotoInMezzo = jpeg(app2(1, 3, P.subarray(0, 100)), app2(2, 3, B([])), app2(3, 3, P.subarray(100)));
+    confronta('caso vicino: un APP2 vuoto in mezzo (libjpeg-turbo usa il profilo): parte identico', pulisci(vuotoInMezzo).dati, vuotoInMezzo);
+
+    // ITALIANO: NUMERAZIONE ROTTA (revisione 2 del 23/11/2026). libjpeg-turbo (jpeg_read_icc_profile) e
+    //           Chromium (Skia) scartano il profilo se un numero e' 0 o oltre il totale, se i totali non
+    //           sono uguali, se un numero e' doppio o manca, o se il profilo e' vuoto; prima partiva intero
+    //           con il testo in coda. Ora, come nel PNG, non parte nessun APP2 del profilo. Lo stesso per
+    //           un profilo senza la firma 'acsp' o con la misura oltre i suoi byte (skcms lo scarta).
+    // ENGLISH: BROKEN NUMBERING (review 2 of 23/11/2026). libjpeg-turbo (jpeg_read_icc_profile) and
+    //          Chromium (Skia) drop the profile if a number is 0 or beyond the total, if the totals are not
+    //          equal, if a number is doubled or missing, or if the profile is empty; it used to go whole
+    //          with the tail text. Now, as in PNG, no APP2 of the profile is sent. The same for a profile
+    //          without the 'acsp' signature or with its size beyond its bytes (skcms drops it).
+    const a = P.subarray(0, 100), b = P.subarray(100);
+    const rotti = [
+        ['numero doppio', [app2(1, 2, a), app2(1, 2, a), app2(2, 2, B(b, SEGRETO))]],
+        ['totali diversi', [app2(1, 2, a), app2(2, 3, B(b, SEGRETO))]],
+        ['pezzo mancante', [app2(1, 3, a), app2(3, 3, B(b, SEGRETO))]],
+        ['numero 0', [app2(0, 1, B(P, SEGRETO))]],
+        ['numero oltre il totale', [app2(2, 1, B(P, SEGRETO))]],
+        ['totale 0', [app2(1, 0, B(P, SEGRETO))]],
+        ['tutti i pezzi vuoti', [app2(1, 2, B([])), app2(2, 2, B([]))]],
+        ['profilo senza la firma acsp', [app2(1, 1, B(SEGRETO))]],
+        ['misura scritta oltre i byte del profilo', [app2(1, 1, B(be32(300), P.subarray(4)))]],
+    ];
+    for (const [cosa, pezzi] of rotti) {
+        const r = pulisci(jpeg(...pezzi));
+        senza('JPEG, profilo che non si usa (' + cosa + '): non parte', r.dati, [SEGRETO]);
+        confronta('  nessun APP2 del profilo, il resto identico', r.dati, jpeg());
+    }
+    const treTotali = pulisci(jpeg(app2(1, 2, a), app2(2, 3, B(b, SEGRETO)), app2(3, 3, B(SEGRETO))));
+    senza('JPEG, totali diversi su tre APP2: non parte nessuno dei tre', treTotali.dati, [SEGRETO]);
+    confronta('  il resto identico', treTotali.dati, jpeg());
+    const SOF2 = seg(0xC2, B([8], be16(16), be16(16), [1, 1, 0x11, 0]));
+    const dopoScansione = pulisci(B([0xFF, 0xD8], JFIF_NORMALE, app2(1, 1, P), DQT, SOF2, DHT, SOS, DATI, app2(1, 1, B(SEGRETO)), DHT, SOS, DATI, EOI));
+    senza('JPEG: un APP2 del profilo dopo la prima scansione (nessuno lo legge): non parte', dopoScansione.dati, [SEGRETO]);
+    confronta('  il resto identico', dopoScansione.dati, B([0xFF, 0xD8], JFIF_NORMALE, app2(1, 1, P), DQT, SOF2, DHT, SOS, DATI, DHT, SOS, DATI, EOI));
+
+    const conIcc = (...icc) => riff(wchunk('VP8X', campiVp8x(0x20)), ...icc, VP8);
+    const webpNormale = conIcc(wchunk('ICCP', P));
+    confronta('caso vicino: WebP con il profilo della misura giusta parte identico', pulisci(webpNormale).dati, webpNormale);
+    const webpCoda = pulisci(conIcc(wchunk('ICCP', B(P, SEGRETO))));
+    senza('WebP: testo dopo la misura del profilo (ICCP): non parte', webpCoda.dati, [SEGRETO]);
+    confronta('  resta l\'ICCP con il solo profilo, lunghezza RIFF giusta', webpCoda.dati, webpNormale);
+    const P201 = profilo(201);
+    confronta('WebP: profilo di misura dispari con la coda: ICCP con il byte di riempimento', pulisci(conIcc(wchunk('ICCP', B(P201, SEGRETO)))).dati, conIcc(wchunk('ICCP', P201)));
+    const secondo = pulisci(conIcc(wchunk('ICCP', P), wchunk('ICCP', B(SEGRETO))));
+    senza('WebP: un secondo ICCP (Chromium legge solo il primo): non parte', secondo.dati, [SEGRETO]);
+    confronta('  resta il primo', secondo.dati, webpNormale);
+
+    // ITALIANO: ICCP CHE NON E' UN PROFILO (revisione 2 del 23/11/2026). libwebp passa i byte dell'ICCP com'e'
+    //           e Chromium (webp_image_decoder, ReadColorProfile) li da' a skcms, che scarta un profilo
+    //           senza 'acsp' o con la misura fuori dai suoi byte: la foto si disegna come senza profilo.
+    //           Prima partiva intero con il testo; ora, come in JPEG e PNG, non parte, e nell'intestazione
+    //           VP8X si toglie il segno del profilo (libwebp vuole il segno solo con la parte ICCP).
+    // ENGLISH: AN ICCP THAT IS NOT A PROFILE (review 2 of 23/11/2026). libwebp passes the ICCP bytes as they
+    //          are and Chromium (webp_image_decoder, ReadColorProfile) hands them to skcms, which drops a
+    //          profile without 'acsp' or with its size outside its bytes: the photo is drawn as without a
+    //          profile. It used to go whole with the text; now, as in JPEG and PNG, it is not sent, and the
+    //          profile flag in the VP8X header is cleared (libwebp wants the flag only with an ICCP part).
+    const senzaIcc = riff(wchunk('VP8X', campiVp8x(0)), VP8);
+    const finti = [
+        ['solo testo, senza la firma acsp', B(SEGRETO)],
+        ['misura scritta oltre i byte del profilo', B(be32(300), P.subarray(4), SEGRETO)],
+        ['misura scritta sotto i 132 byte', B(be32(100), P.subarray(4), SEGRETO)],
+        ['meno di 132 byte, con la firma acsp', B(P.subarray(0, 60), SEGRETO)],
+    ];
+    for (const [cosa, corpo] of finti) {
+        const r = pulisci(conIcc(wchunk('ICCP', corpo)));
+        senza('WebP, ICCP che non e\' un profilo (' + cosa + '): non parte', r.dati, [SEGRETO]);
+        confronta('  niente ICCP e niente segno del profilo in VP8X, il resto identico', r.dati, senzaIcc);
+    }
+    const primoFinto = pulisci(conIcc(wchunk('ICCP', B(SEGRETO)), wchunk('ICCP', P)));
+    senza('WebP: primo ICCP finto e un secondo vero (Chromium legge solo il primo): non parte nessuno', primoFinto.dati, [SEGRETO]);
+    confronta('  niente ICCP e niente segno del profilo', primoFinto.dati, senzaIcc);
+    const ALPH = wchunk('ALPH', B([0, 9, 9]));
+    const conAlfa = pulisci(riff(wchunk('VP8X', B(campiVp8x(0x20 | 0x10), 'VP8X-TAIL')), wchunk('ICCP', B(SEGRETO)), ALPH, VP8));
+    senza('WebP con alfa e coda di VP8X, ICCP finto: non partono', conAlfa.dati, [SEGRETO, 'VP8X-TAIL']);
+    confronta('  resta VP8X di 10 byte con il solo segno dell\'alfa, ALPH e VP8 identiche', conAlfa.dati, riff(wchunk('VP8X', campiVp8x(0x10)), ALPH, VP8));
+    const ANMF = wchunk('ANMF', B(Array(16).fill(0), VP8));
+    const ANIM = wchunk('ANIM', B([1, 2, 3, 4, 0, 0]));
+    const animato = pulisci(riff(wchunk('VP8X', campiVp8x(0x20 | 0x02)), wchunk('ICCP', B(SEGRETO)), ANIM, ANMF));
+    senza('WebP animato con ICCP finto: non parte', animato.dati, [SEGRETO]);
+    confronta('  resta il segno dell\'animazione, ANIM e ANMF identiche', animato.dati, riff(wchunk('VP8X', campiVp8x(0x02)), ANIM, ANMF));
+    const veroConAlfa = riff(wchunk('VP8X', campiVp8x(0x20 | 0x10)), wchunk('ICCP', PROFILO_MINIMO), ALPH, VP8);
+    confronta('caso vicino: WebP con alfa e un profilo vero di 132 byte parte identico', pulisci(veroConAlfa).dati, veroConAlfa);
+    const veroAnimato = riff(wchunk('VP8X', campiVp8x(0x20 | 0x02)), wchunk('ICCP', P201), ANIM, ANMF);
+    confronta('caso vicino: WebP animato con un profilo vero di misura dispari parte identico', pulisci(veroAnimato).dati, veroAnimato);
 }
 
 console.log(`\n${guai === 0 ? 'TUTTO A POSTO' : 'PROBLEMI: ' + guai} (${fatti} controlli)`);

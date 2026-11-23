@@ -50,7 +50,10 @@ const i1 = sorgente.indexOf('    }, [images]);', iCuore);
 if (iCuore < 0 || i0 < 0 || i1 < 0) { console.log('NO  effetto della cronologia non trovato in src/App.tsx'); process.exit(1); }
 const effetto = (await esbuild.transform(sorgente.slice(i0, i1 + '    }, [images]);'.length), { loader: 'ts' })).code;
 const corpo = new Function('React', 'useEffect', 'images', 'historyIndex', 'setHistory', 'setHistoryIndex', 'isUndoRedoAction',
-    'triggerHistoryRef', 'globalTriggers', 'customTagsHistoryRef', 'customProjectTagsRef', 'elencoRegistratoRef', effetto);
+    'triggerHistoryRef', 'globalTriggers', 'customTagsHistoryRef', 'customProjectTagsRef', 'elencoRegistratoRef',
+    // ITALIANO: per segnare i tag messi dalle trigger quando un passo entra (vedi segnaPassoNuovo in historyUtils).
+    // ENGLISH: to mark the tags put by the triggers as a step comes in (see segnaPassoNuovo in historyUtils).
+    'segnaPassoNuovo', 'tagDelleTriggerRef', 'txtAllImportRef', effetto);
 
 // ITALIANO: un contenitore finto: il componente restituisce null, React non tocca il DOM.
 // ENGLISH: a fake container: the component returns null, React does not touch the DOM.
@@ -73,8 +76,10 @@ const prova = async (strict) => {
         const customTagsHistoryRef = React.useRef([]);
         const customProjectTagsRef = React.useRef([]);
         const elencoRegistratoRef = React.useRef([]);
+        const tagDelleTriggerRef = React.useRef(new WeakMap());
+        const txtAllImportRef = React.useRef(new Map());
         corpo(React, React.useEffect, images, historyIndex, setHistory, setHistoryIndex, isUndoRedoAction, triggerHistoryRef, [],
-            customTagsHistoryRef, customProjectTagsRef, elencoRegistratoRef);
+            customTagsHistoryRef, customProjectTagsRef, elencoRegistratoRef, H.segnaPassoNuovo || (() => { }), tagDelleTriggerRef, txtAllImportRef);
         api = { images, history, historyIndex, setImages, triggerHistoryRef, customTagsHistoryRef };
         return null;
     }

@@ -14,6 +14,8 @@
    If the program is closed it does not exit, as mcp-remote does: it stays alive, offers a tool that
    explains what is missing and tells Claude as soon as the program answers. */
 'use strict';
+const crypto = require('node:crypto');
+const fs = require('node:fs');
 const http = require('node:http');
 const readline = require('node:readline');
 
@@ -24,6 +26,19 @@ const CODICE = String(process.env.ITM_TOKEN || '').trim().replace(/^Bearer\s+/i,
 const ATTESA_RISPOSTA_MS = 120000;
 const GIRO_CONTROLLO_MS = Number(process.env.ITM_CHECK_MS) || 5000;
 const STRUMENTO_STATO = 'images_tag_manager_status';
+// ITALIANO: l'impronta di questo file (i primi 16 caratteri dello SHA-256), mandata a ogni richiesta
+//           in X-ITM-Bridge. L'estensione non si aggiorna con il programma: il programma confronta
+//           l'impronta con quella del ponte che salverebbe oggi (src/utils/claudeExtension.ts) e, se
+//           e' diversa, dice di salvare di nuovo l'estensione. Si calcola dal file e non si scrive a
+//           mano, cosi' nessuno deve ricordarsi di cambiarla quando il ponte cambia.
+// ENGLISH: the fingerprint of this file (the first 16 characters of its SHA-256), sent on every
+//          request in X-ITM-Bridge. The extension does not update with the program: the program
+//          compares the fingerprint with the one of the bridge it would save today
+//          (src/utils/claudeExtension.ts) and, if different, says to save the extension again. It is
+//          computed from the file, not written by hand, so nobody has to remember to change it.
+const IMPRONTA = (() => {
+    try { return crypto.createHash('sha256').update(fs.readFileSync(__filename)).digest('hex').slice(0, 16); } catch (_) { return 'unknown'; }
+})();
 
 const scrivi = (messaggio) => process.stdout.write(JSON.stringify(messaggio) + '\n');
 
@@ -48,6 +63,7 @@ const chiama = (messaggio, controllo = false) => new Promise((risolvi) => {
                 Accept: 'application/json, text/event-stream',
                 Authorization: `Bearer ${CODICE}`,
                 'Content-Length': corpo.length,
+                'X-ITM-Bridge': IMPRONTA,
                 ...(controllo ? { 'X-ITM-Check': '1' } : {}),
             },
         }, (risposta) => {

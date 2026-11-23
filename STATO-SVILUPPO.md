@@ -1,7 +1,18 @@
 # Stato di sviluppo — Images Tag Manager for LORAs
 
-**Ultimo aggiornamento:** 19 novembre 2026
-**Versione attuale:** 2.0.3, pubblicata il 17 novembre 2026 (Latest, con installer, portable .exe e portable .zip), dopo il debug del 14 novembre e le prove dal vivo del 17 novembre sulla versione installata. Le correzioni del 19 novembre (traguardo 121) sono nel codice ma non ancora in una versione pubblicata. Prima c'era la 2.0.2 (26 ottobre 2026). Prima c'era la 2.0.1 (21 ottobre 2026). Prima di quella pubblicazione la storia del repository e' stata riscritta per togliere un indirizzo e-mail personale da 35 commit vecchi: tutti gli hash da febbraio in poi sono cambiati.
+**Ultimo aggiornamento:** 23 novembre 2026
+**Versione attuale:** 2.0.3, pubblicata il 17 novembre 2026 (Latest, con installer, portable .exe e portable .zip), dopo il debug del 14 novembre e le prove dal vivo del 17 novembre sulla versione installata. Le correzioni del 19 e del 23 novembre (traguardi 121 e 122) sono nel codice, gia' con il numero 2.0.4, ma non ancora in una versione compilata e pubblicata. Prima c'era la 2.0.2 (26 ottobre 2026). Prima c'era la 2.0.1 (21 ottobre 2026). Prima di quella pubblicazione la storia del repository e' stata riscritta per togliere un indirizzo e-mail personale da 35 commit vecchi: tutti gli hash da febbraio in poi sono cambiati.
+Novità 2.0.4 (traguardo 122, 23 novembre 2026): **problemi noti corretti, versione 2.0.4 pronta nel codice, non ancora pubblicata.**
+Corretti tutti i difetti rimasti aperti dopo il terzo giro di debug, più quelli che i revisori hanno trovato
+nelle correzioni stesse: 28 correzioni in 13 commit, ognuna con la sua prova, ricontrollate da cinque
+revisioni indipendenti. Le foto mandate a Google sono ripulite davvero anche dentro i dati compressi di
+PNG e WebP; un profilo colore finto o con la numerazione rotta (JPEG e WebP) non parte più, quelli veri
+partono identici. A galleria vuota la cronologia rimette bene l'elenco dei tag, la X e «Elimina tutti», e
+togliere una trigger toglie solo i tag messi dalla trigger, non quelli uguali scritti a mano o già nel
+.txt, con cronologie corte o lunghe e anche dopo ricarica, cestino e salvataggio. Se Claude Desktop usa
+ancora la vecchia estensione il programma lo dice con un avviso, senza falsi allarmi con altri client; i
+pulsanti di copia della guida MCP mostrano «Copiato!». 326 file di prove automatiche, tutti verdi. Da fare:
+build 2.0.4 e prove dal vivo.
 Novità dopo la 2.0.3 (traguardo 121, 19 novembre 2026): **terzo giro di debug, non ancora pubblicato.**
 Una nuova ricerca dei problemi in tutto il programma ha trovato 17 difetti, tutti confermati da tre
 controllori e corretti con la loro prova; poi una passata sui 7 difetti che il revisore ha trovato nelle

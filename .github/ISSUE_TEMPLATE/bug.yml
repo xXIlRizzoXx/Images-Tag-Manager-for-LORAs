@@ -39,7 +39,7 @@ body:
     attributes:
       label: Version
       description: "Shown on the loading screen and in Settings"
-      placeholder: "2.0.3"
+      placeholder: "2.0.4"
     validations:
       required: true
 

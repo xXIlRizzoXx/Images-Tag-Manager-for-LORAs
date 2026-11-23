@@ -103,6 +103,12 @@ export const haEffettoVisualizzatore = Boolean(visualizzatore);
 //          have it, and then it does not run.
 const RIGA_DISCO = '        images.forEach((foto: any) => discoNotoRef.current.set(';
 const disco = sorgente.includes(RIGA_DISCO) ? effetto('    }, [images]);', RIGA_DISCO) : '';
+// ITALIANO: l'effetto che ricorda i tag del .txt letto all'import (txtAllImportRef): il codice di prima
+//           non lo aveva, e allora non gira.
+// ENGLISH: the effect that remembers the tags of the .txt read at import (txtAllImportRef): the
+//          previous code did not have it, and then it does not run.
+const RIGA_TXT_IMPORT = '        images.forEach((foto: any) => { if (!txtAllImportRef.current.has(';
+const txtImport = sorgente.includes(RIGA_TXT_IMPORT) ? effetto('    }, [images]);', RIGA_TXT_IMPORT) : '';
 // ITALIANO: l'effetto che toglie dalla selezione in blocco le foto uscite o nel cestino: il codice
 //           di prima non lo aveva, e allora non gira.
 // ENGLISH: the effect that drops from the bulk selection the photos gone or in the trash: the
@@ -128,6 +134,7 @@ export const haTreScelte = treScelte.every(Boolean);
 const testi = [...Object.values(PEZZI), gemelli, conferma, ...(haTreScelte ? treScelte : []), 'const effettoCronologia = ' + testoCronologia + ';'];
 if (visualizzatore) testi.push('const effettoVisualizzatore = ' + visualizzatore + ';');
 testi.push('const effettoDisco = ' + (disco || '() => { }') + ';');
+testi.push('const effettoTxtImport = ' + (txtImport || '() => { }') + ';');
 testi.push('const effettoSelezione = ' + (selezione || '() => { }') + ';');
 // ITALIANO: l'effetto che fa un passo della cronologia quando cambia solo l'elenco dei tag del progetto:
 //           il codice di prima non lo aveva, e allora non gira.
@@ -160,11 +167,38 @@ const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedF
     'chiusuraInScritturaRef',
     // ITALIANO: per la finestra a tre scelte: una scrittura in corso, la richiesta di chiudere la finestra.
     // ENGLISH: for the three-choice dialog: a write in progress, the request to close the window.
-    'isSavingRef', 'chiudiFinestraSeRichiesto', 'chiusuraFinestraRef'];
+    'isSavingRef', 'chiudiFinestraSeRichiesto', 'chiusuraFinestraRef',
+    // ITALIANO: il confronto senza maiuscole dell'elenco dei tag del progetto (vedi tagCase).
+    // ENGLISH: the case-insensitive comparison of the project tag list (see tagCase).
+    'hasTagIgnoringCase',
+    // ITALIANO: per togliere una trigger a galleria vuota solo dove era li' come trigger: i tag del .txt letto
+    //           all'import, i tag messi dalle trigger (vedi segnaTagDelleTrigger in historyUtils).
+    // ENGLISH: to remove a trigger with an empty gallery only where it was there as a trigger: the tags of the
+    //          .txt read at import, the tags put by the triggers (see segnaTagDelleTrigger in historyUtils).
+    'segnaTagDelleTrigger', 'txtAllImportRef', 'tagDelleTriggerRef',
+    // ITALIANO: e quella che segna le foto di un passo nuovo quando entra nella cronologia.
+    // ENGLISH: and the one that marks the photos of a new step as it comes into the history.
+    'segnaPassoNuovo',
+    // ITALIANO: e quella che porta il segno nelle foto copiate dentro la cronologia (le gemelle allineate al Salva).
+    // ENGLISH: and the one that carries the mark into photos copied inside the history (the twins synced on Save).
+    'portaSegno'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
-const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...Object.keys(PEZZI), 'effettoCronologia', 'effettoDisco', 'effettoSelezione', 'effettoElenco', 'effettoDomanda',
+const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...Object.keys(PEZZI), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport', 'effettoSelezione', 'effettoElenco', 'effettoDomanda',
     ...(visualizzatore ? ['effettoVisualizzatore'] : []), ...(conferma ? ['confermaSovrascrittura'] : []),
     ...(haTreScelte ? ['handleSaveAndCloseProject', 'handleDiscardAndClose', 'handleCancelClose'] : [])].join(', ') + ' };');
+
+// ITALIANO: la ricarica di una foto ritoccata fuori (l'effetto su [selectedImageId, t] di App.tsx): il
+//           testo VERO da `const rifatte` fino al messaggio «immagine ricaricata», con i suoi
+//           setImages e setHistory. Senza, `ricarica` non c'e'.
+// ENGLISH: the reload of a photo retouched elsewhere (App.tsx's effect on [selectedImageId, t]): the
+//          REAL text from `const rifatte` down to the "image reloaded" message, with its setImages
+//          and setHistory. Without it, `ricarica` is not there.
+const iRicarica = sorgente.indexOf('                    const rifatte = new Map<any, any>();');
+const iRicaricaFine = iRicarica < 0 ? -1 : sorgente.indexOf('                    showNotification(t.imageReloaded', iRicarica);
+const testoRicarica = iRicaricaFine < 0 ? '' : sorgente.slice(iRicarica, iRicaricaFine);
+export const haRicarica = Boolean(testoRicarica);
+const fabbricaRicarica = testoRicarica ? new Function('id', 'fresh', 'thumbData', 'isUndoRedoAction', 'setImages', 'setHistory',
+    'tagDelleTriggerRef', ...Object.keys(H), (await esbuild.transform(testoRicarica, { loader: 'ts' })).code) : null;
 
 /* ITALIANO: una cartella finta: `scritti` = nome del file -> ultimo contenuto scritto.
    ENGLISH: a fake folder: `scritti` = file name -> last content written. */
@@ -209,7 +243,8 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         globalTriggersRef: { current: trigger }, triggerHistoryRef: { current: [] },
         customProjectTagsRef: { current: elenco }, customTagsHistoryRef: { current: [] }, elencoRegistratoRef: { current: elenco },
         domandaSovrascritturaRef: { current: null }, confirmDialogRef: { current: stato.confirmDialog }, chiusuraInScritturaRef: { current: false },
-        isSavingRef: { current: false }, chiusuraFinestraRef: { current: false } };
+        isSavingRef: { current: false }, chiusuraFinestraRef: { current: false },
+        txtAllImportRef: { current: new Map() }, tagDelleTriggerRef: { current: new WeakMap() } };
     r.refs = refs;
     const coda = [];
     let programmato = false;
@@ -229,6 +264,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
                 render().effettoCronologia();
                 refs.imagesRef.current = stato.images;
                 render().effettoDisco();
+                render().effettoTxtImport();
             }
             if ((stato.images !== primaImmagini || stato.selectedImageId !== primaAperta) && haEffettoVisualizzatore) {
                 render().effettoVisualizzatore();
@@ -265,7 +301,8 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         // ITALIANO: come chiudiFinestraSeRichiesto: si chiude la finestra solo se la domanda era nata dalla X.
         // ENGLISH: like chiudiFinestraSeRichiesto: the window closes only if the question came from the X.
         refs.isSavingRef, () => { if (!refs.chiusuraFinestraRef.current) return; refs.chiusuraFinestraRef.current = false; r.finestreChiuse++; },
-        refs.chiusuraFinestraRef));
+        refs.chiusuraFinestraRef, C.hasTagIgnoringCase,
+        H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef, H.segnaPassoNuovo, H.portaSegno));
     // ITALIANO: il montaggio (galleria vuota), poi l'import.
     // ENGLISH: the mount (empty gallery), then the import.
     render().effettoCronologia();
@@ -286,5 +323,9 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
     // ENGLISH: another part of the program opens (or changes) the confirm dialog, like
     //          chiediEliminazioneDefinitiva; `v` can be an object or a function (prev => ...).
     r.altraDomanda = (v) => imposta('confirmDialog')(v);
+    // ITALIANO: la foto `id` ritoccata fuori e ricaricata al ritorno nella finestra (file e anteprima nuovi).
+    // ENGLISH: photo `id` retouched elsewhere and reloaded on coming back to the window (new file and thumbnail).
+    r.ricarica = (id) => fabbricaRicarica(id, { name: id + '.png', ritoccata: true }, { url: 'blob:nuovo/' + id, width: 1024, height: 1024 },
+        refs.isUndoRedoAction, imposta('images'), imposta('history'), refs.tagDelleTriggerRef, ...Object.values(H));
     return r;
 };
