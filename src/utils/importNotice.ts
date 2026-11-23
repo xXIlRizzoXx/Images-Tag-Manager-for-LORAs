@@ -20,6 +20,7 @@ type TestiAvviso = {
     importTxtSkipped: string;
     importTxtSkippedNames: string;
     importAlreadyOpen?: string;
+    importBackupNotApplied?: string;
 };
 
 // ITALIANO: Il messaggio e' fatto di FRASI INTERE, tradotte, unite da " · ". Prima alle foto
@@ -46,17 +47,25 @@ type TestiAvviso = {
 //   no way to find out which they were.
 export const avvisoImport = (
     t: TestiAvviso,
-    n: { caricate: number; ripristinate: number; saltati: number; accorciati: number; nomiSaltati?: string[]; giaAperte?: number },
+    n: { caricate: number; ripristinate: number; saltati: number; accorciati: number; nomiSaltati?: string[]; giaAperte?: number; annunciate?: number },
 ): { testo: string; tipo: 'success' | 'error' | 'info' } => {
     const parti = [n.accorciati > 0
         ? t.importTxtShortened.replace('{n}', String(n.accorciati))
         : t.successImport.replace('{n}', String(n.caricate))];
     if (n.ripristinate > 0) parti.push(t.importRestoredFromBackup.replace('{n}', String(n.ripristinate)));
+    // ITALIANO: `annunciate` = le foto che il riepilogo aveva promesso di recuperare (casella spuntata). Quelle che non
+    //   tornano (il .txt e' cambiato dopo il backup, o contiene gia' quella lista: vedi tagDaRipristinare) restano come
+    //   nel loro file di tag: si dice quante, e l'avviso non e' piu' verde. Prima non si diceva niente.
+    // ENGLISH: `annunciate` = the photos the summary promised to recover (box ticked). Those that do not come back
+    //   (the .txt changed after the backup, or already holds that list: see tagDaRipristinare) stay as in their tag
+    //   file: the notice says how many, and it is no longer green. Nothing used to be said.
+    const nonApplicate = Math.max(0, (n.annunciate || 0) - n.ripristinate);
+    if (nonApplicate > 0 && t.importBackupNotApplied) parti.push(t.importBackupNotApplied.replace('{n}', String(nonApplicate)));
     if (n.saltati > 0) parti.push(t.importTxtSkipped.replace('{n}', String(n.saltati)));
     const nomi = n.saltati > 0 && Array.isArray(n.nomiSaltati) ? n.nomiSaltati.filter(Boolean) : [];
     if (nomi.length > 0) parti.push(t.importTxtSkippedNames.replace('{names}', () => nomi.slice(0, 3).join(', ') + (nomi.length > 3 ? '…' : '')));
     // ITALIANO: le foto gia' aperte, non aggiunte una seconda volta (vedi src/utils/alreadyOpen.ts).
     // ENGLISH: the photos already open, not added a second time (see src/utils/alreadyOpen.ts).
     if ((n.giaAperte || 0) > 0 && t.importAlreadyOpen) parti.push(t.importAlreadyOpen.replace('{n}', String(n.giaAperte)));
-    return { testo: parti.join(' · '), tipo: n.accorciati > 0 ? 'error' : n.saltati > 0 ? 'info' : 'success' };
+    return { testo: parti.join(' · '), tipo: n.accorciati > 0 ? 'error' : n.saltati > 0 || (nonApplicate > 0 && t.importBackupNotApplied) ? 'info' : 'success' };
 };

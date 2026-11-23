@@ -154,6 +154,9 @@ const CLIENT_SENZA_USER_AGENT = [
 try {
     console.log('\n--- l\'impronta del ponte: la stessa nel ponte, nel file .mcpb e nel programma ---');
     const improntaFile = crypto.createHash('sha256').update(fs.readFileSync(PONTE)).digest('hex').slice(0, 16);
+    // ITALIANO: il programma e il .mcpb usano il ponte con LF qualunque sia la cartella (test-claude-extension-eol.mjs).
+    // ENGLISH: the program and the .mcpb use the LF bridge whatever the folder (test-claude-extension-eol.mjs).
+    const improntaLF = crypto.createHash('sha256').update(fs.readFileSync(PONTE, 'utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 16);
     const pacchettoUtil = path.join(cartella, 'claudeExtension.mjs');
     await esbuild.build({
         entryPoints: [path.join(radice, 'src/utils/claudeExtension.ts')],
@@ -166,11 +169,11 @@ try {
     const U = await import('file://' + pacchettoUtil.replace(/\\/g, '/'));
     dice('claudeExtension.ts sa calcolare l\'impronta del ponte che salva', 'function', typeof U.improntaPonte);
     const improntaProgramma = typeof U.improntaPonte === 'function' ? await U.improntaPonte() : null;
-    dice('l\'impronta del programma e\' quella del file del ponte (16 caratteri esadecimali)', improntaFile, improntaProgramma);
+    dice('l\'impronta del programma e\' quella del file del ponte (16 caratteri esadecimali)', improntaLF, improntaProgramma);
     const JSZip = require('jszip');
     const zip = await JSZip.loadAsync(await U.creaEstensioneClaude('2.0.3', 'http://127.0.0.1:37620/images-tag-manager'));
     const ponteNelFile = Buffer.from(await zip.file('server/index.js').async('uint8array'));
-    dice('...e quella del ponte dentro il file .mcpb salvato', improntaFile, crypto.createHash('sha256').update(ponteNelFile).digest('hex').slice(0, 16));
+    dice('...e quella del ponte dentro il file .mcpb salvato', improntaLF, crypto.createHash('sha256').update(ponteNelFile).digest('hex').slice(0, 16));
     const giudica = U.ponteDaAggiornare || (() => 'manca');
     dice('ponteDaAggiornare: nessun ponte visto (mcp-remote, Claude Code, Cursor) -> nessun avviso', [false, false], [giudica(null, improntaFile), giudica(undefined, improntaFile)]);
     dice('ponteDaAggiornare: il ponte di oggi -> nessun avviso', false, giudica({ impronta: improntaFile }, improntaFile));

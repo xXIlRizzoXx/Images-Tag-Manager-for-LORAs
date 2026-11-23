@@ -480,6 +480,30 @@ export const recuperoDellImport = (grezzo: string | null, cartellaScelta: { name
     }
 };
 
+// ITALIANO: il backup senza la sorgente che backupDellImport darebbe per questa impronta e queste chiavi (stesse
+//   regole): null = non resta nessuna sorgente (il backup va tolto); lo stesso `grezzo` = niente da togliere.
+//   Serve quando le foto della cartella sono TUTTE gia' aperte in altri lotti (vedi confermaImport): non nasce
+//   nessun lotto con l'impronta della cartella, quindi la sorgente vecchia resterebbe fino alla scadenza e
+//   ogni riapertura la annuncerebbe di nuovo, anche dopo averla recuperata o scartata.
+// ENGLISH: the backup without the source backupDellImport would give for this fingerprint and these keys (same
+//   rules): null = no source is left (the backup must be removed); the same `grezzo` = nothing to remove.
+//   Used when the folder's photos are ALL already open in other batches (see confermaImport): no batch with the
+//   folder's fingerprint comes in, so the old source would stay until it expires and every reopening would
+//   announce it again, even after it was recovered or discarded.
+export const senzaSorgenteDellImport = (grezzo: string | null, importSignature: string, chiaviImport: Iterable<string>): string | null => {
+    if (!grezzo) return grezzo;
+    let parsed: any = null;
+    try { parsed = JSON.parse(grezzo); } catch (_) { return grezzo; }
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.sources)) return grezzo;
+    const ora = Date.now();
+    const mie = new Set(chiaviImport);
+    const uguali = parsed.sources.filter((s: any) => s && typeof s.signature === 'string' && s.signature === importSignature && s.data
+        && typeof s.data === 'object' && !scaduta(s, ora) && Object.keys(s.data).some(k => mie.has(k)));
+    if (uguali.length !== 1) return grezzo;
+    const restano = parsed.sources.filter((s: any) => s !== uguali[0]);
+    return restano.length > 0 ? JSON.stringify({ ...parsed, sources: restano }) : null;
+};
+
 // ITALIANO: I tag da rimettere su una foto appena importata, o null = restano quelli del .txt.
 //   Una voce scritta da questa versione porta l'impronta dei tag su disco di quel momento (`base`):
 //   se il .txt ora e' diverso, e' cambiato dopo il backup e vince lui. Le voci della versione

@@ -163,9 +163,16 @@ export const cartellaFinta = (attuali) => ({
 //           resta com'era.
 // ENGLISH: `chiusuraFallita` = close() fails (on Windows moving the swap file onto the chosen file does
 //          not work, for instance because another program keeps it open): the chosen file stays as it was.
-export const creaApp = (images, sonda, { conFinestra = true, ordine = 'name-asc', lang = 'en', fileDiPrima = 0, discoPieno = false, chiusuraFallita = false } = {}) => {
+// ITALIANO: `dopoPezzo(n)` = gira dopo l'n-esimo pezzo scritto (per premere la X a meta' archivio); `r.refs` = i ref che
+//           l'esportazione condivide con la X della finestra; `r.chiusure` = le chiamate a window.close().
+// ENGLISH: `dopoPezzo(n)` = runs after the n-th chunk written (to press the X halfway through the archive); `r.refs` = the
+//          refs the export shares with the window's X; `r.chiusure` = the calls to window.close().
+export const creaApp = (images, sonda, { conFinestra = true, ordine = 'name-asc', lang = 'en', fileDiPrima = 0, discoPieno = false, chiusuraFallita = false, dopoPezzo = null } = {}) => {
     const r = { notifiche: [], scelta: null, pezzi: [], chiuso: false, annullato: false, scaricato: null, sulDisco: fileDiPrima, rimosso: false };
-    const finestra = {};
+    const finestra = { close: () => { r.chiusure++; } };
+    r.chiusure = 0;
+    r.finestra = finestra;
+    r.refs = { esportazioneSuDiscoRef: { current: false }, interruzioneEsportazioneRef: { current: null }, permettiChiusuraRef: { current: false } };
     if (conFinestra) {
         finestra.showSaveFilePicker = async () => {
             // ITALIANO: la finestra vera resta aperta finche' l'utente sceglie: qui un attimo.
@@ -185,6 +192,7 @@ export const creaApp = (images, sonda, { conFinestra = true, ordine = 'name-asc'
                         await new Promise(ok => setTimeout(ok, 1));
                         r.pezzi.push(Buffer.from(b));
                         sonda.scrittura(b.length);
+                        if (dopoPezzo) dopoPezzo(r.pezzi.length);
                     },
                     close: async () => {
                         if (chiusuraFallita) throw new DOMException('The process cannot access the file because it is being used by another process', 'InvalidStateError');
@@ -207,14 +215,16 @@ export const creaApp = (images, sonda, { conFinestra = true, ordine = 'name-asc'
     };
     const nomi = ['images', 't', 'showNotification', 'setIsSaving', 'setImportProgress', 'getOrderedTagString', 'soundManager', 'window', 'document', 'URL', 'console',
         'setExportChoice', 'exportChoice', 'JSZip', 'buildTagFileName', 'sanitizeFileName', 'sidecarTagFileName', 'scriviZip', 'ERRORE_LETTURA_ZIP',
-        'applySort', 'sortOrder', 'isSaving', 'txtNonLettoInVigore', 'fileDiAdesso', 'lang'];
+        'applySort', 'sortOrder', 'isSaving', 'txtNonLettoInVigore', 'fileDiAdesso', 'lang',
+        'esportazioneSuDiscoRef', 'interruzioneEsportazioneRef', 'permettiChiusuraRef'];
     const costruisci = (exportChoice) => new Function(...nomi,
         pezzi.formatoPeso + '\n' + pezzi.exportAllAsZip + '\n' + pezzi.handleExportAll + '\n' + pezzi.avviaExport +
         '\nreturn { exportAllAsZip, handleExportAll, avviaExport: typeof avviaExport === "function" ? avviaExport : null };')(
         images, t, (m, tipo) => r.notifiche.push([m, tipo]), () => { }, () => { }, (tags) => (tags.length ? tags.join(', ') + ',' : ''),
         { chime() { }, pop() { } }, finestra, documento, url, { log() { }, warn() { }, error() { } },
         (v) => { r.scelta = v; }, exportChoice, JSZip, P.buildTagFileName, P.sanitizeFileName, P.sidecarTagFileName, Z.scriviZip, Z.ERRORE_LETTURA_ZIP,
-        applySort, ordine, false, S.txtNonLettoInVigore, F.fileDiAdesso, lang);
+        applySort, ordine, false, S.txtNonLettoInVigore, F.fileDiAdesso, lang,
+        r.refs.esportazioneSuDiscoRef, r.refs.interruzioneEsportazioneRef, r.refs.permettiChiusuraRef);
     r.apri = () => { costruisci(null).handleExportAll(); return r; };
     r.conferma = async (conImmagini, rinomina = false) => {
         const f = costruisci(r.scelta);

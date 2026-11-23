@@ -51,7 +51,10 @@ const NOMI = ['importSummary', 'window', 'fotoGiaAperte', 'fileGiaAperti', 'imag
     'avvisoImport', 'console', 'URL', 'leggiTestoSidecar', 'importAttiviRef', 'ripristinoInCorsoRef', 'isUndoRedoAction', 'setHistory', 'recuperoDellImport', 'ripresiSuFotoAperta',
     // ITALIANO: la foto ricollegata alla cartella porta il segno dei tag delle trigger (portaSegno in historyUtils).
     // ENGLISH: the photo relinked to its folder carries the trigger-tag mark (portaSegno in historyUtils).
-    'portaSegno', 'tagDelleTriggerRef'];
+    'portaSegno', 'tagDelleTriggerRef',
+    // ITALIANO: la sorgente del backup tolta quando le foto della cartella sono tutte gia' aperte (tagBackup.ts).
+    // ENGLISH: the backup source removed when the folder's photos are all already open (tagBackup.ts).
+    'senzaSorgenteDellImport'];
 const fabbrica = new Function(...NOMI, codice + '\nreturn { confermaImport, processImportData, makeBackupKeyer };');
 
 /* ITALIANO: l'app finta, con le foto `iniziali` gia' aperte. `percorsi` = Electron con i percorsi
@@ -67,6 +70,17 @@ export const creaApp = ({ iniziali = [], percorsi = true, backup = null } = {}) 
     const refs = { imagesRef: { current: app.images }, importInCorsoRef: { current: [] }, progettoGenRef: { current: 0 }, importAttiviRef: { current: 0 },
         ripristinoInCorsoRef: { current: false }, isUndoRedoAction: { current: false }, tagDelleTriggerRef: { current: new WeakMap() } };
     let id = 0;
+    // ITALIANO: il backup anti-crash in un localStorage finto ma vivo: quello che il programma ci scrive si
+    //           rilegge (app.backup()), e il riepilogo di "Importa" lo usa.
+    // ENGLISH: the crash backup in a fake but live localStorage: what the program writes there is read back
+    //          (app.backup()), and the "Import" summary uses it.
+    let backupVivo = backup;
+    const memoria = {
+        getItem: (k) => (k === 'tagBackup' ? backupVivo : null),
+        setItem: (k, v) => { if (k === 'tagBackup') backupVivo = String(v); },
+        removeItem: (k) => { if (k === 'tagBackup') backupVivo = null; },
+    };
+    app.backup = () => backupVivo;
     const finestra = percorsi ? { electronAPI: { getPathForFile: (f) => f.percorso || '' } } : {};
     const setImages = (f) => {
         // ITALIANO: come l'effetto della cronologia: un cambio con isUndoRedoAction non diventa un passo.
@@ -79,11 +93,11 @@ export const creaApp = ({ iniziali = [], percorsi = true, backup = null } = {}) 
         (v) => { if (v && v.isOpen === false) app.riepilogoAperto = false; if (v && v.isOpen === true) app.riepilogoRiaperto = v; }, { current: null },
         (m, tipo) => app.notifiche.push([m, tipo]), t, refs.progettoGenRef, refs.importInCorsoRef, () => 'lotto' + (++id), S.makeFolderKeyer, B.BACKUP_KEY_SEP,
         { current: [] }, setImages, () => { }, () => { }, () => { },
-        B.folderSignature, B.backupDellImport, { getItem: (k) => (k === 'tagBackup' ? backup : null) }, 1024 * 1024, S.parseSidecarText,
+        B.folderSignature, B.backupDellImport, memoria, 1024 * 1024, S.parseSidecarText,
         async () => ({ url: '', width: 1, height: 1 }), S.tagDiImport, B.tagDaRipristinare,
         { current: new Set() }, { chime() { } }, N.avvisoImport, { log() { }, warn() { }, error() { } }, { revokeObjectURL() { } }, S.leggiTestoSidecar,
         refs.importAttiviRef, refs.ripristinoInCorsoRef, refs.isUndoRedoAction, (f) => { app.cambiStoria.push(f); }, B.recuperoDellImport, B.ripresiSuFotoAperta,
-        H.portaSegno || ((da, copia) => copia), refs.tagDelleTriggerRef);
+        H.portaSegno || ((da, copia) => copia), refs.tagDelleTriggerRef, B.senzaSorgenteDellImport || ((grezzo) => grezzo));
     app.refs = refs;
     // ITALIANO: "Importa" del riepilogo, fino alla fine dell'import che fa partire (se ne fa partire uno).
     // ENGLISH: the summary's "Import", until the end of the import it starts (when it starts one).
@@ -98,7 +112,7 @@ export const creaApp = ({ iniziali = [], percorsi = true, backup = null } = {}) 
         const chiave = app.render(d).makeBackupKeyer;
         const chiaveDi = chiave(d.folderOf, d.relPathOf), fogliaDi = chiave(d.folderOf, null);
         const chiavi = d.imgFiles.flatMap(f => [chiaveDi(f), fogliaDi(f)]);
-        await app.render(d, { recupero: B.recuperoDellImport(backup, d.handle, d.imgFiles, chiavi) }).confermaImport(...recupera);
+        await app.render(d, { recupero: B.recuperoDellImport(backupVivo, d.handle, d.imgFiles, chiavi) }).confermaImport(...recupera);
         for (let i = 0; i < 500 && refs.importAttiviRef.current > prima; i++) await new Promise(ok => setTimeout(ok, 10));
     };
     app.nomi = () => app.images.map(i => i.file.name);
