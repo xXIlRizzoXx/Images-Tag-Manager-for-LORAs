@@ -35,6 +35,7 @@ const creaEmettitore = () => {
     };
 };
 const finestre = [];
+const aperti = [];
 class FinestraFinta {
     constructor(opzioni) {
         Object.assign(this, creaEmettitore());
@@ -76,7 +77,11 @@ const electronFinto = {
     session: { defaultSession: { webRequest: { onHeadersReceived() {} },
         setPermissionRequestHandler(fn) { permessi.richiesta = fn; }, setPermissionCheckHandler(fn) { permessi.controllo = fn; }, on() {} } },
     Menu: { setApplicationMenu() {} },
-    shell: { trashItem: vietato('the Recycle Bin'), openExternal: vietato('opening addresses') },
+    // ITALIANO: openExternal annota l'indirizzo invece di aprirlo: serve a vedere che il gestore delle
+    //           finestre nuove della principale manda al browser i soli link http/https.
+    // ENGLISH: openExternal records the address instead of opening it: it shows that the main window's
+    //          new-window handler hands only http/https links to the browser.
+    shell: { trashItem: vietato('the Recycle Bin'), openExternal: (u) => { aperti.push(u); return Promise.resolve(); } },
 };
 const cpFinto = { ...require('node:child_process'), spawn: vietato('starting programs'), exec: vietato('starting programs'), execFile: vietato('starting programs') };
 const caricaOriginale = Module._load;
@@ -110,6 +115,32 @@ try {
     const altra = new FinestraFinta({ show: false });
     dice('una finestra nuova qualunque nasce gia\' con le guardie', [true, 'deny'], [naviga(altra, 'https://example.com/'), altra.webContents.apertura ? altra.webContents.apertura({ url: 'x' }).action : null]);
     dice('la principale puo\' ancora ricaricare se\' stessa', false, naviga(principale, principale.indirizzo));
+
+    // ITALIANO: le protezioni della finestra che README («Electron-Hardened») e CONTRIBUTING dichiarano.
+    //           Senza questi controlli una modifica sbagliata (contextIsolation spento, sandbox spenta,
+    //           finestre nuove permesse, webview ammesse) passava tutte le prove. Con contextIsolation
+    //           spento il preload (contextBridge) si ferma e la pagina resta senza electronAPI.
+    // ENGLISH: the window protections that README ("Electron-Hardened") and CONTRIBUTING declare. Without
+    //          these checks a wrong edit (contextIsolation off, sandbox off, new windows allowed, webviews
+    //          accepted) passed every test. With contextIsolation off the preload (contextBridge) stops and
+    //          the page is left without electronAPI.
+    console.log('\n--- protezioni delle finestre ---');
+    const prefs = (fin) => (fin && fin.opzioni && fin.opzioni.webPreferences) || {};
+    for (const [nome, fin] of [['schermata di avvio', splash], ['finestra principale', principale]]) {
+        dice(`${nome}: contextIsolation acceso, nodeIntegration spento, sandbox accesa`, [true, false, true],
+            [prefs(fin).contextIsolation, prefs(fin).nodeIntegration, prefs(fin).sandbox]);
+    }
+    dice('finestra principale: webSecurity acceso, contenuti insicuri vietati', [true, false],
+        [prefs(principale).webSecurity, prefs(principale).allowRunningInsecureContent]);
+    dice('premessa: l\'Electron finto e\' quello dell\'app installata', true, electronFinto.app.isPackaged);
+    dice('finestra principale: DevTools spenti nell\'app installata', false, prefs(principale).devTools);
+    const apri = (fin, url) => (fin.webContents.apertura ? fin.webContents.apertura({ url }).action : null);
+    dice('la principale non apre finestre nuove (link https, file:, indirizzo malformato)', ['deny', 'deny', 'deny'],
+        [apri(principale, 'https://example.com/'), apri(principale, 'file:///C:/x.png'), apri(principale, 'non un indirizzo')]);
+    dice('il link https della principale va al browser di sistema, file: e malformato no', ['https://example.com/'], aperti);
+    const webviewBloccata = (fin) => { let bloccata = false; fin.webContents.emetti('will-attach-webview', { preventDefault() { bloccata = true; } }, {}, {}); return bloccata; };
+    dice('nessuna finestra accetta una webview (avvio, principale, altra)', [true, true, true],
+        [webviewBloccata(splash), webviewBloccata(principale), webviewBloccata(altra)]);
     codice = esito();
 } finally {
     Module._load = caricaOriginale;
