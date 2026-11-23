@@ -49,7 +49,7 @@ import { isLetterShortcut, isTextEditingWithText } from './utils/shortcuts';
 import { qualityWarningText } from './utils/imageQuality';
 import { useChiusuraSfondo } from './utils/backdropClose';
 import { avvisoImport } from './utils/importNotice';
-import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger, segnaPassoNuovo } from './utils/historyUtils';
+import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger, segnaPassoNuovo, portaSegno } from './utils/historyUtils';
 import { hasTagIgnoringCase, uniqueTagsIgnoringCase, countNewTagsIgnoringCase, hasTagsBeyondTriggers, splitTagInput } from './utils/tagCase';
 import { scriviZip, ERRORE_LETTURA_ZIP, type VoceZip } from './utils/zipWriter';
 import { scanDirectoryHandle, fileDiMac } from './utils/folderScan';
@@ -3301,9 +3301,16 @@ export default function App() {
                 // ENGLISH: and the return is not a step to undo, just as the leaving is not (see
                 //          addPhotosToHistory): a Ctrl+Z right after took them out of the app while
                 //          their files were back in the folder.
-                const rientrate = tornate.map((v: any) => (senzaTesto.has(v.img.id) ? { ...v.img, isTrashed: true, originalTags: [] }
+                // ITALIANO: ogni foto tornata porta il segno dei tag delle trigger della foto da cui nasce (portaSegno):
+                //           entra in ogni passo senza farne uno, e senza segno un tag uguale alla trigger scritto
+                //           a mano veniva preso per della trigger e tolto togliendo la trigger a galleria vuota.
+                // ENGLISH: every returned photo carries the trigger-tag mark of the photo it comes from (portaSegno):
+                //          it enters every step without making one, and with no mark a tag equal to the trigger
+                //          typed by hand was taken for the trigger's and removed when the trigger was removed with
+                //          an empty gallery.
+                const rientrate = tornate.map((v: any) => portaSegno(v.img, senzaTesto.has(v.img.id) ? { ...v.img, isTrashed: true, originalTags: [] }
                     : dalDisco.has(v.img.id) ? { ...v.img, ...tagDopoEditor(v.img.tags, v.img.originalTags || [], dalDisco.get(v.img.id) || [], globalTriggersRef.current, v.img.baseTxtNonLetto), isTrashed: true }
-                    : { ...v.img, isTrashed: true }));
+                    : { ...v.img, isTrashed: true }, tagDelleTriggerRef.current));
                 isUndoRedoAction.current = true;
                 setImages(prev => {
                     const presenti = new Set(prev.map(i => i.id));
@@ -3866,8 +3873,10 @@ export default function App() {
                     && stessoPercorso(String(aperta.percorso || ''), String(sua.percorso || ''))) daCollegare.set(aperta.id, { cartella: sua.cartella, rel: (d.cartellaRelOf && d.cartellaRelOf.get(f)) || '' });
             });
             if (daCollegare.size > 0) {
+                // ITALIANO: la copia porta il segno dei tag delle trigger (vedi portaSegno).
+                // ENGLISH: the copy carries the trigger-tag mark (see portaSegno).
                 const collega = (img: any) => (daCollegare.has(img.id) && img.isTrashed && !img.dirHandle
-                    ? { ...img, dirHandle: daCollegare.get(img.id)!.cartella, cartellaRel: daCollegare.get(img.id)!.rel } : img);
+                    ? portaSegno(img, { ...img, dirHandle: daCollegare.get(img.id)!.cartella, cartellaRel: daCollegare.get(img.id)!.rel }, tagDelleTriggerRef.current) : img);
                 isUndoRedoAction.current = true;
                 setImages(prev => prev.map(collega));
                 // ITALIANO: anche in ogni passo della cronologia (come purgeIdsFromHistory): il passo attuale
@@ -4935,7 +4944,11 @@ export default function App() {
                     const rifatte = new Map<any, any>();
                     const rifai = (i: any) => {
                         if (i.id !== id) return i;
-                        if (!rifatte.has(i)) rifatte.set(i, { ...i, file: fresh, thumb: thumbData?.url || i.thumb, width: thumbData?.width || i.width, height: thumbData?.height || i.height });
+                        // ITALIANO: con il segno dei tag delle trigger della foto da cui nasce (vedi portaSegno): senza,
+                        //           un tag uguale alla trigger scritto a mano veniva preso per della trigger.
+                        // ENGLISH: with the trigger-tag mark of the photo it comes from (see portaSegno): without it,
+                        //          a tag equal to the trigger typed by hand was taken for the trigger's.
+                        if (!rifatte.has(i)) rifatte.set(i, portaSegno(i, { ...i, file: fresh, thumb: thumbData?.url || i.thumb, width: thumbData?.width || i.width, height: thumbData?.height || i.height }, tagDelleTriggerRef.current));
                         return rifatte.get(i);
                     };
                     isUndoRedoAction.current = true;
@@ -5280,7 +5293,9 @@ export default function App() {
         const allinea = (img: any, presenti?: Set<any>) => {
             const a = allineate.get(img.id);
             if (!a || img !== a.prima || (presenti && !presenti.has(a.fonte))) return img;
-            return { ...img, tags: [...a.nuovi.tags], originalTags: [...a.nuovi.originalTags] };
+            // ITALIANO: con il segno dei tag delle trigger di prima, ristretto ai tag nuovi (vedi portaSegno).
+            // ENGLISH: with the earlier trigger-tag mark, narrowed to the new tags (see portaSegno).
+            return portaSegno(img, { ...img, tags: [...a.nuovi.tags], originalTags: [...a.nuovi.originalTags] }, tagDelleTriggerRef.current);
         };
         return () => {
             if (allineate.size === 0) return;

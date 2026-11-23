@@ -169,8 +169,8 @@ export const withLiveOriginalTags = <T extends { id: string; originalTags?: unkn
 //   uno nuovo (la trigger scritta o tolta a galleria vuota) prima chiama questa funzione sui passi
 //   com'erano, poi segna da se' le foto nuove: rifatto dopo, il calcolo sbaglierebbe, perche' la
 //   trigger scritta a galleria vuota compare anche nei passi di prima. Ogni passo nuovo e' gia'
-//   segnato quando entra (segnaPassoNuovo): qui restano da segnare solo le foto che altre pulizie
-//   della cronologia hanno copiato senza segno.
+//   segnato quando entra (segnaPassoNuovo), e chi copia una foto dentro i passi le porta il segno
+//   (portaSegno): qui restano da segnare solo le copie di una foto che un segno non l'aveva.
 //   Le foto non ancora segnate, passo per passo in ordine: e' della trigger un tag che sta nel
 //   riquadro delle trigger di quel passo (`triggerPassi`, allo stesso indice) e
 //   - se la foto aveva quel tag anche l'ultima volta che c'era, vale quello che era li';
@@ -190,8 +190,9 @@ export const withLiveOriginalTags = <T extends { id: string; originalTags?: unkn
 //   making a new one (the trigger typed or removed with an empty gallery) first calls this function
 //   on the steps as they were, then marks the new photos itself: done afterwards the reckoning would
 //   go wrong, because a trigger typed with an empty gallery shows up in the earlier steps too. Every
-//   new step is already marked when it comes in (segnaPassoNuovo): what is left to mark here is only
-//   the photos other history clean-ups copied without a mark.
+//   new step is already marked when it comes in (segnaPassoNuovo), and whoever copies a photo inside
+//   the steps carries its mark over (portaSegno): what is left to mark here is only the copies of a
+//   photo that had no mark.
 //   Photos not marked yet, step by step in order: a tag belongs to the trigger if it is in that
 //   step's trigger box (`triggerPassi`, at the same index) and
 //   - if the photo had that tag the last time it was there too, what it was there holds;
@@ -267,4 +268,33 @@ export const segnaPassoNuovo = <T extends { id: string; tags: string[]; original
     const ids = new Set(daSegnare.map(foto => foto.id));
     const prima = (passoPrima || []).filter(foto => ids.has(foto.id));
     segnaTagDelleTrigger([prima, daSegnare], [triggerPrima, trigger], trigger, segnati, txtAllImport);
+};
+
+// ITALIANO: Chi copia una foto dentro la cronologia SENZA farne un passo nuovo (la ricarica di una foto
+//   ritoccata fuori, la cartella ricollegata, le gemelle dello stesso .txt allineate al Salva, le foto
+//   rimesse da «Annulla lo svuotamento») passa qui la copia: prende il segno dell'oggetto da cui nasce
+//   (vedi segnaTagDelleTrigger), ristretto ai tag che la copia ha ancora, con la grafia della copia.
+//   Senza segno la copia veniva confrontata con il .txt dell'import (alla modifica dopo, o nei passi
+//   rimasti oltre i 50) e un tag uguale alla trigger scritto a mano era preso per della trigger:
+//   togliendo la trigger a galleria vuota spariva. Una foto da cui si copia senza segno lascia la
+//   copia senza segno (vale la regola di sempre). Restituisce la copia.
+// ENGLISH: Whoever copies a photo inside the history WITHOUT making a new step (the reload of a photo
+//   retouched elsewhere, the relinked folder, the twins of the same .txt synced on Save, the photos put
+//   back by "Undo the emptying") passes the copy here: it takes the mark of the object it comes from
+//   (see segnaTagDelleTrigger), narrowed to the tags the copy still has, with the copy's spelling.
+//   Without a mark the copy was checked against the import's .txt (at the next edit, or in the steps
+//   left past 50) and a tag equal to the trigger typed by hand was taken for the trigger's: removing
+//   the trigger with an empty gallery made it vanish. A source photo with no mark leaves the copy with
+//   no mark (the usual rule applies). Returns the copy.
+export const portaSegno = <T extends { tags: string[] }>(da: T, copia: T, segnati: WeakMap<object, string[]>): T => {
+    if (copia === da || segnati.has(copia)) return copia;
+    const segno = segnati.get(da);
+    if (!segno) return copia;
+    if (segno.length === 0 || copia.tags === da.tags) { segnati.set(copia, segno); return copia; }
+    const tags = Array.isArray(copia.tags) ? copia.tags : NESSUN_TAG;
+    const suoi = tags.filter(t => hasTagIgnoringCase(segno, t));
+    // ITALIANO: lo stesso segno resta lo stesso array (meno memoria).  ENGLISH: the same mark stays the same array (less memory).
+    segnati.set(copia, suoi.length === segno.length && suoi.every((t, k) => t === segno[k]) ? segno
+        : suoi.length === 0 ? NESSUN_TAG : suoi);
+    return copia;
 };

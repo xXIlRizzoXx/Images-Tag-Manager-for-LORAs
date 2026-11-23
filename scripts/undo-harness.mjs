@@ -178,11 +178,27 @@ const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedF
     'segnaTagDelleTrigger', 'txtAllImportRef', 'tagDelleTriggerRef',
     // ITALIANO: e quella che segna le foto di un passo nuovo quando entra nella cronologia.
     // ENGLISH: and the one that marks the photos of a new step as it comes into the history.
-    'segnaPassoNuovo'];
+    'segnaPassoNuovo',
+    // ITALIANO: e quella che porta il segno nelle foto copiate dentro la cronologia (le gemelle allineate al Salva).
+    // ENGLISH: and the one that carries the mark into photos copied inside the history (the twins synced on Save).
+    'portaSegno'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...Object.keys(PEZZI), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport', 'effettoSelezione', 'effettoElenco', 'effettoDomanda',
     ...(visualizzatore ? ['effettoVisualizzatore'] : []), ...(conferma ? ['confermaSovrascrittura'] : []),
     ...(haTreScelte ? ['handleSaveAndCloseProject', 'handleDiscardAndClose', 'handleCancelClose'] : [])].join(', ') + ' };');
+
+// ITALIANO: la ricarica di una foto ritoccata fuori (l'effetto su [selectedImageId, t] di App.tsx): il
+//           testo VERO da `const rifatte` fino al messaggio «immagine ricaricata», con i suoi
+//           setImages e setHistory. Senza, `ricarica` non c'e'.
+// ENGLISH: the reload of a photo retouched elsewhere (App.tsx's effect on [selectedImageId, t]): the
+//          REAL text from `const rifatte` down to the "image reloaded" message, with its setImages
+//          and setHistory. Without it, `ricarica` is not there.
+const iRicarica = sorgente.indexOf('                    const rifatte = new Map<any, any>();');
+const iRicaricaFine = iRicarica < 0 ? -1 : sorgente.indexOf('                    showNotification(t.imageReloaded', iRicarica);
+const testoRicarica = iRicaricaFine < 0 ? '' : sorgente.slice(iRicarica, iRicaricaFine);
+export const haRicarica = Boolean(testoRicarica);
+const fabbricaRicarica = testoRicarica ? new Function('id', 'fresh', 'thumbData', 'isUndoRedoAction', 'setImages', 'setHistory',
+    'tagDelleTriggerRef', ...Object.keys(H), (await esbuild.transform(testoRicarica, { loader: 'ts' })).code) : null;
 
 /* ITALIANO: una cartella finta: `scritti` = nome del file -> ultimo contenuto scritto.
    ENGLISH: a fake folder: `scritti` = file name -> last content written. */
@@ -286,7 +302,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         // ENGLISH: like chiudiFinestraSeRichiesto: the window closes only if the question came from the X.
         refs.isSavingRef, () => { if (!refs.chiusuraFinestraRef.current) return; refs.chiusuraFinestraRef.current = false; r.finestreChiuse++; },
         refs.chiusuraFinestraRef, C.hasTagIgnoringCase,
-        H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef, H.segnaPassoNuovo));
+        H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef, H.segnaPassoNuovo, H.portaSegno));
     // ITALIANO: il montaggio (galleria vuota), poi l'import.
     // ENGLISH: the mount (empty gallery), then the import.
     render().effettoCronologia();
@@ -307,5 +323,9 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
     // ENGLISH: another part of the program opens (or changes) the confirm dialog, like
     //          chiediEliminazioneDefinitiva; `v` can be an object or a function (prev => ...).
     r.altraDomanda = (v) => imposta('confirmDialog')(v);
+    // ITALIANO: la foto `id` ritoccata fuori e ricaricata al ritorno nella finestra (file e anteprima nuovi).
+    // ENGLISH: photo `id` retouched elsewhere and reloaded on coming back to the window (new file and thumbnail).
+    r.ricarica = (id) => fabbricaRicarica(id, { name: id + '.png', ritoccata: true }, { url: 'blob:nuovo/' + id, width: 1024, height: 1024 },
+        refs.isUndoRedoAction, imposta('images'), imposta('history'), refs.tagDelleTriggerRef, ...Object.values(H));
     return r;
 };
