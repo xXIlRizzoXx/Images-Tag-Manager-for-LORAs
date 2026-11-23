@@ -92,6 +92,11 @@ export interface McpStatus {
     /** ITALIANO: ultimo contatto di un'AI col codice giusto, in ms (0 = nessuno da quando il server e' partito).
      *  ENGLISH: last contact from an AI with the right token, in ms (0 = none since the server started). */
     ultimoContatto?: number;
+    /** ITALIANO: il ponte dell'estensione per Claude Desktop visto dal server in questa sessione del
+     *  programma (impronta '' = un ponte di prima della 2.0.4), null se non se n'e' visto nessuno.
+     *  ENGLISH: the Claude Desktop extension bridge seen by the server in this program session
+     *  (fingerprint '' = a bridge older than 2.0.4), null if none was seen. */
+    ponte?: { impronta: string; visto: number } | null;
 }
 export interface McpRichiesta {
     id: number;

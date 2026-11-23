@@ -16,7 +16,8 @@ import { Folder, Trash, Trash2, RefreshCw, Tag, Tags, Save, SaveAll, ImageIcon, 
 import { eseguiStrumentoMcp, fotoPerMcp } from './utils/mcpBridge';
 import type { RispostaMcp } from './utils/mcpBridge';
 import { creaFineLavoroMcp } from './utils/mcpFineLavoro';
-import { creaEstensioneClaude, NOME_FILE_ESTENSIONE } from './utils/claudeExtension';
+import { creaEstensioneClaude, NOME_FILE_ESTENSIONE, improntaPonte, ponteDaAggiornare } from './utils/claudeExtension';
+import { copiaNegliAppunti, creaRiscontroCopia, type EsitoCopia, type RiscontroCopia } from './utils/riscontroCopia';
 import type { McpStatus, McpRichiesta } from './electron';
 import { getTagCategory, getCategoryColor, getActiveCategoryColor } from './utils/tagCategorization';
 import { getGeminiTags, verifyGeminiApiKey, GEMINI_MODELS, normalizeModelId, getModelTier, classifyGeminiError, aggiornaModelloAutomatico, elencaModelliRemoti, confrontaVersioni, versioneDi, provaTuttiIModelli, ultimeGenerazioni } from './services/geminiService';
@@ -1912,6 +1913,17 @@ export default function App() {
     //          several calls together, and the second must see the tags already changed by the first.
     const [mcpStato, setMcpStato] = useState<McpStatus | null>(null);
     const [mcpCodiceVisibile, setMcpCodiceVisibile] = useState(false);
+    // ITALIANO: l'estensione per Claude Desktop non si aggiorna con il programma. Il server dice quale
+    //           ponte ha visto (mcpStato.ponte, vedi riconosciPonte in electron/mcp-server.src.mjs); qui si
+    //           calcola l'impronta del ponte che il programma salverebbe oggi, e se sono diverse le
+    //           Impostazioni MCP e il semaforino dicono di salvare di nuovo l'estensione.
+    // ENGLISH: the Claude Desktop extension does not update with the program. The server says which
+    //          bridge it saw (mcpStato.ponte, see riconosciPonte in electron/mcp-server.src.mjs); here the
+    //          fingerprint of the bridge the program would save today is computed, and if they differ
+    //          the MCP Settings and the light say to save the extension again.
+    const [improntaPonteAttuale, setImprontaPonteAttuale] = useState<string | null>(null);
+    useEffect(() => { improntaPonte().then(setImprontaPonteAttuale).catch(() => { }); }, []);
+    const ponteVecchio = ponteDaAggiornare(mcpStato?.ponte, improntaPonteAttuale);
     // ITALIANO: un'AI esterna sta lavorando adesso (per il semaforo in alto, vedi mcpFineLavoro.ts).
     // ENGLISH: an external AI is working right now (for the light at the top, see mcpFineLavoro.ts).
     const [mcpAlLavoro, setMcpAlLavoro] = useState(false);
@@ -2049,8 +2061,47 @@ export default function App() {
             showNotification(s.errore === 'salvataggio' ? t.mcpErrSave : t.mcpNewTokenDone, s.errore === 'salvataggio' ? 'error' : 'info');
         } catch (_) { showNotification(t.mcpErrSave, 'error'); }
     };
-    const copiaMcp = async (testo: string) => {
-        try { await navigator.clipboard.writeText(testo); showNotification(t.mcpCopied, 'success'); } catch (_) { showNotification(t.mcpCopyFailed, 'error'); }
+    // ITALIANO: i pulsanti di copia MCP: oltre all'avviso in basso a destra, il pulsante premuto diventa
+    //           per 2 secondi verde con la spunta e «Copiato!», o rosso con il motivo se la copia non
+    //           riesce (vedi src/utils/riscontroCopia.ts). `chiave` dice quale pulsante: il codice nella
+    //           guida ha la sua, perche' la guida sta sopra le Impostazioni che mostrano l'altro.
+    // ENGLISH: the MCP copy buttons: besides the notice at the bottom right, the pressed button turns
+    //          green with the tick and "Copied!" for 2 seconds, or red with the reason if the copy fails
+    //          (see src/utils/riscontroCopia.ts). `chiave` says which button: the token in the guide has
+    //          its own, because the guide sits above the Settings showing the other one.
+    type ChiaveCopiaMcp = 'codice' | 'codiceGuida' | 'voce' | 'claudeCode' | 'desktop' | 'cursor';
+    const [riscontroCopia, setRiscontroCopia] = useState<RiscontroCopia>(null);
+    const riscontroCopiaRef = useRef<ReturnType<typeof creaRiscontroCopia> | null>(null);
+    if (!riscontroCopiaRef.current) riscontroCopiaRef.current = creaRiscontroCopia(setRiscontroCopia);
+    useEffect(() => () => { riscontroCopiaRef.current?.ferma(); }, []);
+    const motivoCopia = (esito: EsitoCopia) => (esito.ok ? '' : esito.motivo === 'vuoto' ? t.mcpCopyEmpty : esito.motivo === 'bloccato' ? t.mcpCopyDenied : t.mcpCopyFailed);
+    const copiaMcp = async (testo: string, chiave: ChiaveCopiaMcp) => {
+        const esito = await copiaNegliAppunti(testo);
+        riscontroCopiaRef.current?.segna(chiave, esito);
+        if (esito.ok) showNotification(t.mcpCopied, 'success');
+        else showNotification(motivoCopia(esito), 'error');
+    };
+    const riscontroDi = (chiave: ChiaveCopiaMcp) => (riscontroCopia && riscontroCopia.chiave === chiave ? riscontroCopia : null);
+    // ITALIANO: i colori vincono su quelli del pulsante (!): verde riuscita, rosso fallita.
+    // ENGLISH: the colours win over the button's own (!): green success, red failure.
+    const coloreCopia = (chiave: ChiaveCopiaMcp) => {
+        const r = riscontroDi(chiave);
+        if (!r) return '';
+        return r.esito.ok ? ' !bg-emerald-600 !border-emerald-600 !text-white' : ' !bg-red-600 !border-red-600 !text-white';
+    };
+    // ITALIANO: il contenuto del pulsante; la zona "aria-live" c'e' sempre, cosi' chi usa un lettore di
+    //           schermo sente «Copiato!» o il motivo quando cambia.
+    // ENGLISH: the button's content; the "aria-live" area is always there, so screen reader users hear
+    //          "Copied!" or the reason when it changes.
+    const testoCopia = (chiave: ChiaveCopiaMcp, icona: React.ReactNode, testo: string) => {
+        const r = riscontroDi(chiave);
+        return (
+            <span aria-live="polite" className="inline-flex items-center gap-1.5">
+                {!r ? <>{icona}{testo}</>
+                    : r.esito.ok ? <><Check size={11} className="shrink-0"/>{t.mcpCopiedShort}</>
+                    : <><AlertTriangle size={11} className="shrink-0"/>{motivoCopia(r.esito)}</>}
+            </span>
+        );
     };
     const indirizzoMcp = mcpStato ? `http://127.0.0.1:${mcpStato.porta}/images-tag-manager` : '';
     const configMcp = (tipo: 'claudeCode' | 'desktop' | 'cursor'): string => {
@@ -2111,15 +2162,15 @@ export default function App() {
             </button>
             <p>{t.mcpClaudeExt2}</p>
             <p>{t.mcpClaudeExt3}</p>
-            <button onClick={() => copiaMcp(mcpStato?.codice || '')} className={`${pulsanteSchedaAi} self-start`}>
-                <Copy size={11} className="shrink-0"/>{t.mcpCopyToken}
+            <button onClick={() => copiaMcp(mcpStato?.codice || '', 'codiceGuida')} className={`${pulsanteSchedaAi} self-start${coloreCopia('codiceGuida')}`}>
+                {testoCopia('codiceGuida', <Copy size={11} className="shrink-0"/>, t.mcpCopyToken)}
             </button>
             <p>{t.mcpClaudeExt4}</p>
             <h4 className="font-bold mt-2">{t.mcpClaudeManTitle}</h4>
             <p>{t.mcpClaudeMan1}</p>
             <p>{t.mcpClaudeMan2}</p>
-            <button data-mcp-copia-voce onClick={() => copiaMcp(voceMcpDesktop())} className={`${pulsanteSchedaAi} self-start`}>
-                <Copy size={11} className="shrink-0"/>{t.mcpClaudeManCopy}
+            <button data-mcp-copia-voce onClick={() => copiaMcp(voceMcpDesktop(), 'voce')} className={`${pulsanteSchedaAi} self-start${coloreCopia('voce')}`}>
+                {testoCopia('voce', <Copy size={11} className="shrink-0"/>, t.mcpClaudeManCopy)}
             </button>
             <p>{t.mcpClaudeMan3}</p>
             <p className={`text-[12px] ${isDarkMode ? 'text-gray-400' : 'text-gray-600'}`}>{t.mcpClaudeConnectorNote}</p>
@@ -2143,6 +2194,11 @@ export default function App() {
                     {mcpStato.ultimoContatto
                         ? <p data-mcp-contatto className="leading-snug">{t.mcpLastContact.replace('{ora}', new Date(mcpStato.ultimoContatto).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }))}</p>
                         : <p data-mcp-contatto="nessuno" className={`leading-snug ${isDarkMode ? 'text-red-400' : 'text-red-600'}`}>{t.mcpNoAiYet}</p>}
+                    {/* ITALIANO: l'estensione installata in Claude Desktop e' di un'altra versione: va salvata di nuovo
+                                  con il pulsante della guida qui sotto e ritrascinata in Claude.
+                        ENGLISH: the extension installed in Claude Desktop is from another version: it must be saved
+                                 again with the guide button below and dragged into Claude again. */}
+                    {ponteVecchio && <p data-mcp-ponte-vecchio className={`leading-snug font-medium ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>{t.mcpBridgeOld.replace('{pulsante}', t.mcpClaudeGuide)}</p>}
                     <div className="flex flex-col gap-1">
                         <label className="font-medium text-[11px]">{t.mcpToken}</label>
                         <div className="flex items-center gap-1">
@@ -2153,21 +2209,32 @@ export default function App() {
                                 className={`p-1 rounded-md border shrink-0 ${isDarkMode ? 'border-gray-700 hover:bg-gray-700' : 'border-gray-300 hover:bg-gray-100'}`}>
                                 {mcpCodiceVisibile ? <EyeOff size={12}/> : <Eye size={12}/>}
                             </button>
-                            <button onClick={() => copiaMcp(mcpStato.codice)} title={t.mcpCopyToken} aria-label={t.mcpCopyToken}
-                                className={`p-1 rounded-md border shrink-0 ${isDarkMode ? 'border-gray-700 hover:bg-gray-700' : 'border-gray-300 hover:bg-gray-100'}`}>
-                                <Copy size={12}/>
+                            {/* ITALIANO: il pulsantino del codice e' solo un'icona: il riscontro ci mette la parola
+                                          breve, e il motivo di un errore va sulla riga sotto.
+                                ENGLISH: the token's small button is only an icon: the feedback adds the short
+                                         word, and the reason for an error goes on the line below. */}
+                            <button onClick={() => copiaMcp(mcpStato.codice, 'codice')} title={t.mcpCopyToken} aria-label={t.mcpCopyToken}
+                                className={`flex items-center gap-1 p-1 rounded-md border shrink-0 text-[10px] font-medium ${isDarkMode ? 'border-gray-700 hover:bg-gray-700' : 'border-gray-300 hover:bg-gray-100'}${coloreCopia('codice')}`}>
+                                <span aria-live="polite" className="inline-flex items-center gap-1">
+                                    {!riscontroDi('codice') ? <Copy size={12}/>
+                                        : riscontroDi('codice')?.esito.ok ? <><Check size={12}/>{t.mcpCopiedShort}</>
+                                        : <><AlertTriangle size={12}/>{t.mcpNotCopiedShort}</>}
+                                </span>
                             </button>
                             <button onClick={nuovoCodiceMcp} title={t.mcpNewToken} aria-label={t.mcpNewToken}
                                 className={`p-1 rounded-md border shrink-0 ${isDarkMode ? 'border-gray-700 hover:bg-gray-700' : 'border-gray-300 hover:bg-gray-100'}`}>
                                 <RefreshCw size={12}/>
                             </button>
                         </div>
+                        {riscontroCopia && riscontroCopia.chiave === 'codice' && !riscontroCopia.esito.ok && (
+                            <p data-mcp-copia-fallita className="text-red-500 leading-snug text-[11px]">{motivoCopia(riscontroCopia.esito)}</p>
+                        )}
                     </div>
                     {(['claudeCode', 'desktop', 'cursor'] as const).map(tipo => (
-                        <button key={tipo} onClick={() => copiaMcp(configMcp(tipo))}
-                            className={`${pulsanteSchedaAi} !justify-start text-left`}>
-                            <Copy size={11} className="shrink-0"/>
-                            {tipo === 'claudeCode' ? t.mcpCopyClaudeCode : tipo === 'desktop' ? t.mcpCopyDesktop : t.mcpCopyCursor}
+                        <button key={tipo} onClick={() => copiaMcp(configMcp(tipo), tipo)}
+                            className={`${pulsanteSchedaAi} !justify-start text-left${coloreCopia(tipo)}`}>
+                            {testoCopia(tipo, <Copy size={11} className="shrink-0"/>,
+                                tipo === 'claudeCode' ? t.mcpCopyClaudeCode : tipo === 'desktop' ? t.mcpCopyDesktop : t.mcpCopyCursor)}
                         </button>
                     ))}
                     <button data-mcp-guida-claude onClick={() => setAiuto('claudeDesktop')} className={`${pulsanteSchedaAi} !justify-start text-left`}>
@@ -7841,7 +7908,11 @@ export default function App() {
                                 // ENGLISH: active but no AI with the right token has shown up yet: red ("attesa"). The
                                 //          real fault is told apart by the triangle in place of the dot.
                                 const stato = mcpStato.errore === 'porta' || mcpStato.errore === 'avvio' ? 'errore' : !mcpStato.attivo ? 'partenza' : mcpAlLavoro ? 'lavoro' : !mcpStato.ultimoContatto ? 'attesa' : 'ascolto';
-                                const testo = { errore: t.mcpLightError, partenza: t.mcpTitle, lavoro: t.mcpLightBusy, attesa: t.mcpLightWaiting, ascolto: t.mcpLightOn }[stato];
+                                // ITALIANO: un'estensione di Claude Desktop vecchia si dice nel titolo e con un segno sul pulsante,
+                                //           senza cambiare il colore: il verde resta solo per il contatto di un'AI.
+                                // ENGLISH: an old Claude Desktop extension is told in the title and with a mark on the button,
+                                //          without changing the colour: green stays only for an AI's contact.
+                                const testo = { errore: t.mcpLightError, partenza: t.mcpTitle, lavoro: t.mcpLightBusy, attesa: t.mcpLightWaiting, ascolto: t.mcpLightOn }[stato] + (ponteVecchio ? ` · ${t.mcpBridgeOldShort}` : '');
                                 const luce = { errore: '', partenza: 'bg-gray-400', lavoro: 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)] animate-pulse', attesa: 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]', ascolto: 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]' }[stato];
                                 return (
                                     <div className="relative" ref={mcpFinestraRef}>
@@ -7861,6 +7932,7 @@ export default function App() {
                                                 ? <AlertTriangle size={14} strokeWidth={2.5} className="shrink-0 text-red-500" />
                                                 : <span className={`w-3 h-3 rounded-full shrink-0 ${luce}`} />}
                                             <span className="font-semibold text-sm hidden sm:inline-block">MCP</span>
+                                            {ponteVecchio && <AlertTriangle data-mcp-luce-ponte size={12} strokeWidth={2.5} className="shrink-0 text-amber-500" />}
                                         </button>
                                         {mcpFinestraAperta && (
                                             <div data-mcp-finestra className={`absolute right-0 mt-2 w-80 max-h-[calc(100vh-8.5rem)] overflow-y-auto overscroll-contain ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} rounded-2xl shadow-xl border p-4 z-50 animate-in fade-in slide-in-from-top-2`}>
