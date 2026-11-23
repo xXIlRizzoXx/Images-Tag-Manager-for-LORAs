@@ -107,6 +107,7 @@ const CITAZIONI = [
     ['mcpClaudeCodeReconnect', 'mcpCopyClaudeCode'],
     ['bulkHiddenWarn', 'deleteSelected'],
     ['dropFolderNoAccess', 'loadFolder'],
+    ['crashReloadNotice', 'loadFolder'],
     ['closeNewChangesMeanwhile', 'saveAndClose'],
     ['closeNewChangesMeanwhile', 'closeWithoutSaving'],
     ['backupTooBig', 'saveChanges'],

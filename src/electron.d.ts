@@ -47,6 +47,9 @@ export interface ElectronAPI {
     isElectron: true;
     getAppVersion: () => Promise<string>;
     persistLang: (lang: string) => Promise<boolean>;
+    // ITALIANO: true una volta sola se la pagina e' stata ricaricata dopo un crollo del suo processo.
+    // ENGLISH: true only once when the page was reloaded after its process crashed.
+    takeCrashNotice: () => Promise<boolean>;
     // ITALIANO: copia su file del backup anti-crash (vedi src/utils/backupFile.ts).
     // ENGLISH: file copy of the crash backup (see src/utils/backupFile.ts).
     readCrashBackup: () => Promise<string | null>;

@@ -25,6 +25,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // ENGLISH: persists the chosen language to a file, so the splash screen (a separate window) can
     //          show its text translated already on the next launch
     persistLang: (lang) => ipcRenderer.invoke('app:persist-lang', String(lang || '')),
+    // ITALIANO: true una volta sola se la pagina e' stata ricaricata dopo un crollo del suo processo.
+    // ENGLISH: true only once when the page was reloaded after its process crashed.
+    takeCrashNotice: () => ipcRenderer.invoke('app:take-crash-notice'),
     // ITALIANO: copia su file del backup anti-crash (vedi src/utils/backupFile.ts): solo testo, un file fisso.
     // ENGLISH: file copy of the crash backup (see src/utils/backupFile.ts): text only, one fixed file.
     readCrashBackup: () => ipcRenderer.invoke('backup:read'),
