@@ -155,15 +155,22 @@ const hex = (h) => Buffer.from(h, 'hex');
 const VP8 = wchunk('VP8 ', hex('d001009d012a1000100002c04c25a400023612dd42320000fef93d64abd32ed889974a9a71f683f45d172352edea437244485561843d0e1314853adfe1d8ef15090554e7db0b123d6084a3ce30bf87cc1eab18340000'));
 const VP8_2X2 = wchunk('VP8 ', hex('b001009d012a0200020002c04c25a40002f87438140000feccff80000000'));
 const ALFA_16 = hex('01b98ce87f8048db6666e667fe0d1d9e464cc004506bee02'); // ALPH metodo 1 / method 1
+// ITALIANO: il profilo colore piu' piccolo che si usa (libpng, skcms): 132 byte di intestazione con la firma
+//           'acsp'. Uno finto non parte (nel WebP dalla revisione 2 del 23/11/2026, come in JPEG e PNG).
+// ENGLISH: the smallest usable colour profile (libpng, skcms): a 132-byte header with the 'acsp' signature.
+//          A fake one is not sent (in WebP since review 2 of 23/11/2026, as in JPEG and PNG).
+const PROFILO_MINIMO = (() => { const p = Buffer.alloc(132); p.writeUInt32BE(132, 0); p.write('mntrRGB XYZ ', 12, 'latin1'); p.write('acsp', 36, 'latin1'); return p; })();
 {
     const CODA = 'VP8X-TAIL someone';
     const r = pulisci(riff(wchunk('VP8X', B(campiVp8x(0x20 | 0x08), CODA)), VP8, wchunk('EXIF', B('Exif gps'))));
     senza('coda dopo i 10 byte di VP8X ed EXIF: non partono', r.dati, [CODA, 'Exif gps']);
-    confronta('resta VP8X di 10 byte (senza il segno EXIF), VP8 identica, lunghezza RIFF giusta', r.dati, riff(wchunk('VP8X', campiVp8x(0x20)), VP8));
+    // ITALIANO: senza ICCP va via anche il segno del profilo: resta solo se parte un ICCP (23/11/2026).
+    // ENGLISH: without an ICCP the profile flag goes too: it stays only if an ICCP goes (23/11/2026).
+    confronta('resta VP8X di 10 byte (senza i segni EXIF e del profilo assente), VP8 identica, lunghezza RIFF giusta', r.dati, riff(wchunk('VP8X', campiVp8x(0)), VP8));
     const CODA_DISPARI = 'odd-tail';
     const r2 = pulisci(riff(wchunk('VP8X', B(campiVp8x(0x10), CODA_DISPARI, 'x')), wchunk('ALPH', B([0, 9, 9])), VP8));
     confronta('VP8X di lunghezza dispari con la coda: 10 byte, il resto identico', r2.dati, riff(wchunk('VP8X', campiVp8x(0x10)), wchunk('ALPH', B([0, 9, 9])), VP8));
-    const normale = riff(wchunk('VP8X', campiVp8x(0x20)), wchunk('ICCP', B('profilo')), VP8);
+    const normale = riff(wchunk('VP8X', campiVp8x(0x20)), wchunk('ICCP', PROFILO_MINIMO), VP8);
     confronta('WebP normale (VP8X di 10 byte, ICCP): parte identico', pulisci(normale).dati, normale);
     const semplice = riff(VP8);
     confronta('WebP semplice: parte identico', pulisci(semplice).dati, semplice);
@@ -187,9 +194,6 @@ const T = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; 
 const crc = (b) => { let c = 0xFFFFFFFF; for (const x of b) c = T[(c ^ x) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
 const chunkCrc = (tipo, corpo) => { const d = B(corpo); return B(be32(d.length), tipo, d, be32(crc(B(tipo, d)))); };
 const SEGRETO = 'SEGRETO prompt: masterpiece, Via Roma 12';
-// ITALIANO: il profilo colore piu' piccolo che libpng accetta: 132 byte di intestazione con la firma 'acsp'.
-// ENGLISH: the smallest colour profile libpng accepts: a 132-byte header with the 'acsp' signature.
-const PROFILO_MINIMO = (() => { const p = Buffer.alloc(132); p.writeUInt32BE(132, 0); p.write('mntrRGB XYZ ', 12, 'latin1'); p.write('acsp', 36, 'latin1'); return p; })();
 
 console.log('\n--- JPEG: marcatori riservati e FF 00 fuori dai dati ---');
 for (const m of [0xF0, 0xF7, 0xFD, 0xDE, 0xDF, 0xC8, 0x02, 0xBF]) {
@@ -418,6 +422,45 @@ console.log('\n--- Profilo colore: niente dopo la sua misura (JPEG APP2, WebP IC
     const secondo = pulisci(conIcc(wchunk('ICCP', P), wchunk('ICCP', B(SEGRETO))));
     senza('WebP: un secondo ICCP (Chromium legge solo il primo): non parte', secondo.dati, [SEGRETO]);
     confronta('  resta il primo', secondo.dati, webpNormale);
+
+    // ITALIANO: ICCP CHE NON E' UN PROFILO (revisione 2 del 23/11/2026). libwebp passa i byte dell'ICCP com'e'
+    //           e Chromium (webp_image_decoder, ReadColorProfile) li da' a skcms, che scarta un profilo
+    //           senza 'acsp' o con la misura fuori dai suoi byte: la foto si disegna come senza profilo.
+    //           Prima partiva intero con il testo; ora, come in JPEG e PNG, non parte, e nell'intestazione
+    //           VP8X si toglie il segno del profilo (libwebp vuole il segno solo con la parte ICCP).
+    // ENGLISH: AN ICCP THAT IS NOT A PROFILE (review 2 of 23/11/2026). libwebp passes the ICCP bytes as they
+    //          are and Chromium (webp_image_decoder, ReadColorProfile) hands them to skcms, which drops a
+    //          profile without 'acsp' or with its size outside its bytes: the photo is drawn as without a
+    //          profile. It used to go whole with the text; now, as in JPEG and PNG, it is not sent, and the
+    //          profile flag in the VP8X header is cleared (libwebp wants the flag only with an ICCP part).
+    const senzaIcc = riff(wchunk('VP8X', campiVp8x(0)), VP8);
+    const finti = [
+        ['solo testo, senza la firma acsp', B(SEGRETO)],
+        ['misura scritta oltre i byte del profilo', B(be32(300), P.subarray(4), SEGRETO)],
+        ['misura scritta sotto i 132 byte', B(be32(100), P.subarray(4), SEGRETO)],
+        ['meno di 132 byte, con la firma acsp', B(P.subarray(0, 60), SEGRETO)],
+    ];
+    for (const [cosa, corpo] of finti) {
+        const r = pulisci(conIcc(wchunk('ICCP', corpo)));
+        senza('WebP, ICCP che non e\' un profilo (' + cosa + '): non parte', r.dati, [SEGRETO]);
+        confronta('  niente ICCP e niente segno del profilo in VP8X, il resto identico', r.dati, senzaIcc);
+    }
+    const primoFinto = pulisci(conIcc(wchunk('ICCP', B(SEGRETO)), wchunk('ICCP', P)));
+    senza('WebP: primo ICCP finto e un secondo vero (Chromium legge solo il primo): non parte nessuno', primoFinto.dati, [SEGRETO]);
+    confronta('  niente ICCP e niente segno del profilo', primoFinto.dati, senzaIcc);
+    const ALPH = wchunk('ALPH', B([0, 9, 9]));
+    const conAlfa = pulisci(riff(wchunk('VP8X', B(campiVp8x(0x20 | 0x10), 'VP8X-TAIL')), wchunk('ICCP', B(SEGRETO)), ALPH, VP8));
+    senza('WebP con alfa e coda di VP8X, ICCP finto: non partono', conAlfa.dati, [SEGRETO, 'VP8X-TAIL']);
+    confronta('  resta VP8X di 10 byte con il solo segno dell\'alfa, ALPH e VP8 identiche', conAlfa.dati, riff(wchunk('VP8X', campiVp8x(0x10)), ALPH, VP8));
+    const ANMF = wchunk('ANMF', B(Array(16).fill(0), VP8));
+    const ANIM = wchunk('ANIM', B([1, 2, 3, 4, 0, 0]));
+    const animato = pulisci(riff(wchunk('VP8X', campiVp8x(0x20 | 0x02)), wchunk('ICCP', B(SEGRETO)), ANIM, ANMF));
+    senza('WebP animato con ICCP finto: non parte', animato.dati, [SEGRETO]);
+    confronta('  resta il segno dell\'animazione, ANIM e ANMF identiche', animato.dati, riff(wchunk('VP8X', campiVp8x(0x02)), ANIM, ANMF));
+    const veroConAlfa = riff(wchunk('VP8X', campiVp8x(0x20 | 0x10)), wchunk('ICCP', PROFILO_MINIMO), ALPH, VP8);
+    confronta('caso vicino: WebP con alfa e un profilo vero di 132 byte parte identico', pulisci(veroConAlfa).dati, veroConAlfa);
+    const veroAnimato = riff(wchunk('VP8X', campiVp8x(0x20 | 0x02)), wchunk('ICCP', P201), ANIM, ANMF);
+    confronta('caso vicino: WebP animato con un profilo vero di misura dispari parte identico', pulisci(veroAnimato).dati, veroAnimato);
 }
 
 console.log(`\n${guai === 0 ? 'TUTTO A POSTO' : 'PROBLEMI: ' + guai} (${fatti} controlli)`);
