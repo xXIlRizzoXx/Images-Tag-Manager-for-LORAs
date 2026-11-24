@@ -421,7 +421,11 @@ const sorgentiDaTenere = (precedente: string | null, aperte: Set<string>, lottiA
 //   versions' forms): only a source holding at least one of them counts. Two loose sets with the same
 //   names share the fingerprint: without the keys the summary announced a recovery that did not happen,
 //   and two sources with the same fingerprint could no longer be recovered. null = as before.
-export const backupDellImport = (grezzo: string | null, importFolder: string, importSignature: string, chiaviImport: Iterable<string> | null = null): { voci: Record<string, any>; ts: number | null; visto?: number } | null => {
+// ITALIANO: `lotto` = l'import che ha scritto la sorgente, se lo dice (vedi SorgenteBackup): se e' ancora in
+//   memoria la sorgente e' il backup vivo di questa sessione, non qualcosa da recuperare (vedi confermaImport).
+// ENGLISH: `lotto` = the import that wrote the source, when it says so (see SorgenteBackup): when it is still in
+//   memory the source is this session's live backup, not something to recover (see confermaImport).
+export const backupDellImport = (grezzo: string | null, importFolder: string, importSignature: string, chiaviImport: Iterable<string> | null = null): { voci: Record<string, any>; ts: number | null; visto?: number; lotto?: string } | null => {
     if (!grezzo) return null;
     let parsed: any = null;
     try { parsed = JSON.parse(grezzo); } catch (_) { return null; }
@@ -447,7 +451,7 @@ export const backupDellImport = (grezzo: string | null, importFolder: string, im
         for (const [chiave, v] of Object.entries(uguali[0].data as Record<string, any>)) {
             if (!chiave.startsWith(BACKUP_KEY_SEP)) voci[chiave] = v;
         }
-        return { voci, ts, ...(typeof uguali[0].visto === 'number' ? { visto: uguali[0].visto } : {}) };
+        return { voci, ts, ...(typeof uguali[0].visto === 'number' ? { visto: uguali[0].visto } : {}), ...(typeof uguali[0].lotto === 'string' && uguali[0].lotto ? { lotto: uguali[0].lotto } : {}) };
     }
     // ITALIANO: il formato precedente vale solo per una cartella scelta, come allora.
     // ENGLISH: the previous format only applies to a picked folder, as back then.
@@ -464,11 +468,22 @@ export const backupDellImport = (grezzo: string | null, importFolder: string, im
 //   processImportData (picked folder's name + image names).
 // ITALIANO: `chiaviImport` come in backupDellImport: si contano solo le voci di queste foto.
 // ENGLISH: `chiaviImport` as in backupDellImport: only these photos' entries are counted.
-export const recuperoDellImport = (grezzo: string | null, cartellaScelta: { name?: string } | null, immagini: Array<{ name: string }>, chiaviImport: Iterable<string> | null = null): { n: number; ts: number | null } | null => {
+// ITALIANO: `lottiInMemoria` = i lotti delle foto in memoria (lottoImport): una sorgente scritta da uno di
+//   loro e' il backup VIVO di questa sessione, non qualcosa da recuperare, con la stessa regola di
+//   confermaImport. Prima il riepilogo di una cartella riaperta con modifiche non salvate mostrava la
+//   casella del recupero e diceva che senza la spunta venivano scartate, ma «Importa» non recuperava e non
+//   scartava niente. I lotti sono casuali per sessione: il recupero vero dopo un crash non cambia. null = come prima.
+// ENGLISH: `lottiInMemoria` = the batches of the photos in memory (lottoImport): a source written by one of
+//   them is THIS session's LIVE backup, not something to recover, with the same rule as confermaImport. The
+//   summary of a folder reopened with unsaved edits used to show the recovery box and say that unticked they
+//   were discarded, but "Import" recovered and discarded nothing. Batches are random per session: the real
+//   recovery after a crash does not change. null = as before.
+export const recuperoDellImport = (grezzo: string | null, cartellaScelta: { name?: string } | null, immagini: Array<{ name: string }>, chiaviImport: Iterable<string> | null = null, lottiInMemoria: Set<string> | null = null): { n: number; ts: number | null } | null => {
     try {
         const nome = cartellaScelta && cartellaScelta.name ? String(cartellaScelta.name) : '';
         const mie = chiaviImport ? new Set(chiaviImport) : null;
         const b = backupDellImport(grezzo, nome, folderSignature(nome, immagini.map(f => f.name)), mie);
+        if (b && lottiInMemoria && typeof b.lotto === 'string' && lottiInMemoria.has(b.lotto)) return null;
         const n = b ? Object.keys(b.voci).filter(k => mie === null || mie.has(k)).length : 0;
         // ITALIANO: la data della SORGENTE di questa cartella (visto), non quella generale del backup, che
         //           ogni scrittura rinnova (aprire un'altra cartella la faceva diventare "adesso").
@@ -478,6 +493,46 @@ export const recuperoDellImport = (grezzo: string | null, cartellaScelta: { name
     } catch (_) {
         return null;
     }
+};
+
+// ITALIANO: il backup senza la sorgente che backupDellImport darebbe per questa impronta e queste chiavi (stesse
+//   regole): null = non resta nessuna sorgente (il backup va tolto); lo stesso `grezzo` = niente da togliere.
+//   Serve quando le foto della cartella sono TUTTE gia' aperte in altri lotti (vedi confermaImport): non nasce
+//   nessun lotto con l'impronta della cartella, quindi la sorgente vecchia resterebbe fino alla scadenza e
+//   ogni riapertura la annuncerebbe di nuovo, anche dopo averla recuperata o scartata.
+// ENGLISH: the backup without the source backupDellImport would give for this fingerprint and these keys (same
+//   rules): null = no source is left (the backup must be removed); the same `grezzo` = nothing to remove.
+//   Used when the folder's photos are ALL already open in other batches (see confermaImport): no batch with the
+//   folder's fingerprint comes in, so the old source would stay until it expires and every reopening would
+//   announce it again, even after it was recovered or discarded.
+// ITALIANO: `daTenere` = le chiavi delle voci che restano nella sorgente (le foto della cartella ancora in arrivo
+//   da un import in corso: contano come gia' aperte ma non si considerano). Togliendo la sorgente intera le loro
+//   modifiche non salvate si perdevano in silenzio; ora la sorgente resta con le sole loro voci, ed esce intera
+//   solo se non ne ha nessuna. null = la sorgente intera.
+// ENGLISH: `daTenere` = the keys of the entries that stay in the source (the folder's photos still coming in from
+//   a running import: they count as already open but are not considered). Removing the whole source silently
+//   lost their unsaved edits; now the source stays with their entries only, and leaves whole only when it has
+//   none of them. null = the whole source.
+export const senzaSorgenteDellImport = (grezzo: string | null, importSignature: string, chiaviImport: Iterable<string>, daTenere: Iterable<string> | null = null): string | null => {
+    if (!grezzo) return grezzo;
+    let parsed: any = null;
+    try { parsed = JSON.parse(grezzo); } catch (_) { return grezzo; }
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.sources)) return grezzo;
+    const ora = Date.now();
+    const mie = new Set(chiaviImport);
+    const uguali = parsed.sources.filter((s: any) => s && typeof s.signature === 'string' && s.signature === importSignature && s.data
+        && typeof s.data === 'object' && !scaduta(s, ora) && Object.keys(s.data).some(k => mie.has(k)));
+    if (uguali.length !== 1) return grezzo;
+    if (daTenere) {
+        const tenere = new Set(daTenere);
+        const data: Record<string, any> = {};
+        for (const [chiave, v] of Object.entries(uguali[0].data as Record<string, any>)) if (tenere.has(chiave) && !chiave.startsWith(BACKUP_KEY_SEP)) data[chiave] = v;
+        if (Object.keys(data).length > 0) {
+            return JSON.stringify({ ...parsed, sources: parsed.sources.map((s: any) => (s === uguali[0] ? { ...s, data } : s)) });
+        }
+    }
+    const restano = parsed.sources.filter((s: any) => s !== uguali[0]);
+    return restano.length > 0 ? JSON.stringify({ ...parsed, sources: restano }) : null;
 };
 
 // ITALIANO: I tag da rimettere su una foto appena importata, o null = restano quelli del .txt.

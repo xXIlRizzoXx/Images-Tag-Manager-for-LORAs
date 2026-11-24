@@ -13,6 +13,10 @@
 **  la ignorava tutta e disegnava la foto opaca; ora si taglia ai colori      **
 **  della tavolozza (decisione del 23/11/2026) e libpng la usa: la foto parte **
 **  con le zone trasparenti che Pillow vedeva gia'.                           **
+**  JPEG: i byte in coda ai dati compressi (prima di EOI o di un RSTn, fra    **
+**  due scansioni) non partono; in un JPEG aritmetico o senza perdita, con    **
+**  l'altezza scritta dopo (DNL), senza tabelle di Huffman, con le ripartenze **
+**  rotte o oltre il tetto di lavoro partono ancora, come prima.              **
 **                                                                            **
 **  ENGLISH: A PHOTO'S HIDDEN DATA, REMOVED BEFORE IT IS SENT TO GOOGLE       **
 **  A phone photo carries its GPS position, the camera's serial number, the   **
@@ -25,6 +29,10 @@
 **  and drew the photo opaque; now it is cut to the palette colours (decision **
 **  of 23/11/2026) and libpng uses it: the photo goes with the transparent    **
 **  areas Pillow already saw.                                                 **
+**  JPEG: the bytes at the end of the compressed data (before EOI or an RSTn, **
+**  between two scans) are not sent; in an arithmetic or lossless JPEG, with  **
+**  the height written later (DNL), without Huffman tables, with broken       **
+**  restarts or over the work cap they still go, as before.                   **
 **                                                                            **
 *******************************************************************************
 *******************************************************************************/
@@ -214,7 +222,8 @@ const jpegIcc = (b: Uint8Array, out: Uint8Array[], pezzi: IccJpeg[]): void => {
 //           solo i campi che chi disegna legge (14 e 12 byte): la miniatura del JFIF (pixel non
 //           compressi, magari della foto prima del ritaglio) e i byte in coda non partono. Quello
 //           che segue la fine dell'immagine (foto secondarie, video delle "foto in movimento", dati
-//           dei produttori) non si manda.
+//           dei produttori) non si manda. Dei dati compressi parte solo quello che chi disegna legge
+//           (vedi jpegScansione).
 // ENGLISH: JPEG. Kept: APP0 only if JFIF, the colour profile (APP2 ICC_PROFILE, up to its size: see
 //          jpegIcc), APP14 only if Adobe
 //          (needed to decode the colours) and the parts of the image; removed: APP1 (Exif, XMP), the
@@ -222,7 +231,8 @@ const jpegIcc = (b: Uint8Array, out: Uint8Array[], pezzi: IccJpeg[]): void => {
 //          progressive JPEG, and DNL (the decoder ignores it). Of JFIF and Adobe only the fields the
 //          decoder reads go (14 and 12 bytes): the JFIF thumbnail (uncompressed pixels, maybe of the
 //          photo before cropping) and any trailing bytes are not sent. What follows the end of the
-//          image (secondary pictures, the video of "motion photos", maker data) is not sent.
+//          image (secondary pictures, the video of "motion photos", maker data) is not sent. Of the
+//          compressed data only what the decoder reads goes (see jpegScansione).
 // ITALIANO: i marcatori riservati o di estensione (JPG 0xC8, DHP 0xDE, EXP 0xDF, JPG0-13 0xF0-0xFD,
 //           RES 0x02-0xBF) e un secondo SOI: libjpeg-turbo (quella di Chromium) si ferma con un errore
 //           su ognuno, quindi nessuno li vede disegnati. Possono pero' portare un testo: la foto non
@@ -239,6 +249,7 @@ const stripJpeg = (b: Uint8Array): Uint8Array => {
     let orientationDone = false;
     let scansione = false;             // prima scansione (SOS) gia' vista / first scan (SOS) already seen
     const icc: IccJpeg[] = [];
+    const lettura = nuovaLetturaJpeg();
     while (true) {
         // ITALIANO: byte di troppo fra due parti: Chromium li salta, qui si saltano e non partono.
         // ENGLISH: extra bytes between two parts: Chromium skips them, here they are skipped and not sent.
@@ -285,13 +296,18 @@ const stripJpeg = (b: Uint8Array): Uint8Array => {
         } else {
             out.push(b.subarray(i, end));
         }
+        if (lettura.attiva) { try { jpegParte(lettura, b, m, i, end); } catch { lettura.attiva = false; } }
         i = end;
         if (m === 0xDA) {
             scansione = true;
             // ITALIANO: dati compressi: FF 00 e FF D0..D7 ne fanno parte, ogni altro FF xx e' il
-            //           prossimo marcatore. Se il file finisce qui (JPEG troncato) si manda cosi'.
+            //           prossimo marcatore. Ne parte solo quello che chi disegna usa (jpegScansione);
+            //           se non si sa leggere, tutto come prima. Se il file finisce qui (JPEG troncato)
+            //           si manda cosi'.
             // ENGLISH: compressed data: FF 00 and FF D0..D7 belong to it, any other FF xx is the
-            //          next marker. If the file ends here (truncated JPEG) it is sent as it is.
+            //          next marker. Only what the decoder uses goes (jpegScansione); if it cannot be
+            //          read, all of it as before. If the file ends here (truncated JPEG) it is sent
+            //          as it is.
             let j = i;
             while (j + 1 < b.length) {
                 if (b[j] === 0xFF) {
@@ -302,13 +318,349 @@ const stripJpeg = (b: Uint8Array): Uint8Array => {
                 }
                 j++;
             }
-            if (j + 1 >= b.length) { out.push(b.subarray(i)); break; }
-            out.push(b.subarray(i, j));
+            const fino = j + 1 >= b.length ? b.length : j;
+            let tratti: number[] | null = null;
+            if (lettura.attiva) { try { tratti = jpegScansione(lettura, b, i - len - 2, i, fino); } catch { lettura.attiva = false; } }
+            if (tratti) for (let k = 0; k < tratti.length; k += 2) out.push(b.subarray(tratti[k], tratti[k + 1]));
+            else out.push(b.subarray(i, fino));
+            // ITALIANO: JPEG senza EOI con tutti i blocchi letti: il resto non parte e si chiude con EOI,
+            //           come chi disegna fa da se' (prima partiva senza, con il resto del file).
+            // ENGLISH: JPEG without EOI with all the blocks read: the rest is not sent and EOI closes it,
+            //          as the decoder does on its own (it used to go without, with the rest of the file).
+            if (fino === b.length) { if (tratti) out.push(FINE_JPEG); break; }
             i = j;
         }
     }
     jpegIcc(b, out, icc);
     return concat(out);
+};
+
+// =============================================================================================
+// ITALIANO: DOVE FINISCONO DAVVERO I DATI COMPRESSI DI UN JPEG
+//           I dati compressi di una scansione non hanno una misura scritta: chi disegna
+//           (libjpeg-turbo, quella di Chromium) legge i codici di Huffman finche' non ha tutti i
+//           blocchi della scansione (o dell'intervallo prima di una ripartenza RSTn) e poi salta,
+//           senza errori, i byte che restano fino al marcatore dopo. Li' puo' viaggiare un testo:
+//           prima di EOI, prima di un RSTn, fra due scansioni di un progressivo, o in fondo a un
+//           JPEG senza EOI. Qui le scansioni si leggono davvero, come fa libjpeg-turbo, senza
+//           ricostruire i pixel: base ed estesa (SOF0, SOF1) e progressiva (SOF2, anche il
+//           raffinamento), con le ripartenze. Quello che resta dopo l'ultimo blocco non parte; le
+//           foto normali partono identiche byte per byte (qualche vecchio programma lascia un byte
+//           00 prima di EOI: chi disegna lo salta, qui non parte). Se qualcosa non torna (tabella mancante o
+//           sbagliata, codice non valido, dati che finiscono prima dei blocchi, ripartenza mancante
+//           o fuori posto, codifica aritmetica o senza perdita, altezza scritta dopo con DNL, foto
+//           oltre il tetto di lavoro) da li' in poi si copia come prima: tutto fino al marcatore dopo.
+// ENGLISH: WHERE A JPEG'S COMPRESSED DATA REALLY ENDS
+//          A scan's compressed data has no written size: the decoder (libjpeg-turbo, Chromium's)
+//          reads the Huffman codes until it has all the blocks of the scan (or of the interval
+//          before a restart RSTn) and then skips, with no error, the bytes left up to the next
+//          marker. A text can travel there: before EOI, before an RSTn, between two scans of a
+//          progressive JPEG, or at the end of a JPEG without EOI. Here the scans are really read,
+//          as libjpeg-turbo does, without rebuilding the pixels: baseline and extended (SOF0,
+//          SOF1) and progressive (SOF2, refinement included), with the restarts. What is left
+//          after the last block is not sent; normal photos go byte for byte identical (some old
+//          programs leave a 00 byte before EOI: the decoder skips it, here it is not sent). If anything
+//          does not add up (missing or wrong table, invalid code, data ending before the blocks,
+//          missing or misplaced restart, arithmetic or lossless coding, height written later with
+//          DNL, photo over the work cap) from there on it is copied as before: all up to the next
+//          marker.
+// =============================================================================================
+
+// ITALIANO: il segno "da qui non si sa leggere: si copia come prima".
+// ENGLISH: the mark "this cannot be read from here on: copy as before".
+const NON_SO = { nonSo: true };
+// ITALIANO: tetto al lavoro (blocchi letti in tutte le scansioni, circa 300 megapixel in 4:2:0 con
+//           dieci scansioni) e alla memoria dello stato del raffinamento (8 byte per blocco).
+// ENGLISH: cap on the work (blocks read in all the scans, about 300 megapixels in 4:2:0 with ten
+//          scans) and on the memory of the refinement state (8 bytes per block).
+const LAVORO_JPEG = 1 << 25;
+const BLOCCHI_STATO_JPEG = 1 << 22;
+const FINE_JPEG = new Uint8Array([0xFF, 0xD9]);
+
+type JpegHuff = { veloce: Int32Array; max: Int32Array; scarto: Int32Array; valori: Uint8Array };
+type JpegComp = { id: number; h: number; v: number; bw: number; bh: number; nonZero: Uint32Array | null };
+type JpegLettura = {
+    attiva: boolean;                    // false = si copia come prima / copy as before
+    sof: number;                        // 0 = nessun SOF ancora / no SOF yet
+    x: number; y: number; hmax: number; vmax: number;
+    comps: JpegComp[];
+    tabelle: (Uint8Array | null)[];     // DHT: 0-3 DC, 4-7 AC (16 conteggi + simboli / 16 counts + symbols)
+    ri: number;                         // DRI: blocchi MCU fra due ripartenze / MCUs between two restarts
+    lavoro: number;
+};
+const nuovaLetturaJpeg = (): JpegLettura => ({
+    attiva: true, sof: 0, x: 0, y: 0, hmax: 1, vmax: 1, comps: [], tabelle: new Array(8).fill(null), ri: 0, lavoro: 0,
+});
+
+// ITALIANO: tabella di Huffman di una DHT, con i controlli di libjpeg-turbo (jpeg_make_d_derived_tbl):
+//           un codice tutto a 1 o un codice che non ci sta nella sua lunghezza fanno fermare chi
+//           disegna; un simbolo DC oltre 15 anche. Tabella veloce a 9 bit: (lunghezza << 8) | simbolo.
+// ENGLISH: Huffman table of a DHT, with libjpeg-turbo's checks (jpeg_make_d_derived_tbl): an all-ones
+//          code or a code that does not fit its length make the decoder stop; a DC symbol over 15
+//          too. 9-bit fast table: (length << 8) | symbol.
+const tabellaJpeg = (t: Uint8Array, dc: boolean): JpegHuff => {
+    const valori = t.subarray(16);
+    const max = new Int32Array(17).fill(-1), scarto = new Int32Array(17), veloce = new Int32Array(512);
+    let codice = 0, k = 0;
+    for (let l = 1; l <= 16; l++) {
+        const c = t[l - 1];
+        scarto[l] = k - codice;
+        for (let j = 0; j < c; j++, k++, codice++) {
+            if (l <= 9) { const da = codice << (9 - l); veloce.fill((l << 8) | valori[k], da, da + (1 << (9 - l))); }
+        }
+        if (c && codice >= 1 << l) throw NON_SO;
+        if (c) max[l] = codice - 1;
+        codice <<= 1;
+    }
+    if (dc) for (const s of valori) if (s > 15) throw NON_SO;
+    return { veloce, max, scarto, valori };
+};
+
+// ITALIANO: lettore di bit dal piu' significativo, come libjpeg: FF 00 e' un byte FF (anche dopo altri
+//           FF); un FF seguito da altro e' un marcatore e i dati finiscono li'. `fini` = dove finisce,
+//           nel file, ognuno degli ultimi byte caricati (il loro 00 compreso).
+// ENGLISH: bit reader, most significant bit first, as libjpeg: FF 00 is an FF byte (also after other
+//          FFs); an FF followed by anything else is a marker and the data ends there. `fini` = where
+//          each of the last bytes loaded ends in the file (its 00 included).
+class LettoreJpeg {
+    d: Uint8Array; p: number; lim: number; buf = 0; n = 0; caricati = 0; finiti = false;
+    fini = new Int32Array(8);
+    constructor(d: Uint8Array, da: number, lim: number) { this.d = d; this.p = da; this.lim = lim; }
+    carica(): void {
+        while (this.n <= 23 && !this.finiti) {
+            if (this.p >= this.lim) { this.finiti = true; break; }
+            const c = this.d[this.p];
+            let dopo = this.p + 1;
+            if (c === 0xFF) {
+                while (dopo < this.lim && this.d[dopo] === 0xFF) dopo++;
+                if (dopo >= this.lim || this.d[dopo] !== 0) { this.finiti = true; break; }
+                dopo++;
+            }
+            this.p = dopo;
+            this.buf = ((this.buf & ((1 << this.n) - 1)) << 8) | c;
+            this.n += 8;
+            this.fini[this.caricati++ & 7] = dopo;
+        }
+    }
+    bits(k: number): number {
+        if (k === 0) return 0;
+        if (this.n < k) { this.carica(); if (this.n < k) throw NON_SO; }
+        this.n -= k;
+        return (this.buf >>> this.n) & ((1 << k) - 1);
+    }
+    salta(k: number): void { while (k > 16) { this.bits(16); k -= 16; } this.bits(k); }
+    simbolo(h: JpegHuff): number {
+        if (this.n < 9) this.carica();
+        const e = this.n >= 9 ? h.veloce[(this.buf >>> (this.n - 9)) & 511] : h.veloce[(this.buf << (9 - this.n)) & 511];
+        if (e && e >> 8 <= this.n) { this.n -= e >> 8; return e & 255; }
+        let codice = 0;
+        for (let l = 1; l <= 16; l++) {
+            codice = (codice << 1) | this.bits(1);
+            if (codice <= h.max[l]) return h.valori[codice + h.scarto[l]];
+        }
+        throw NON_SO;
+    }
+    // ITALIANO: dove finisce, nel file, l'ultimo byte di cui si e' usato almeno un bit (`da` se nessuno).
+    // ENGLISH: where the last byte with at least one bit used ends in the file (`da` if none).
+    fine(da: number): number {
+        const usati = this.caricati * 8 - this.n;
+        return usati === 0 ? da : this.fini[(((usati + 7) >> 3) - 1) & 7];
+    }
+}
+
+const bitAccesi = (x: number): number => {
+    x = x - ((x >>> 1) & 0x55555555);
+    x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+    return Math.imul((x + (x >>> 4)) & 0x0F0F0F0F, 0x01010101) >>> 24;
+};
+// ITALIANO: i bit da `da` ad `a` (compresi) di una parola di 32 bit.
+// ENGLISH: bits `da` to `a` (included) of a 32-bit word.
+const tratto32 = (da: number, a: number): number => da > a ? 0 : (a >= 31 ? -1 : (1 << (a + 1)) - 1) & ~((1 << da) - 1);
+
+// ITALIANO: le parti che servono a leggere le scansioni: DHT, DRI, SOF. Le altre non cambiano niente.
+// ENGLISH: the parts needed to read the scans: DHT, DRI, SOF. The others change nothing.
+const jpegParte = (st: JpegLettura, b: Uint8Array, m: number, i: number, end: number): void => {
+    if (m === 0xC4) {
+        let p = i + 4;
+        while (p < end) {
+            if (p + 17 > end || b[p] >> 4 > 1 || (b[p] & 15) > 3) throw NON_SO;
+            let quanti = 0;
+            for (let l = 1; l <= 16; l++) quanti += b[p + l];
+            if (quanti > 256 || p + 17 + quanti > end) throw NON_SO;
+            st.tabelle[(b[p] >> 4) * 4 + (b[p] & 15)] = b.slice(p + 1, p + 17 + quanti);
+            p += 17 + quanti;
+        }
+    } else if (m === 0xDD) {
+        if (end - i !== 6) throw NON_SO;
+        st.ri = (b[i + 4] << 8) | b[i + 5];
+    } else if (m === 0xCC || (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8)) {
+        // ITALIANO: solo Huffman base, esteso e progressivo, e un solo SOF.
+        // ENGLISH: only Huffman baseline, extended and progressive, and a single SOF.
+        if (st.sof || m > 0xC2) throw NON_SO;
+        if (end - i < 10) throw NON_SO;
+        const nf = b[i + 9];
+        if (nf < 1 || nf > 4 || end - i !== 10 + 3 * nf) throw NON_SO;
+        st.y = (b[i + 5] << 8) | b[i + 6];
+        st.x = (b[i + 7] << 8) | b[i + 8];
+        if (!st.x || !st.y) throw NON_SO;
+        for (let k = 0; k < nf; k++) {
+            const id = b[i + 10 + 3 * k], h = b[i + 11 + 3 * k] >> 4, v = b[i + 11 + 3 * k] & 15;
+            if (h < 1 || h > 4 || v < 1 || v > 4 || st.comps.some(c => c.id === id)) throw NON_SO;
+            st.comps.push({ id, h, v, bw: 0, bh: 0, nonZero: null });
+            st.hmax = Math.max(st.hmax, h); st.vmax = Math.max(st.vmax, v);
+        }
+        for (const c of st.comps) {
+            c.bw = Math.ceil(st.x * c.h / (st.hmax * 8));
+            c.bh = Math.ceil(st.y * c.v / (st.vmax * 8));
+        }
+        st.sof = m;
+    }
+};
+
+// ITALIANO: legge una scansione (intestazione SOS in `testa`, dati da `da` fino a `fino`, il marcatore
+//           dopo o la fine del file) e restituisce i tratti del file da mandare: i dati usati di ogni
+//           intervallo e i suoi RSTn. Lancia NON_SO se qualcosa non torna.
+// ENGLISH: reads one scan (SOS header at `testa`, data from `da` up to `fino`, the next marker or the
+//          end of the file) and returns the stretches of the file to send: the data used by each
+//          interval and its RSTn. Throws NON_SO if anything does not add up.
+const jpegScansione = (st: JpegLettura, b: Uint8Array, testa: number, da: number, fino: number): number[] => {
+    const ns = b[testa + 4];
+    if (!st.sof || ns < 1 || ns > 4 || da - testa !== 8 + 2 * ns) throw NON_SO;
+    const prog = st.sof === 0xC2;
+    const ss = b[da - 3], se = b[da - 2], ah = b[da - 1] >> 4, al = b[da - 1] & 15;
+    if (prog) {
+        if (ss === 0 ? se !== 0 : se < ss || se > 63 || ns !== 1) throw NON_SO;
+        if ((ah !== 0 && al !== ah - 1) || al > 13) throw NON_SO;
+    } else if (ss !== 0 || se !== 63 || ah !== 0 || al !== 0) throw NON_SO;
+    const tavola = (n: number, dc: boolean): JpegHuff => {
+        const t = n < 4 ? st.tabelle[(dc ? 0 : 4) + n] : null;
+        if (!t) throw NON_SO;
+        return tabellaJpeg(t, dc);
+    };
+    const comps: JpegComp[] = [], dc: JpegHuff[] = [], ac: JpegHuff[] = [];
+    let perMcu = 0;
+    for (let k = 0; k < ns; k++) {
+        const c = st.comps.find(x => x.id === b[testa + 5 + 2 * k]);
+        if (!c || comps.includes(c)) throw NON_SO;
+        comps.push(c);
+        const t = b[testa + 6 + 2 * k];
+        if (ss === 0 && ah === 0) dc.push(tavola(t >> 4, true));
+        if (se > 0) ac.push(tavola(t & 15, false));
+        perMcu += ns === 1 ? 1 : c.h * c.v;
+    }
+    if (perMcu > 10) throw NON_SO;
+    const totale = ns === 1 ? comps[0].bw * comps[0].bh : Math.ceil(st.x / (8 * st.hmax)) * Math.ceil(st.y / (8 * st.vmax));
+    st.lavoro += totale * perMcu;
+    if (st.lavoro > LAVORO_JPEG) throw NON_SO;
+    // ITALIANO: progressivo, coefficienti AC: quali sono gia' diversi da zero in ogni blocco (64 bit),
+    //           perche' il raffinamento legge un bit di correzione per ognuno di loro.
+    // ENGLISH: progressive, AC coefficients: which are already non-zero in each block (64 bits),
+    //          since the refinement reads one correction bit for each of them.
+    let nz: Uint32Array | null = null;
+    if (prog && ss > 0) {
+        const c = comps[0];
+        if (c.bw * c.bh > BLOCCHI_STATO_JPEG) throw NON_SO;
+        if (!c.nonZero) c.nonZero = new Uint32Array(c.bw * c.bh * 2);
+        nz = c.nonZero;
+    }
+    const tratti: number[] = [];
+    const tieni = (x: number, y: number): void => {
+        if (tratti.length && tratti[tratti.length - 1] === x) tratti[tratti.length - 1] = y;
+        else if (y > x) tratti.push(x, y);
+    };
+    let inizio = da, fatti = 0, intervallo = 0;
+    while (true) {
+        const r = new LettoreJpeg(b, inizio, fino);
+        const finoA = st.ri > 0 ? Math.min(totale, fatti + st.ri) : totale;
+        let eobrun = 0;
+        for (; fatti < finoA; fatti++) {
+            if (!prog) {
+                // ITALIANO: base: per ogni blocco il DC e poi gli AC fino a EOB, come decode_mcu di libjpeg.
+                // ENGLISH: baseline: for each block the DC and then the ACs up to EOB, as libjpeg's decode_mcu.
+                for (let q = 0; q < ns; q++) {
+                    const c = comps[q], n = ns === 1 ? 1 : c.h * c.v;
+                    for (let blocco = 0; blocco < n; blocco++) {
+                        r.bits(r.simbolo(dc[q]));
+                        for (let k = 1; k < 64; k++) {
+                            const rs = r.simbolo(ac[q]), s = rs & 15;
+                            if (s) { k += rs >> 4; r.bits(s); }
+                            else { if (rs !== 0xF0) break; k += 15; }
+                        }
+                    }
+                }
+            } else if (ss === 0) {
+                // ITALIANO: progressivo, DC: primo passaggio (codice + bit) o raffinamento (un bit).
+                // ENGLISH: progressive, DC: first pass (code + bits) or refinement (one bit).
+                for (let q = 0; q < ns; q++) {
+                    const n = ns === 1 ? 1 : comps[q].h * comps[q].v;
+                    for (let blocco = 0; blocco < n; blocco++) r.bits(ah === 0 ? r.simbolo(dc[q]) : 1);
+                }
+            } else if (ah === 0) {
+                // ITALIANO: progressivo, AC primo passaggio (decode_mcu_AC_first), con le serie di EOB.
+                // ENGLISH: progressive, AC first pass (decode_mcu_AC_first), with the EOB runs.
+                if (eobrun > 0) { eobrun--; continue; }
+                for (let k = ss; k <= se; k++) {
+                    const rs = r.simbolo(ac[0]), run = rs >> 4, s = rs & 15;
+                    if (s) {
+                        k += run;
+                        if (k > se) throw NON_SO;
+                        r.bits(s);
+                        nz![2 * fatti + (k >> 5)] |= 1 << (k & 31);
+                    } else if (run === 15) k += 15;
+                    else { eobrun = (1 << run) + r.bits(run) - 1; break; }
+                }
+            } else {
+                // ITALIANO: progressivo, AC raffinamento (decode_mcu_AC_refine): un bit di correzione
+                //           per ogni coefficiente gia' diverso da zero che si attraversa.
+                // ENGLISH: progressive, AC refinement (decode_mcu_AC_refine): one correction bit for
+                //          each already non-zero coefficient crossed.
+                let k = ss;
+                if (eobrun === 0) {
+                    for (; k <= se; k++) {
+                        const rs = r.simbolo(ac[0]), s = rs & 15;
+                        let run = rs >> 4;
+                        if (s) { if (s !== 1) throw NON_SO; r.bits(1); }
+                        else if (run !== 15) { eobrun = (1 << run) + r.bits(run); break; }
+                        do {
+                            if ((nz![2 * fatti + (k >> 5)] >>> (k & 31)) & 1) r.bits(1);
+                            else if (--run < 0) break;
+                            k++;
+                        } while (k <= se);
+                        if (s) {
+                            if (k > se) throw NON_SO;
+                            nz![2 * fatti + (k >> 5)] |= 1 << (k & 31);
+                        }
+                    }
+                }
+                if (eobrun > 0) {
+                    r.salta(bitAccesi(nz![2 * fatti] & tratto32(k, Math.min(se, 31)))
+                        + bitAccesi(nz![2 * fatti + 1] & tratto32(Math.max(k, 32) - 32, se - 32)));
+                    eobrun--;
+                }
+            }
+        }
+        const usata = r.fine(inizio);
+        tieni(inizio, usata);
+        if (fatti >= totale) return tratti;
+        // ITALIANO: il prossimo marcatore, come next_marker di libjpeg (FF 00 non lo e'): deve essere
+        //           la ripartenza col numero giusto.
+        // ENGLISH: the next marker, as libjpeg's next_marker (FF 00 is not one): it must be the restart
+        //          with the right number.
+        let q = usata, m = -1;
+        while (q < fino) {
+            if (b[q] !== 0xFF) { q++; continue; }
+            let w = q + 1;
+            while (w < b.length && b[w] === 0xFF) w++;
+            if (w >= b.length) break;
+            if (b[w] === 0x00) { q = w + 1; continue; }
+            m = b[w]; q = w;
+            break;
+        }
+        if (m !== (0xD0 | (intervallo & 7))) throw NON_SO;
+        tieni(q - 1, q + 1);
+        inizio = q + 1;
+        intervallo++;
+    }
 };
 
 // =============================================================================================
