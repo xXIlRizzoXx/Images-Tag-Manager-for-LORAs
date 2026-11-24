@@ -1,7 +1,17 @@
 # Stato di sviluppo — Images Tag Manager for LORAs
 
-**Ultimo aggiornamento:** 23 novembre 2026
-**Versione attuale:** 2.0.3, pubblicata il 17 novembre 2026 (Latest, con installer, portable .exe e portable .zip), dopo il debug del 14 novembre e le prove dal vivo del 17 novembre sulla versione installata. Le correzioni del 19 e del 23 novembre (traguardi 121 e 122) sono nel codice, gia' con il numero 2.0.4, ma non ancora in una versione compilata e pubblicata. Prima c'era la 2.0.2 (26 ottobre 2026). Prima c'era la 2.0.1 (21 ottobre 2026). Prima di quella pubblicazione la storia del repository e' stata riscritta per togliere un indirizzo e-mail personale da 35 commit vecchi: tutti gli hash da febbraio in poi sono cambiati.
+**Ultimo aggiornamento:** 24 novembre 2026
+**Versione attuale:** 2.0.3, pubblicata il 17 novembre 2026 (Latest, con installer, portable .exe e portable .zip), dopo il debug del 14 novembre e le prove dal vivo del 17 novembre sulla versione installata. Le correzioni del 19, del 23 e del 24 novembre (traguardi 121, 122 e 123) sono nel codice, gia' con il numero 2.0.4, ma non ancora in una versione compilata e pubblicata. Prima c'era la 2.0.2 (26 ottobre 2026). Prima c'era la 2.0.1 (21 ottobre 2026). Prima di quella pubblicazione la storia del repository e' stata riscritta per togliere un indirizzo e-mail personale da 35 commit vecchi: tutti gli hash da febbraio in poi sono cambiati.
+Novità dopo la 2.0.4 nel codice (traguardo 123, 24 novembre 2026): **quarto giro di debug, sempre versione 2.0.4, non ancora compilata.**
+Una nuova ricerca in tutto il programma ha trovato 12 segnalazioni, unite in 11 difetti, tutti confermati da tre
+verificatori e corretti con la loro prova; poi due passate sui 7 difetti che i revisori hanno trovato nelle
+correzioni stesse. 18 correzioni in 6 commit. Il recupero dopo un crash funziona anche quando le foto della
+cartella sono già aperte o una sottocartella si sta ancora importando, non propone recuperi finti e non
+cancella il backup della sessione in corso; dopo un crollo della pagina un avviso spiega come riavere le
+modifiche. Una seconda X durante l'esportazione non lascia un dataset.zip vuoto; Ctrl+Z dopo aver svuotato la
+galleria rimette trigger ed elenco dei tag; i JPEG mandati a Google sono ripuliti anche in fondo ai dati
+compressi; niente falso avviso dell'estensione di Claude per le fine riga; la memoria del browser piena non
+manda più in errore; la barra del titolo mostra la versione. 335 file di prove automatiche, tutti verdi.
 Novità 2.0.4 (traguardo 122, 23 novembre 2026): **problemi noti corretti, versione 2.0.4 pronta nel codice, non ancora pubblicata.**
 Corretti tutti i difetti rimasti aperti dopo il terzo giro di debug, più quelli che i revisori hanno trovato
 nelle correzioni stesse: 28 correzioni in 13 commit, ognuna con la sua prova, ricontrollate da cinque
