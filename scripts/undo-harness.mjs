@@ -148,6 +148,18 @@ testi.push('const effettoElenco = ' + (elencoEffetto || '() => { }') + ';');
 //          its place: the previous code did not have it, and then it does not run.
 const domandaEffetto = effetto('    }, [confirmDialog]);');
 testi.push('const effettoDomanda = ' + (domandaEffetto || '() => { }') + ';');
+// ITALIANO: l'attesa del disegno (aspettaDisegno) e l'effetto che la chiude a ogni disegno, usati dal gestore
+//           MCP per fare di ogni cambio delle trigger un passo suo: il codice di prima non li aveva, e allora
+//           non ci sono.
+// ENGLISH: the wait for the redraw (aspettaDisegno) and the effect that ends it at every redraw, used by the
+//          MCP handler to make every trigger change a step of its own: the previous code did not have them,
+//          and then they are not there.
+const attesaDisegno = ritaglia('    const aspettaDisegno = () => new Promise<void>(ok => {', /\r?\n    \}\);\r?\n/g);
+export const haAttesaDisegno = Boolean(attesaDisegno);
+const iGiroDisegno = sorgente.indexOf(', [giroDisegno]);');
+const disegnoEffetto = iGiroDisegno < 0 ? '' : sorgente.slice(sorgente.lastIndexOf('    useLayoutEffect(', iGiroDisegno) + '    useLayoutEffect('.length, iGiroDisegno);
+if (attesaDisegno) testi.push(attesaDisegno);
+testi.push('const effettoDisegno = ' + (disegnoEffetto || '() => { }') + ';');
 const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedForBulk', 'stagedBulkTags', 'globalTriggers',
     'setImages', 'setHistory', 'setHistoryIndex', 'setToast', 'setSelectedImageId', 'setStagedBulkTags',
     'setSaveCloseDialog', 'setConfirmDialog', 'setIsSaving', 'setImportProgress',
@@ -181,10 +193,13 @@ const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedF
     'segnaPassoNuovo',
     // ITALIANO: e quella che porta il segno nelle foto copiate dentro la cronologia (le gemelle allineate al Salva).
     // ENGLISH: and the one that carries the mark into photos copied inside the history (the twins synced on Save).
-    'portaSegno'];
+    'portaSegno',
+    // ITALIANO: l'attesa del disegno: chi aspetta e il contatore dei disegni chiesti.
+    // ENGLISH: the wait for the redraw: who is waiting and the counter of the requested redraws.
+    'attesaDisegnoRef', 'setGiroDisegno'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...Object.keys(PEZZI), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport', 'effettoSelezione', 'effettoElenco', 'effettoDomanda',
-    ...(visualizzatore ? ['effettoVisualizzatore'] : []), ...(conferma ? ['confermaSovrascrittura'] : []),
+    'effettoDisegno', ...(attesaDisegno ? ['aspettaDisegno'] : []), ...(visualizzatore ? ['effettoVisualizzatore'] : []), ...(conferma ? ['confermaSovrascrittura'] : []),
     ...(haTreScelte ? ['handleSaveAndCloseProject', 'handleDiscardAndClose', 'handleCancelClose'] : [])].join(', ') + ' };');
 
 // ITALIANO: la ricarica di una foto ritoccata fuori (l'effetto su [selectedImageId, t] di App.tsx): il
@@ -231,6 +246,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
     const stato = {
         images: [], history: [], historyIndex: -1, selectedImageId: null, selectedForBulk: [], stagedBulkTags: [],
         globalTriggers: trigger, saveCloseDialog: { isOpen: false }, confirmDialog: { isOpen: false }, customProjectTags: elenco,
+        giroDisegno: 0,
     };
     // ITALIANO: `eventi` = in ordine, i valori dati a setIsSaving ('salvando') e a setImportProgress ('barra').
     // ENGLISH: `eventi` = in order, the values given to setIsSaving ('salvando') and setImportProgress ('barra').
@@ -244,7 +260,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         customProjectTagsRef: { current: elenco }, customTagsHistoryRef: { current: [] }, elencoRegistratoRef: { current: elenco },
         domandaSovrascritturaRef: { current: null }, confirmDialogRef: { current: stato.confirmDialog }, chiusuraInScritturaRef: { current: false },
         isSavingRef: { current: false }, chiusuraFinestraRef: { current: false },
-        txtAllImportRef: { current: new Map() }, tagDelleTriggerRef: { current: new WeakMap() } };
+        txtAllImportRef: { current: new Map() }, tagDelleTriggerRef: { current: new WeakMap() }, attesaDisegnoRef: { current: [] } };
     r.refs = refs;
     const coda = [];
     let programmato = false;
@@ -257,7 +273,13 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
             const primaAperta = stato.selectedImageId;
             const primaElenco = stato.customProjectTags;
             const primaDomanda = stato.confirmDialog;
+            const primoGiro = stato.giroDisegno;
             for (const [k, v] of coda.splice(0)) stato[k] = typeof v === 'function' ? v(stato[k]) : v;
+            // ITALIANO: come in React, gli effetti di disegno (useLayoutEffect) prima degli altri; chi aspettava
+            //           il disegno riparte dopo, in un microtask, a gruppo finito.
+            // ENGLISH: as in React, the layout effects (useLayoutEffect) before the others; whoever waited for the
+            //          redraw starts again later, in a microtask, once the batch is over.
+            if (stato.giroDisegno !== primoGiro) render().effettoDisegno();
             if (stato.images !== primaImmagini) {
                 // ITALIANO: gli effetti su [images], nell'ordine di App.tsx: cronologia, poi imagesRef.
                 // ENGLISH: the effects on [images], in App.tsx order: history, then imagesRef.
@@ -302,7 +324,8 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         // ENGLISH: like chiudiFinestraSeRichiesto: the window closes only if the question came from the X.
         refs.isSavingRef, () => { if (!refs.chiusuraFinestraRef.current) return; refs.chiusuraFinestraRef.current = false; r.finestreChiuse++; },
         refs.chiusuraFinestraRef, C.hasTagIgnoringCase,
-        H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef, H.segnaPassoNuovo, H.portaSegno));
+        H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef, H.segnaPassoNuovo, H.portaSegno,
+        refs.attesaDisegnoRef, imposta('giroDisegno')));
     // ITALIANO: il montaggio (galleria vuota), poi l'import.
     // ENGLISH: the mount (empty gallery), then the import.
     render().effettoCronologia();
