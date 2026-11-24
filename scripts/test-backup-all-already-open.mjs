@@ -33,6 +33,7 @@
    rules of src/utils/tagBackup.ts and src/utils/closeGuard.ts are run. */
 
 import * as esbuild from 'esbuild';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { creaControlli } from './main-harness.mjs';
@@ -239,6 +240,168 @@ console.log('\n--- caso R2: crash con ds; alla ripartenza 10_face e 20_body rifa
     dice('...nemmeno dopo la scrittura del backup un secondo dopo', null, riepilogoDi(app2, unSecondoDopo(app2), madre()));
     dice('...e le modifiche fatte a mano restano nel backup (10_face e 20_body)', [2, 2],
         [(riepilogoDi(app2, app2.backup(), sotto('10_face', ['a1.png', 'a2.png'])) || {}).n, (riepilogoDi(app2, app2.backup(), sotto('20_body', ['b1.png', 'b2.png'])) || {}).n]);
+}
+
+// ITALIANO: il riepilogo VERO (calculateImportSummary di src/App.tsx con makeBackupKeyer), come in
+//           test-backup-ask.mjs, con le foto in memoria dell'app finta (imagesRef). Il riepilogo di
+//           app.conferma (import-harness) non toglie il backup vivo: cosi' il caso R1 prova anche la
+//           guardia di confermaImport, per un riepilogo calcolato prima.
+// ENGLISH: the REAL summary (src/App.tsx's calculateImportSummary with makeBackupKeyer), as in
+//          test-backup-ask.mjs, with the fake app's photos in memory (imagesRef). app.conferma's summary
+//          (import-harness) does not drop the live backup: so case R1 also tests confermaImport's guard,
+//          for a summary computed earlier.
+const sorgenteApp = fs.readFileSync(path.join(radice, 'src/App.tsx'), 'utf8');
+const ritagliaApp = (intestazione, chiusura) => {
+    const inizio = sorgenteApp.indexOf(intestazione);
+    chiusura.lastIndex = Math.max(inizio, 0);
+    const fine = inizio < 0 ? null : chiusura.exec(sorgenteApp);
+    if (!fine) { console.log('NO  non trovato in src/App.tsx: ' + intestazione.trim()); process.exit(1); }
+    return sorgenteApp.slice(inizio, fine.index + fine[0].length);
+};
+const codiceRiepilogo = (await esbuild.transform(ritagliaApp('const makeBackupKeyer = ', /\r?\n\};\r?\n/g) + '\n' +
+    ritagliaApp('    const calculateImportSummary = (', /\r?\n    \};\r?\n/g), { loader: 'ts' })).code;
+const riepilogoVero = (app, grezzo, d) => {
+    let stato = null;
+    new Function('makeFolderKeyer', 'setImportSummary', 'recuperoDellImport', 'localStorage', 'BACKUP_KEY_SEP', 'imagesRef', codiceRiepilogo + '\nreturn calculateImportSummary;')(
+        S.makeFolderKeyer, (v) => { stato = v; }, B.recuperoDellImport, { getItem: (k) => (k === 'tagBackup' ? grezzo : null) }, B.BACKUP_KEY_SEP, app.refs.imagesRef,
+    )(d.imgFiles, d.txtFiles, d.handle, d.folderOf, d.relPathOf, d.pathOf, d.cartellaRelOf);
+    return stato && stato.summary ? stato.summary : null;
+};
+// ITALIANO: le foto di 20_body ancora in arrivo: il loro import e' in corso (importInCorsoRef), non sono
+//           ancora in galleria e non hanno un id.
+// ENGLISH: 20_body's photos still on their way: their import is running (importInCorsoRef), they are not
+//          in the gallery yet and have no id.
+const inArrivo = (app) => {
+    const d = sotto('20_body', ['b1.png', 'b2.png']);
+    app.refs.importInCorsoRef.current = [{ progetto: 0, foto: d.imgFiles.map(f => ({ percorso: f.percorso, nome: f.name, cartella: d.handle,
+        dimensione: f.size, modificata: f.lastModified, lotto: '', cartellaImport: '20_body' })) }];
+};
+// ITALIANO: l'import di 20_body finisce, il backup si riscrive un secondo dopo, poi si riapre ds.
+// ENGLISH: 20_body's import ends, the backup is rewritten one second later, then ds is reopened.
+const finisceEPoiDs = async (app) => {
+    app.refs.importInCorsoRef.current = [];
+    await app.conferma(sotto('20_body', ['b1.png', 'b2.png']), true);
+    const app3 = creaApp({ iniziali: app.images, backup: unSecondoDopo(app) });
+    const annunciate = (riepilogoDi(app3, app3.backup(), madre()) || {}).n;
+    app3.riepilogoRiaperto = null;
+    await app3.conferma(madre(), true);
+    if (app3.riepilogoRiaperto) await app3.render(madre(), app3.riepilogoRiaperto.summary).confermaImport(true);
+    return { app3, annunciate };
+};
+
+// ITALIANO: ds aperta mentre 20_body si sta ancora importando: le foto di 20_body contano come «gia' aperte»
+//           ma senza id, e non si considerano. Prima la sorgente di ds usciva intera dal backup, con dentro le
+//           modifiche non salvate di b1 e b2: finito l'import di 20_body, riaprendo ds non tornava niente.
+//           Ora escono solo le voci delle foto considerate (a1 e a2); quelle di b1 e b2 restano recuperabili.
+// ENGLISH: ds opened while 20_body is still being imported: 20_body's photos count as "already open" but
+//          with no id, and are not considered. ds's source used to leave the backup whole, with b1's and b2's
+//          unsaved edits in it: once 20_body's import ended, reopening ds brought nothing back. Now only the
+//          considered photos' entries (a1 and a2) leave; b1's and b2's stay recoverable.
+console.log('\n--- caso P1: crash con ds; 10_face rifatta a mano; ds aperta mentre 20_body si importa ancora ---');
+{
+    const grezzo = await crash(madre(), 'ds');
+    const app = creaApp({ backup: grezzo });
+    await app.conferma(sotto('10_face', ['a1.png', 'a2.png']), true);
+    app.images = app.images.map(i => ({ ...i, tags: [...i.tags, 'mio'] }));
+    app.refs.imagesRef.current = app.images;
+    const app2 = creaApp({ iniziali: app.images, backup: unSecondoDopo(app) });
+    inArrivo(app2);
+    dice('premessa: aprendo ds il riepilogo annuncia 4 foto', 4, (riepilogoDi(app2, app2.backup(), madre()) || {}).n);
+    app2.riepilogoRiaperto = null;
+    await app2.conferma(madre(), true);
+    dice('«Importa»: solo «gia\' aperte», nessun riepilogo riaperto, 10_face tiene le sue modifiche', [[giaAperte(4), 'info'], null, []],
+        [app2.ultimo(), app2.riepilogoRiaperto, conIlTag(app2)]);
+    dice('...le modifiche di b1 e b2 restano nel backup: ds annuncia ancora 2 foto', 2, (riepilogoDi(app2, app2.backup(), madre()) || {}).n);
+    const { app3, annunciate } = await finisceEPoiDs(app2);
+    dice('finito l\'import di 20_body, riaprendo ds il riepilogo annuncia 2 foto', 2, annunciate);
+    dice('...«Importa» rimette b1 e b2, a1 e a2 tengono le loro modifiche', [['b1.png', 'b2.png'], [restituite(2) + ' · ' + giaAperte(4), 'success'], ['a1.png', 'a2.png']],
+        [conIlTag(app3), app3.ultimo(), app3.images.filter(i => i.tags.includes('mio')).map(i => i.file.name).sort()]);
+    dice('...e poi ds non annuncia piu\' niente', null, riepilogoDi(app3, app3.backup(), madre()));
+}
+
+// ITALIANO: come P1 ma 10_face senza modifiche sue: il riepilogo si riapre con 2, «Importa» rimette a1 e a2.
+//           Prima toglieva la sorgente intera, con dentro anche b1 e b2.
+// ENGLISH: as P1 but 10_face with no edits of its own: the summary reopens with 2, "Import" puts a1 and a2
+//          back. It used to remove the whole source, b1 and b2 included.
+console.log('\n--- caso P2: come P1, ma 10_face senza modifiche sue ---');
+{
+    const grezzo = await crash(madre(), 'ds');
+    const app = creaApp({ backup: grezzo });
+    await app.conferma(sotto('10_face', ['a1.png', 'a2.png']), true);
+    const app2 = creaApp({ iniziali: app.images, backup: unSecondoDopo(app) });
+    inArrivo(app2);
+    app2.riepilogoRiaperto = null;
+    await app2.conferma(madre(), true);
+    dice('il riepilogo si riapre con 2 foto', 2, app2.riepilogoRiaperto && app2.riepilogoRiaperto.summary.recupero && app2.riepilogoRiaperto.summary.recupero.n);
+    if (app2.riepilogoRiaperto) await app2.render(madre(), app2.riepilogoRiaperto.summary).confermaImport(true);
+    dice('«Importa» sul riepilogo riaperto: tornano a1 e a2', [['a1.png', 'a2.png'], [restituite(2) + ' · ' + giaAperte(4), 'success']], [conIlTag(app2), app2.ultimo()]);
+    dice('...le modifiche di b1 e b2 restano nel backup: ds annuncia ancora 2 foto', 2, (riepilogoDi(app2, app2.backup(), madre()) || {}).n);
+    const { app3, annunciate } = await finisceEPoiDs(app2);
+    dice('finito l\'import di 20_body, riaprendo ds il riepilogo annuncia 2 foto', 2, annunciate);
+    dice('...«Importa» rimette b1 e b2 (a1 e a2 le avevano gia\')', [['a1.png', 'a2.png', 'b1.png', 'b2.png'], [restituite(2) + ' · ' + giaAperte(4), 'success']],
+        [conIlTag(app3), app3.ultimo()]);
+}
+// ITALIANO: con la casella tolta si scarta quello che il riepilogo ha annunciato (4 foto, anche b1 e b2): la
+//           sorgente esce intera, come nel caso C.
+// ENGLISH: with the box unticked what the summary announced is discarded (4 photos, b1 and b2 too): the source
+//          leaves whole, as in case C.
+console.log('\n--- caso P2b: come P2, ma con la casella tolta ---');
+{
+    const grezzo = await crash(madre(), 'ds');
+    const app = creaApp({ backup: grezzo });
+    await app.conferma(sotto('10_face', ['a1.png', 'a2.png']), true);
+    const app2 = creaApp({ iniziali: app.images, backup: unSecondoDopo(app) });
+    inArrivo(app2);
+    await app2.conferma(madre(), false);
+    dice('niente torna, solo «gia\' aperte», e ds non annuncia piu\' niente', [[], [giaAperte(4), 'info'], null],
+        [conIlTag(app2), app2.ultimo(), riepilogoDi(app2, app2.backup(), madre())]);
+}
+
+// ITALIANO: il riepilogo VERO non propone il recupero del backup vivo di questa sessione (la sorgente scritta da
+//           un lotto ancora in memoria), con la stessa regola di confermaImport. Prima mostrava la casella
+//           «Recupera...» e diceva che senza la spunta le modifiche venivano scartate: falso in tutte e due le
+//           direzioni, perche' «Importa» non recupera e non scarta niente.
+// ENGLISH: the REAL summary does not offer to recover this session's live backup (the source written by a batch
+//          still in memory), with the same rule as confermaImport. It used to show the "Recover..." box and say
+//          that unticked the edits were discarded: false both ways, since "Import" recovers and discards nothing.
+console.log('\n--- caso P3: stessa sessione, a.png sciolta poi la cartella F, modifiche su a e b: il riepilogo di F ---');
+{
+    const app1 = creaApp();
+    await app1.conferma(sciolte(['a.png']), true);
+    await app1.conferma(cartellaF(), true);
+    const modificate = app1.images.map(i => (i.file.name === 'a.png' || i.file.name === 'b.png') ? { ...i, tags: [...i.tags, 'mio'] } : i);
+    const st = memoria();
+    C.scriviBackupSubito(st, modificate, [], 'F', [], new Set());
+    const app2 = creaApp({ iniziali: modificate, backup: st.valore });
+    const r = riepilogoVero(app2, st.valore, cartellaF());
+    dice('il riepilogo di F non ha la casella del recupero', [true, null], [r !== null, r && r.recupero]);
+    for (const spunta of [false, true]) {
+        const app3 = creaApp({ iniziali: modificate, backup: st.valore });
+        app3.riepilogoRiaperto = null;
+        await app3.render(cartellaF(), r).confermaImport(spunta);
+        dice('(spunta ' + spunta + ') «Importa»: solo «gia\' aperte», backup identico, nessun riepilogo riaperto', [[giaAperte(3), 'info'], st.valore, null],
+            [app3.ultimo(), app3.backup(), app3.riepilogoRiaperto]);
+    }
+}
+console.log('\n--- caso P3b: F aperta intera, una modifica non salvata su b.png, F riaperta ---');
+{
+    const app1 = creaApp();
+    await app1.conferma(cartellaF(), true);
+    const modificate = app1.images.map(i => (i.file.name === 'b.png') ? { ...i, tags: [...i.tags, 'mio'] } : i);
+    const st = memoria();
+    C.scriviBackupSubito(st, modificate, [], 'F', [], new Set());
+    const app2 = creaApp({ iniziali: modificate, backup: st.valore });
+    const r = riepilogoVero(app2, st.valore, cartellaF());
+    dice('il riepilogo di F non ha la casella del recupero', [true, null], [r !== null, r && r.recupero]);
+    app2.riepilogoRiaperto = null;
+    await app2.render(cartellaF(), r).confermaImport(true);
+    dice('«Importa»: solo «gia\' aperte», backup identico', [[giaAperte(3), 'info'], st.valore], [app2.ultimo(), app2.backup()]);
+    // ITALIANO: controprova: lo stesso backup dopo un crash (lotto di una sessione precedente, nessuna foto in
+    //           memoria) si annuncia ancora: la regola non tocca il recupero vero.
+    // ENGLISH: counter-check: the same backup after a crash (batch of an earlier session, no photo in memory) is
+    //          still announced: the rule does not touch the real recovery.
+    const dopoCrash = st.valore.split('"lotto":"lotto').join('"lotto":"prima');
+    dice('controprova: dopo un crash lo stesso backup si annuncia ancora (1 foto)', 1, ((riepilogoVero(creaApp({ backup: dopoCrash }), dopoCrash, cartellaF()) || {}).recupero || {}).n);
 }
 
 process.exit(esito());

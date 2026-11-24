@@ -232,6 +232,21 @@ try {
         dice('[' + lingua + '] la casella del riepilogo chiama cosi\' la copia di sicurezza (premessa)', true, testoDi(lingua, 'importRecoverBackup').includes(copia));
         dice('[' + lingua + '] crashReloadNotice promette solo quello che era nella copia di sicurezza locale', true, testoDi(lingua, 'crashReloadNotice').includes(copia));
     }
+    // ITALIANO: l'avviso cita le due strade, con l'etichetta vera dei due bottoni di ogni lingua: la cartella con
+    //           «Carica Cartella» (loadFolder) e le foto singole con «Carica immagini» (loadImages). L'impronta di
+    //           un import senza cartella combacia solo con un altro import senza cartella: prima l'avviso diceva
+    //           solo «Carica Cartella», e chi aveva aperto le foto una per una le riapriva cosi' senza recupero.
+    // ENGLISH: the notice names both ways, with each language's real label of the two buttons: the folder with
+    //          "Load Folder" (loadFolder) and single photos with "Load images" (loadImages). A folder-less
+    //          import's fingerprint only matches another folder-less import: the notice used to say only "Load
+    //          Folder", and whoever had opened the photos one by one reopened them that way with no recovery.
+    for (const lingua of Object.keys(COPIA)) {
+        const avviso = testoDi(lingua, 'crashReloadNotice');
+        const cartella = testoDi(lingua, 'loadFolder'), immagini = testoDi(lingua, 'loadImages');
+        dice('[' + lingua + '] crashReloadNotice cita «' + cartella + '» e «' + immagini + '»', [true, true],
+            [cartella !== '' && avviso.includes(cartella), immagini !== '' && avviso.includes(immagini)]);
+        dice('[' + lingua + '] crashReloadNotice senza markdown', false, /\*\*|`|\[[^\]]*\]\(/.test(avviso));
+    }
 
     codice = esito();
     } finally {
