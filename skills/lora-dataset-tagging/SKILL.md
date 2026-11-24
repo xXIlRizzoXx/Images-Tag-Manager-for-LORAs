@@ -1,6 +1,6 @@
 ---
 name: lora-dataset-tagging
-description: Tag a LoRA training dataset (a character, creature, object or style) through the Images Tag Manager for LORAs MCP server. Use when the user asks to tag, caption or retag the photos open in Images Tag Manager, to "tag this character/subject", to clean up or make a dataset's tags consistent, or when the images-tag-manager MCP tools (list_photos, get_photo, add_tags, remove_tags, set_tags, list_project_tags) are available and the task is about tagging. Not for generating images or writing prompts.
+description: Tag a LoRA training dataset (a character, creature, object or style) through the Images Tag Manager for LORAs MCP server. Use when the user asks to tag, caption or retag the photos open in Images Tag Manager, to "tag this character/subject", to clean up or make a dataset's tags consistent, or when the images-tag-manager MCP tools (list_photos, get_photo, add_tags, remove_tags, set_tags, list_project_tags, add_trigger_words, remove_trigger_words) are available and the task is about tagging. Not for generating images or writing prompts.
 ---
 
 # Tagging a LoRA dataset with Images Tag Manager
@@ -13,6 +13,7 @@ You are tagging the photos the user has open in **Images Tag Manager for LORAs**
 - **A comma splits a tag.** In the `.txt` files the comma separates tags, so `"soft light, rim light"` becomes two tags. `remove_tags` splits the same way. Never put commas inside a tag; for a sentence caption (Flux-style) write it without commas or ask the user first.
 - **Tags are kept in alphabetical order** and duplicates that differ only in case are merged, keeping the spelling already there. Do not try to control the order.
 - **Trigger words** (shown by `list_photos` and `list_project_tags`) are always kept first and cannot be removed with `remove_tags`. Do not add them again as normal tags.
+- **You can set the trigger word yourself** with `add_trigger_words`, and take one away with `remove_trigger_words`. They work exactly like the program's **Global Trigger Words** box: the word goes first on every open photo (and on the photos opened later), the user can undo it with Ctrl+Z, and nothing is saved until **Save Changes**. With photos open, `remove_trigger_words` also removes that word from every photo that has it, even where the user typed it by hand, so remove only a trigger word you added in this session or one the user asked you to remove. A comma splits a trigger word in two here too.
 - **Filtered lists are recomputed at every call.** With `tags` or `untagged_only`, a photo you change may leave the list and shift the pages. Read *all* pages first, note the ids, then change tags.
 - `get_photo` returns the image resized to at most 1024 px, without hidden metadata. Fine details may be too small to read: if you are not sure, leave the tag out. Some formats (for example TIFF or HEIC) cannot be shown and `get_photo` answers with an error: skip those photos, do not tag them blind, and list them for the user at the end.
 - A photo marked `txt_unreadable` has a `.txt` the program could not read: Save will not write it. Tell the user instead of tagging it.
@@ -36,7 +37,7 @@ After looking at the photos and before writing any tag, tell the user in one or 
 Ask once per dataset. If the project already has trigger words or tags that name the subject, or the user already told you, do not ask again; just confirm in one line what you understood.
 
 ### 3. Agree on three things with the user (once, briefly)
-- **Trigger word**: is there one already (see `trigger_words`)? If not, should there be? Trigger words are set in the program by the user, not through MCP.
+- **Trigger word**: is there one already (see `trigger_words`)? If not, should there be? Suggest one (a short made-up word the base model does not know, for example `ohwx` or the character's name with a few extra letters) and, once the user agrees, set it yourself with `add_trigger_words` before tagging (never with `add_tags`: there it would be an ordinary tag, sorted with the others and not added to the photos opened later). Never replace or remove a trigger word the user set without asking.
 - **Model family**: booru-style tags (SDXL, Pony, Illustrious, NoobAI, SD 1.5) or natural-language captions (Flux and similar). Default: booru-style tags.
 - **Constant traits of the subject** (fur color, eye color, a crest, a scar, an outfit that never changes): *tag them* to keep them editable at generation time, or *leave them out* so they bind to the trigger word. If the user has no preference: leave out the traits that define the subject, tag everything that varies.
 
@@ -71,7 +72,7 @@ Typical result: 10 to 25 tags per image. Fewer means you missed things that vary
 
 ### 7. Check before handing back
 1. `list_photos` with `untagged_only: true` returns `total: 0`, or only the photos you skipped because `get_photo` could not show them.
-2. `list_project_tags`: look for near-duplicates, typos and tags used on one photo only that should be on more (or removed).
+2. `list_project_tags`: look for near-duplicates, typos and tags used on one photo only that should be on more (or removed). Its `trigger_words` must be the ones agreed with the user.
 3. Spot-check a few photos with `list_photos` and compare against the images.
 4. Give the user a short summary: shared tags, per-image groups, anything you were unsure of, and photos you skipped and why.
 5. Remind the user that nothing is on disk yet: they review the tags in the program and press **Save Changes**.

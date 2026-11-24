@@ -2068,6 +2068,18 @@ export default function App() {
     if (!mcpFineRef.current) mcpFineRef.current = creaFineLavoroMcp(() => { if (!mcpAccesoRef.current) return; soundManager.chime(); mcpAvvisoRef.current(); }, { attivita: setMcpAlLavoro });
     mcpGestoreRef.current = async (r: McpRichiesta) => {
         const giroMcp = mcpFineRef.current?.inizio() ?? 0;
+        // ITALIANO: le foto cambiate dall'AI entrano nel conto dell'avviso (vedi mcpCambiateRef).
+        // ENGLISH: the photos changed by the AI enter the notice's count (see mcpCambiateRef).
+        const ricordaCambiate = (tagPrima: Map<string, string[]>, nuovi: Map<string, string[]>) => {
+            imagesRef.current.forEach(img => {
+                if (!nuovi.has(img.id)) return;
+                // ITALIANO: senza salvataggi in mezzo, "prima" resta quello della prima modifica dell'AI.
+                // ENGLISH: with no save in between, "before" stays the one of the AI's first change.
+                const voce = mcpCambiateRef.current.get(img.id);
+                const prima = voce && voce.originali === img.originalTags ? voce.prima : (tagPrima.get(img.id) || []);
+                mcpCambiateRef.current.set(img.id, { originali: img.originalTags, prima, ai: nuovi.get(img.id) || [] });
+            });
+        };
         let risposta: RispostaMcp;
         try {
             risposta = await eseguiStrumentoMcp(String(r.strumento), r.argomenti || {}, {
@@ -2077,14 +2089,26 @@ export default function App() {
                     const tagPrima = new Map(imagesRef.current.map(img => [img.id, img.tags]));
                     imagesRef.current = imagesRef.current.map(img => (nuovi.has(img.id) ? { ...img, tags: nuovi.get(img.id) } : img));
                     setImages(prev => prev.map(img => (nuovi.has(img.id) ? { ...img, tags: nuovi.get(img.id) } : img)));
+                    ricordaCambiate(tagPrima, nuovi);
+                },
+                // ITALIANO: le trigger word passano dalla STESSA strada del riquadro «Trigger Words Globali»
+                //           (handleGlobalTagsChange): in testa a tutte le foto, un passo di Ctrl+Z, l'origine dei
+                //           tag segnata, e a galleria vuota il cambio vale per i passi e per le foto aperte dopo.
+                //           Torna quante foto aperte (fuori dal cestino) hanno cambiato tag.
+                // ENGLISH: the trigger words go the SAME way as the "Global Trigger Words" box
+                //          (handleGlobalTagsChange): first on every photo, one Ctrl+Z step, the tags' origin
+                //          marked, and with an empty gallery the change holds for the steps and the photos
+                //          opened later. Returns how many open photos (out of the trash) changed tags.
+                applicaTrigger: (nuove) => {
+                    const tagPrima = new Map(imagesRef.current.filter(img => !img.isTrashed).map(img => [img.id, img.tags as string[]]));
+                    handleGlobalTagsChange(nuove);
+                    const nuovi = new Map<string, string[]>();
                     imagesRef.current.forEach(img => {
-                        if (!nuovi.has(img.id)) return;
-                        // ITALIANO: senza salvataggi in mezzo, "prima" resta quello della prima modifica dell'AI.
-                        // ENGLISH: with no save in between, "before" stays the one of the AI's first change.
-                        const voce = mcpCambiateRef.current.get(img.id);
-                        const prima = voce && voce.originali === img.originalTags ? voce.prima : (tagPrima.get(img.id) || []);
-                        mcpCambiateRef.current.set(img.id, { originali: img.originalTags, prima, ai: nuovi.get(img.id) || [] });
+                        const prima = tagPrima.get(img.id);
+                        if (prima && (prima.length !== img.tags.length || prima.some((tg, i) => tg !== img.tags[i]))) nuovi.set(img.id, img.tags);
                     });
+                    ricordaCambiate(tagPrima, nuovi);
+                    return nuovi.size;
                 },
                 // ITALIANO: la foto com'e' adesso sul disco, non l'istantanea dell'import (vedi fileDiAdesso).
                 // ENGLISH: the photo as it is on disk now, not the import snapshot (see fileDiAdesso).
@@ -7428,8 +7452,17 @@ export default function App() {
     const handlePrev = () => { if (currentIndex > 0) { setSlideDirection('right'); setSelectedImageId(lightboxImages[currentIndex - 1].id); } };
 
     const handleGlobalTagsChange = (newGlobalTags: string[]) => {
-        const added = newGlobalTags.filter(t => !globalTriggers.includes(t));
-        const removed = globalTriggers.filter(t => !newGlobalTags.includes(t));
+        // ITALIANO: il riquadro di ADESSO dal ref, non dalla copia di questo render: anche un'AI esterna
+        //           cambia il riquadro da qui (add_trigger_words e remove_trigger_words, vedi il gestore MCP),
+        //           e piu' chiamate arrivano prima che il programma ridisegni. Con la copia del render una
+        //           trigger aggiunta e tolta subito dopo restava sulle foto, fuori dal riquadro.
+        // ENGLISH: the CURRENT box from the ref, not from this render's copy: an external AI changes the
+        //          box from here too (add_trigger_words and remove_trigger_words, see the MCP handler), and
+        //          several calls arrive before the program redraws. With the render's copy a trigger added
+        //          and removed right after stayed on the photos, out of the box.
+        const triggerAdesso = globalTriggersRef.current;
+        const added = newGlobalTags.filter(t => !triggerAdesso.includes(t));
+        const removed = triggerAdesso.filter(t => !newGlobalTags.includes(t));
         globalTriggersRef.current = newGlobalTags;
         setGlobalTriggers(newGlobalTags);
         // ITALIANO: i tag di una foto con le trigger cambiate; `trigger` = il riquadro dopo il cambio,
@@ -7449,6 +7482,11 @@ export default function App() {
             ];
         };
         if (images.length > 0) {
+            // ITALIANO: anche imagesRef SUBITO, come le modifiche dell'AI esterna: la sua chiamata dopo (un
+            //           add_tags gia' in coda) deve vedere la trigger sulle foto, o la riscriverebbe via.
+            // ENGLISH: imagesRef AT ONCE too, like the external AI's changes: its next call (an add_tags
+            //          already queued) must see the trigger on the photos, or it would write it away.
+            imagesRef.current = imagesRef.current.map(img => ({ ...img, tags: conTrigger(img.tags, newGlobalTags) }));
             setImages(prev => prev.map(img => ({ ...img, tags: conTrigger(img.tags, newGlobalTags) })));
             return;
         }
@@ -7502,7 +7540,7 @@ export default function App() {
         //          trigger and it left almost no step.
         setHistory(prev => {
             const segnati = tagDelleTriggerRef.current;
-            segnaTagDelleTrigger(prev, triggerPrima, globalTriggers, segnati, txtAllImportRef.current);
+            segnaTagDelleTrigger(prev, triggerPrima, triggerAdesso, segnati, txtAllImportRef.current);
             const segniUguali = new Map<string, string[]>();
             return prev.map((passo, i) => {
                 const trigger = triggerPassi[i] || newGlobalTags;

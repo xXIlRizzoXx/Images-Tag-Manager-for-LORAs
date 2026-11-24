@@ -149,7 +149,7 @@ const gestisci = async (messaggio) => {
     if (messaggio.method === 'tools/call' && messaggio.params && messaggio.params.name === STRUMENTO_STATO && attesaRisposta) {
         const prova = await chiama({ jsonrpc: '2.0', id: 'itm-check', method: 'ping' }, true);
         if (riuscita(prova)) {
-            scrivi({ jsonrpc: '2.0', id: messaggio.id, result: { content: [{ type: 'text', text: 'Images Tag Manager for LORAs is connected now. Use its tools: list_photos, get_photo, list_project_tags, set_tags, add_tags, remove_tags. If they are not in your tool list, ask the user to open a new chat in Claude.' }] } });
+            scrivi({ jsonrpc: '2.0', id: messaggio.id, result: { content: [{ type: 'text', text: 'Images Tag Manager for LORAs is connected now. Use its tools: list_photos, get_photo, list_project_tags, set_tags, add_tags, remove_tags, add_trigger_words, remove_trigger_words. If they are not in your tool list, ask the user to open a new chat in Claude.' }] } });
             return;
         }
         if (assente(prova)) {
