@@ -138,6 +138,7 @@ for (const [chiave, { canali, avuto }] of esitoDi) {
 const ATTESI = {
     getAppVersion: ['app:get-version', []],
     persistLang: ['app:persist-lang', ['a']],
+    takeCrashNotice: ['app:take-crash-notice', []],
     readCrashBackup: ['backup:read', []],
     writeCrashBackup: ['backup:write', ['a']],
     'secureStorage.get': ['secure-storage:get', ['a']],

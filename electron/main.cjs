@@ -144,6 +144,21 @@ let splashWindow = null;
 // ENGLISH: IPC handler for the app version
 ipcMain.handle('app:get-version', () => appVersion);
 
+// ITALIANO: la pagina e' stata ricaricata dopo un crollo del suo processo (vedi render-process-gone in
+//           createMainWindow). La pagina ricaricata parte vuota: alla partenza lo chiede una volta sola
+//           e dice all'utente di riaprire la cartella, dove il salvataggio di emergenza ripropone le
+//           modifiche non salvate. Prima non lo diceva niente, e chi guardava credeva di aver perso tutto.
+// ENGLISH: the page was reloaded after its process crashed (see render-process-gone in
+//          createMainWindow). The reloaded page starts empty: at start it asks once and tells the user to
+//          reopen the folder, where the crash backup offers the unsaved edits again. Nothing used to say
+//          so, and whoever looked thought everything was lost.
+let paginaRicaricataDopoCrollo = false;
+ipcMain.handle('app:take-crash-notice', () => {
+    const avvisa = paginaRicaricataDopoCrollo;
+    paginaRicaricataDopoCrollo = false;
+    return avvisa;
+});
+
 // ITALIANO: Storage cifrato per la API key Gemini: safeStorage (su Windows la protezione dati DPAPI dell'account) in userData/secrets.json
 // ENGLISH: Encrypted storage for the Gemini API key: safeStorage (on Windows the account's DPAPI data protection) in userData/secrets.json
 const getSecretsPath = () => path.join(app.getPath('userData'), 'secrets.json');
@@ -1602,6 +1617,14 @@ function createMainWindow() {
         },
     });
 
+    // ITALIANO: il titolo con la versione resta. La pagina ha un suo <title> senza versione, ed
+    //           Electron lo metteva nella finestra appena la pagina veniva letta, prima che la finestra
+    //           si mostrasse: nella barra del titolo e in Alt+Tab la versione non si vedeva mai.
+    // ENGLISH: the title with the version stays. The page has a <title> of its own without the version,
+    //          and Electron put it in the window as soon as the page was read, before the window was
+    //          shown: the version was never seen in the title bar or in Alt+Tab.
+    mainWindow.on('page-title-updated', (event) => event.preventDefault());
+
     /* ITALIANO: Blocca QUALSIASI navigazione fuori dall'app.
        Prima erano ammessi tutti gli URL "file:", non solo la pagina dell'app: bastava
        trascinare una foto sulla finestra e Chromium ci navigava sopra, sostituendo il
@@ -1731,12 +1754,14 @@ function createMainWindow() {
                 if (!mainWindow || mainWindow.isDestroyed()) return;
                 ultimoRicaricamento = Date.now();
                 mostraApp(true);
+                paginaRicaricataDopoCrollo = true;
                 try { mainWindow.webContents.reload(); } catch (e) { console.error('main window reload failed', e); }
             }, ultimoRicaricamento + 60000 - ora);
             return;
         }
         ultimoRicaricamento = ora;
         mostraApp(true);
+        paginaRicaricataDopoCrollo = true;
         try { mainWindow.webContents.reload(); } catch (e) { console.error('main window reload failed', e); }
     });
 

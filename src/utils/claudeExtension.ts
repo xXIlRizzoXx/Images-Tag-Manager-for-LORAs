@@ -1,5 +1,15 @@
 import ponte from '../../electron/claude-bridge.cjs?raw';
 
+// ITALIANO: il testo del ponte sempre con le fine riga LF. «?raw» porta dentro il file cosi' come sta nella
+//           cartella da cui si costruisce il programma, e con core.autocrlf lo stesso commit puo' avere LF in
+//           una cartella e CRLF in un'altra: senza questo, due build dello stesso ponte avrebbero due impronte
+//           e l'avviso «estensione da aggiornare» comparirebbe per niente. Lo stesso testo va nel .mcpb.
+// ENGLISH: the bridge's text always with LF line endings. "?raw" brings in the file as it is in the folder
+//          the program is built from, and with core.autocrlf the same commit can have LF in one folder and
+//          CRLF in another: without this, two builds of the same bridge would have two fingerprints and the
+//          "extension to update" notice would show for nothing. The same text goes into the .mcpb.
+const ponteLF = ponte.replace(/\r\n/g, '\n');
+
 export const NOME_FILE_ESTENSIONE = 'images-tag-manager.mcpb';
 
 // ITALIANO: il manifest del file .mcpb. Il codice segreto NON sta qui: lo chiede Claude
@@ -43,7 +53,7 @@ export const manifestEstensione = (versione: string, indirizzo: string) => ({
 // ENGLISH: the fingerprint of the bridge the program would save today: the first 16 characters of
 //          the SHA-256 of the bridge's text, the same the bridge computes on its own file and sends
 //          in X-ITM-Bridge (electron/claude-bridge.cjs). The file in the .mcpb is this text in UTF-8.
-export const improntaPonte = async (testo: string = ponte): Promise<string> => {
+export const improntaPonte = async (testo: string = ponteLF): Promise<string> => {
     const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(testo)));
     return Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
 };
@@ -68,6 +78,6 @@ export const creaEstensioneClaude = async (versione: string, indirizzo: string):
     const { default: JSZip } = await import('jszip');
     const zip = new JSZip();
     zip.file('manifest.json', JSON.stringify(manifestEstensione(versione, indirizzo), null, 2));
-    zip.file('server/index.js', ponte);
+    zip.file('server/index.js', ponteLF);
     return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 };

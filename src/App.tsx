@@ -43,7 +43,7 @@ import { Lightbox } from './components/Lightbox';
 import { TagSuggestionsPanel } from './components/TagSuggestionsPanel';
 import { sanitizeFileName, buildTagFileName, sidecarTagFileName } from './utils/pathUtils';
 import { makeFolderKeyer, cartellaImmagine, cartellaTesto, fileDaSidecar, leggiTestoSidecar, parseSidecarText, tagDiImport, tagDopoEditor, pulisciTagProgetto, txtNonLettoInVigore, txtCambiatoSulDisco, testoTxtSulDisco } from './utils/sidecarTags';
-import { BACKUP_KEY_SEP, folderSignature, backupDellImport, recuperoDellImport, tagDaRipristinare, ripresiSuFotoAperta, type FotoChiusa } from './utils/tagBackup';
+import { BACKUP_KEY_SEP, folderSignature, backupDellImport, recuperoDellImport, tagDaRipristinare, ripresiSuFotoAperta, senzaSorgenteDellImport, type FotoChiusa } from './utils/tagBackup';
 import { modificheNonSalvate, fotoDaSalvare, scriviBackupSubito, backupDopoChiusura } from './utils/closeGuard';
 import { isLetterShortcut, isTextEditingWithText } from './utils/shortcuts';
 import { qualityWarningText } from './utils/imageQuality';
@@ -596,12 +596,16 @@ export default function App() {
         }
     }, []);
 
-    useEffect(() => { localStorage.setItem('aiEnabled', String(aiEnabled)); }, [aiEnabled]);
-    useEffect(() => { localStorage.setItem('aiModel', aiModel); }, [aiModel]);
-    useEffect(() => { localStorage.setItem('aiMaxTags', String(aiMaxTags)); }, [aiMaxTags]);
-    useEffect(() => { localStorage.setItem('aiCustomPrompt', aiCustomPrompt); }, [aiCustomPrompt]);
-    useEffect(() => { localStorage.setItem('aiRpm', String(aiRpm)); }, [aiRpm]);
-    useEffect(() => { localStorage.setItem('aiSkipTagged', String(aiSkipTagged)); }, [aiSkipTagged]);
+    // ITALIANO: ogni scrittura ha il suo try: con il localStorage pieno (backup anti-crash che non entra piu')
+    //           un errore dentro un effetto smonterebbe l'app e farebbe perdere le modifiche non salvate.
+    // ENGLISH: every write has its own try: with a full localStorage (crash backup no longer fitting) an
+    //          error inside an effect would unmount the app and lose the unsaved changes.
+    useEffect(() => { try { localStorage.setItem('aiEnabled', String(aiEnabled)); } catch (_) { /* ignore */ } }, [aiEnabled]);
+    useEffect(() => { try { localStorage.setItem('aiModel', aiModel); } catch (_) { /* ignore */ } }, [aiModel]);
+    useEffect(() => { try { localStorage.setItem('aiMaxTags', String(aiMaxTags)); } catch (_) { /* ignore */ } }, [aiMaxTags]);
+    useEffect(() => { try { localStorage.setItem('aiCustomPrompt', aiCustomPrompt); } catch (_) { /* ignore */ } }, [aiCustomPrompt]);
+    useEffect(() => { try { localStorage.setItem('aiRpm', String(aiRpm)); } catch (_) { /* ignore */ } }, [aiRpm]);
+    useEffect(() => { try { localStorage.setItem('aiSkipTagged', String(aiSkipTagged)); } catch (_) { /* ignore */ } }, [aiSkipTagged]);
     // ITALIANO: tema e suoni scelti in Impostazioni (letti all'avvio, vedi soundEnabled).
     // ENGLISH: theme and sounds picked in Settings (read at start, see soundEnabled).
     useEffect(() => { try { localStorage.setItem('isDarkMode', String(isDarkMode)); } catch (_) { /* ignore */ } }, [isDarkMode]);
@@ -1110,6 +1114,16 @@ export default function App() {
     confirmDialogRef.current = confirmDialog;
     const chiusuraInScritturaRef = useRef(false);
     if (!isSaving) chiusuraInScritturaRef.current = false;
+    // ITALIANO: un'esportazione sta scrivendo il suo .zip su disco (createWritable): la seconda X non chiude
+    //           subito ma chiede di interromperla (interruzioneEsportazioneRef, col timer di sicurezza), cosi'
+    //           gira la pulizia di exportAllAsZip (abort e dataset.zip da 0 byte tolto). Prima la pagina moriva a
+    //           meta' e il dataset.zip vuoto restava nella cartella scelta.
+    // ENGLISH: an export is writing its .zip to disk (createWritable): the second X does not close at once but
+    //          asks to interrupt it (interruzioneEsportazioneRef, with the safety timer), so exportAllAsZip's
+    //          clean-up runs (abort and the 0-byte dataset.zip removed). The page used to die halfway and the
+    //          empty dataset.zip stayed in the chosen folder.
+    const esportazioneSuDiscoRef = useRef(false);
+    const interruzioneEsportazioneRef = useRef<{ timer: any } | null>(null);
     // ITALIANO: lo stesso per "Annulla lo svuotamento" (ripristinoInCorsoRef): riprende prima le
     //           immagini e poi, con una seconda chiamata, i loro .txt. Chiudendo la finestra in mezzo
     //           le immagini tornavano nella cartella e i .txt restavano nel Cestino di Windows, senza
@@ -1204,6 +1218,18 @@ export default function App() {
             //          "Save changes" the photos count as saved only at the end, so there were always
             //          edits here: the three-choice dialog opened and its "Save and close" said to try
             //          again later. The edits are already in the backup (above).
+            // ITALIANO: seconda X mentre un'esportazione scrive il .zip su disco: la chiusura aspetta che la scrittura
+            //           si fermi e butti il file a meta' (vedi esportazioneSuDiscoRef); se entro 3 secondi non si ferma
+            //           (disco bloccato) si chiude comunque. Una terza X chiude subito.
+            // ENGLISH: second X while an export writes the .zip to disk: the close waits for the write to stop and
+            //          throw away the half-written file (see esportazioneSuDiscoRef); if it has not stopped within 3
+            //          seconds (stuck disk) it closes anyway. A third X closes at once.
+            if (isSavingRef.current && esportazioneSuDiscoRef.current && !interruzioneEsportazioneRef.current) {
+                e.preventDefault();
+                e.returnValue = false;
+                interruzioneEsportazioneRef.current = { timer: setTimeout(() => { if (!interruzioneEsportazioneRef.current) return; interruzioneEsportazioneRef.current = null; permettiChiusuraRef.current = true; window.close(); }, 3000) };
+                return;
+            }
             if (isSavingRef.current || ripristinoInCorsoRef.current || svuotamentoInCorsoRef.current) return;
             if (!modificheNonSalvate(lista, globalTriggersRef.current)) return;
             e.preventDefault();
@@ -1283,17 +1309,29 @@ export default function App() {
     }, [history, historyIndex, t]);
 
     const handleRedo = useCallback(() => {
-        const passo = nearestDifferentStep(history, historyIndex, 1, { passi: triggerHistoryRef.current, attuali: globalTriggersRef.current },
+        let passo = nearestDifferentStep(history, historyIndex, 1, { passi: triggerHistoryRef.current, attuali: globalTriggersRef.current },
             { passi: customTagsHistoryRef.current, attuali: customProjectTagsRef.current });
         if (passo >= 0) {
+            // ITALIANO: verso una galleria vuota (passi rimasti vuoti dopo uno svuotamento) si va all'ULTIMO passo
+            //           vuoto della fila e se ne rimettono riquadro ed elenco: e' lo stato vero a galleria vuota (i
+            //           cambi fatti li' valgono per tutti i passi). Prima si restava sul primo, senza rimettere
+            //           niente: dopo Ctrl+Z e Ctrl+Shift+Z trigger ed elenco scritti prima dello svuotamento erano
+            //           persi, e una trigger tolta tornava. Il passo 0 (prima dell'import) resta escluso.
+            // ENGLISH: towards an empty gallery (steps left empty after an emptying) go to the LAST empty step of
+            //          the run and put back its box and list: it is the real state with the empty gallery (changes
+            //          made there hold for every step). It used to stop at the first one and put back nothing:
+            //          after Ctrl+Z and Ctrl+Shift+Z the triggers and list typed before the emptying were lost, and
+            //          a removed trigger came back. Step 0 (before the import) stays excluded.
+            const versoVuota = passo > 0 && history[passo].length === 0;
+            if (versoVuota) while (passo + 1 < history.length && history[passo + 1].length === 0) passo++;
             isUndoRedoAction.current = true;
             setHistoryIndex(passo);
             // ITALIANO: come in handleUndo, con il segno dei tag delle trigger.  ENGLISH: as in handleUndo, with the trigger-tag mark.
             setImages(withLiveOriginalTags(history[passo], discoNotoRef.current, tagDelleTriggerRef.current));
             const triggerDelPasso = triggerHistoryRef.current[passo];
-            if (triggerDelPasso && history[passo].length > 0) { globalTriggersRef.current = triggerDelPasso; setGlobalTriggers(triggerDelPasso); }
+            if (triggerDelPasso && (history[passo].length > 0 || versoVuota)) { globalTriggersRef.current = triggerDelPasso; setGlobalTriggers(triggerDelPasso); }
             const elencoDelPasso = customTagsHistoryRef.current[passo];
-            if (elencoDelPasso && history[passo].length > 0) { elencoRegistratoRef.current = elencoDelPasso; setCustomProjectTags(elencoDelPasso); }
+            if (elencoDelPasso && (history[passo].length > 0 || versoVuota)) { elencoRegistratoRef.current = elencoDelPasso; setCustomProjectTags(elencoDelPasso); }
             setToast({ show: true, message: t.redoSuccess || "Azione ripristinata", type: 'info', id: Date.now() });
         }
     }, [history, historyIndex, t]);
@@ -2087,6 +2125,16 @@ export default function App() {
         const smetti = window.electronAPI?.onFolderRestricted?.(() => { cartellaProtettaOraRef.current = Date.now(); showNotification(t.folderProtected, 'error'); });
         return () => { smetti?.(); };
     }, [t]);
+    // ITALIANO: la pagina e' stata ricaricata dal processo principale dopo un crollo (memoria finita):
+    //           parte vuota, e senza una parola l'utente credeva di aver perso tutto. Il processo
+    //           principale lo dice una volta sola; niente annullamento all'uscita dell'effetto, cosi'
+    //           il doppio avvio di StrictMode non perde la risposta.
+    // ENGLISH: the main process reloaded the page after a crash (out of memory): it starts empty, and
+    //          without a word the user thought everything was lost. The main process says so only
+    //          once; no cancel on effect cleanup, so StrictMode's double start does not lose the answer.
+    useEffect(() => {
+        window.electronAPI?.takeCrashNotice?.().then((crollo) => { if (crollo) showNotification(t.crashReloadNotice, 'error'); }).catch(() => { });
+    }, []);
     const cambiaMcp = async (acceso: boolean) => {
         const api = window.electronAPI?.mcp;
         if (!api) return;
@@ -3891,6 +3939,92 @@ export default function App() {
             const nuove = doppi.size > 0 ? d.imgFiles.filter((f: any) => !doppi.has(f)) : d.imgFiles;
             if (nuove.length === 0) {
                 if (folderInputRef.current) folderInputRef.current.value = '';
+                // ITALIANO: foto della cartella TUTTE gia' aperte, ma il riepilogo aveva annunciato un recupero (crash con
+                //           la cartella intera, poi alla ripartenza le sottocartelle una per una, o le foto trascinate):
+                //           le voci tornano sulle foto aperte in altri lotti con la regola di processImportData
+                //           (ripresiSuFotoAperta). Prima si usciva qui: niente tornava, la casella tolta non scartava
+                //           niente e ogni riapertura annunciava di nuovo le stesse foto. Il numero si ricontrolla come
+                //           nell'import con foto nuove (riepilogo riaperto se e' un altro); deciso il recupero o lo scarto,
+                //           la sorgente esce dal backup: nessun lotto nuovo ha l'impronta della cartella che la sostituisca,
+                //           e le voci rimesse entrano nelle sorgenti dei lotti delle foto aperte.
+                // ENGLISH: the folder's photos are ALL already open, but the summary announced a recovery (crash with the
+                //          whole folder, then on restart the subfolders one by one, or the dropped photos): the entries go
+                //          back on the photos open in other batches with processImportData's rule (ripresiSuFotoAperta).
+                //          It used to leave here: nothing came back, the unticked box discarded nothing and every reopening
+                //          announced the same photos again. The number is checked again as in the import with new photos
+                //          (summary reopened when it is another); once the recovery or the discard is decided, the source
+                //          leaves the backup: no new batch has the folder's fingerprint to replace it, and the entries put
+                //          back go into the sources of the open photos' batches.
+                const annunciato = riepilogoAlClic && riepilogoAlClic.recupero;
+                const combaciantiQui = ([...doppi.values()] as any[]).filter(a => a.cartellaImport === importFolder);
+                const lottoQui = combaciantiQui.length > 0 && combaciantiQui.every(a => a.lotto && a.lotto === combaciantiQui[0].lotto)
+                    ? String(combaciantiQui[0].lotto) : '';
+                const chiaveQui = makeBackupKeyer(d.folderOf, d.relPathOf);
+                const altrove = annunciato ? ([...doppi.entries()] as any[]).filter(([, a]) => a && a.id && (!lottoQui || String(a.lotto || '') !== lottoQui))
+                    .map(([f, a]) => ({ id: String(a.id), chiave: chiaveQui(f) })) : [];
+                if (annunciato && altrove.length > 0) {
+                    const firma = folderSignature(importFolder, d.imgFiles.map((f: any) => String(f.name || '')));
+                    const chiavi = altrove.map(v => v.chiave);
+                    let grezzo: string | null = null;
+                    let b: { voci: Record<string, any>; lotto?: string } | null = null;
+                    try { grezzo = localStorage.getItem('tagBackup'); b = backupDellImport(grezzo, importFolder, firma, chiavi); } catch (_) { b = null; }
+                    // ITALIANO: una sorgente scritta da un lotto ancora in memoria e' il backup VIVO di questa sessione (per esempio
+                    //           a.png caricata da sola e poi la sua cartella: le modifiche non salvate di b.png stanno li'). Non e' un
+                    //           recupero: niente si rimette e niente si toglie. Prima, togliendo la spunta, usciva dal localStorage e
+                    //           le modifiche di questa sessione non erano piu' nel backup finche' non si cambiava di nuovo qualcosa.
+                    // ENGLISH: a source written by a batch still in memory is THIS session's LIVE backup (for example a.png loaded
+                    //          alone and then its folder: b.png's unsaved edits sit there). It is not a recovery: nothing is put back
+                    //          and nothing removed. Unticking used to take it out of localStorage, and this session's edits were no
+                    //          longer in the backup until something changed again.
+                    const lottiInMemoria = new Set(imagesRef.current.map((img: any) => String(img.lottoImport || '')).filter(Boolean));
+                    if (b && typeof b.lotto === 'string' && lottiInMemoria.has(b.lotto)) b = null;
+                    const vive = new Map(imagesRef.current.map((img: any) => [String(img.id), img]));
+                    const triggerAdesso = globalTriggersRef.current;
+                    const daRimettere = new Map<string, { prima: string[]; tags: string[] }>();
+                    if (b) for (const v of altrove) {
+                        const img = vive.get(v.id);
+                        if (!img || !Object.prototype.hasOwnProperty.call(b.voci, v.chiave)) continue;
+                        const ripresi = ripresiSuFotoAperta(b.voci[v.chiave], img, triggerAdesso);
+                        if (ripresi) daRimettere.set(v.id, { prima: img.tags, tags: ripresi });
+                    }
+                    // ITALIANO: il riepilogo si riapre solo con un numero diverso ma non zero. Con zero (le foto hanno tutte
+                    //           modifiche loro, o la sorgente non si legge) si riapriva senza la casella: la sorgente restava e ogni
+                    //           riapertura della cartella annunciava di nuovo le stesse foto, senza modo di scartarle. Ora esce
+                    //           dal backup qui sotto e si dice solo "gia' aperte".
+                    // ENGLISH: the summary reopens only with a different number that is not zero. With zero (the photos all have
+                    //          edits of their own, or the source cannot be read) it reopened without the checkbox: the source
+                    //          stayed and every reopening of the folder announced the same photos again, with no way to discard
+                    //          them. Now it leaves the backup below and only "already open" is said.
+                    if (recuperaBackup !== false && daRimettere.size > 0 && daRimettere.size !== annunciato.n) {
+                        setImportSummary({ isOpen: true, summary: { ...riepilogoAlClic, recupero: { ...annunciato, n: daRimettere.size } }, pendingData: d });
+                        return;
+                    }
+                    // ITALIANO: dopo il recupero restano nella sorgente le voci delle foto della cartella ancora in arrivo
+                    //           da un import in corso (gia' aperte, ma senza id: non si considerano), recuperabili
+                    //           riaprendo la cartella a import finito. Prima usciva la sorgente intera e le loro modifiche
+                    //           non salvate si perdevano in silenzio. Con la spunta tolta esce intera, come annunciato
+                    //           dal riepilogo, che contava anche loro.
+                    // ENGLISH: after the recovery the entries of the folder's photos still coming in from a running
+                    //          import (already open, but with no id: not considered) stay in the source, recoverable by
+                    //          reopening the folder once the import ends. The whole source used to leave and their
+                    //          unsaved edits were lost silently. Unticked it leaves whole, as the summary announced,
+                    //          which counted them too.
+                    const fogliaQui = makeBackupKeyer(d.folderOf, null);
+                    const inArrivo = recuperaBackup !== false
+                        ? ([...doppi.entries()] as any[]).filter(([, a]) => !a || !a.id).flatMap(([f]) => [chiaveQui(f), fogliaQui(f)]) : null;
+                    if (b) {
+                        try {
+                            const senza = senzaSorgenteDellImport(grezzo, firma, chiavi, inArrivo);
+                            if (senza === null) localStorage.removeItem('tagBackup');
+                            else if (senza !== grezzo) localStorage.setItem('tagBackup', senza);
+                        } catch (_) { /* ignore */ }
+                    }
+                    if (recuperaBackup !== false && daRimettere.size > 0) {
+                        setImages(prev => prev.map(p => { const r = daRimettere.get(String(p.id)); return r && p.tags === r.prima ? { ...p, tags: r.tags } : p; }));
+                        showNotification(t.importRestoredFromBackup.replace('{n}', String(daRimettere.size)) + ' · ' + t.importAlreadyOpen.replace('{n}', String(doppi.size)), 'success');
+                        return;
+                    }
+                }
                 showNotification(t.importAlreadyOpen.replace('{n}', String(doppi.size)), 'info');
                 return;
             }
@@ -4022,14 +4156,14 @@ export default function App() {
             }
             voce.foto = nuove.map((f: any) => ({ ...descritte.get(f), lotto, cartellaImport: importFolder }));
             await processImportData(nuove, txtFiles, d.handle, d.folderOf, d.relPathOf, d.pathOf, d.cartellaRelOf, doppi.size, lotto, recuperaBackup !== false && !!recuperoNuove, nomiImpronta,
-                aperteImpronta, () => imagesRef.current);
+                aperteImpronta, () => imagesRef.current, recuperaBackup !== false && recuperoNuove ? recuperoNuove.n : 0);
         } finally {
             importInCorsoRef.current = importInCorsoRef.current.filter(v => v !== voce);
         }
     };
 
     const processImportData = async (imgFiles: any[], txtFiles: any[], handle: any = null, folderOf: Map<any, any> | null = null, relPathOf: Map<any, string> | null = null, pathOf: Map<any, string> | null = null, cartellaRelOf: Map<any, string> | null = null, giaAperte = 0, lottoDaRiusare = '', recuperaBackup = true, nomiImpronta: string[] = [],
-        aperteImpronta: { id: string; nome: string; chiave: string }[] = [], leggiAperte: (() => any[]) | null = null) => {
+        aperteImpronta: { id: string; nome: string; chiave: string }[] = [], leggiAperte: (() => any[]) | null = null, annunciate = 0) => {
         setImportSummary({ isOpen: false, summary: null, pendingData: null });
         // ITALIANO: la cartella globale serve solo come "cartella corrente" (backup anti-crash,
         //           visualizzatore). NON la azzeriamo se questo import non ne ha una — prima
@@ -4368,7 +4502,9 @@ export default function App() {
             //          drop the cut part from disk. The warning takes the import message's place (only
             //          one stays on screen): the loaded photos show anyway. Photos recovered from the
             //          backup and skipped .txt files are told in whole sentences (avvisoImport).
-            const avviso = avvisoImport(t, { caricate: newImages.length, ripristinate: restoredCount, saltati: skippedTxtCount, accorciati: shortenedTxtCount, nomiSaltati, giaAperte });
+            // ITALIANO: `annunciate` = le foto che il riepilogo ha promesso di recuperare: se ne tornano meno, l'avviso lo dice.
+            // ENGLISH: `annunciate` = the photos the summary promised to recover: if fewer come back, the notice says so.
+            const avviso = avvisoImport(t, { caricate: newImages.length, ripristinate: restoredCount, saltati: skippedTxtCount, accorciati: shortenedTxtCount, nomiSaltati, giaAperte, annunciate });
             showNotification(avviso.testo, avviso.tipo);
         } catch (error: any) {
             console.error('[Import] Failed', error);
@@ -4413,9 +4549,17 @@ export default function App() {
         //           cartella hanno la stessa impronta, ma le loro modifiche non sono queste.
         // ENGLISH: with these photos' backup keys: loose photos with the same names from another folder
         //          share the fingerprint, but their edits are not these.
+        // ITALIANO: e non il backup VIVO di questa sessione (la sorgente scritta da un lotto ancora in memoria), con
+        //           la stessa regola di confermaImport: riaprendo una cartella gia' aperta con modifiche non salvate
+        //           il riepilogo proponeva di recuperarle e diceva che senza la spunta venivano scartate, ma
+        //           «Importa» non faceva niente in nessuno dei due casi.
+        // ENGLISH: and not THIS session's LIVE backup (the source written by a batch still in memory), with the same
+        //          rule as confermaImport: reopening an already open folder with unsaved edits, the summary offered
+        //          to recover them and said that unticked they were discarded, but "Import" did nothing either way.
         try {
             const chiaveDi = makeBackupKeyer(folderOf, relPathOf), fogliaDi = makeBackupKeyer(folderOf, null);
-            recupero = recuperoDellImport(localStorage.getItem('tagBackup'), handle, imgFiles, imgFiles.flatMap((f: any) => [chiaveDi(f), fogliaDi(f)]));
+            const lottiInMemoria = new Set(imagesRef.current.map((img: any) => String(img.lottoImport || '')).filter(Boolean));
+            recupero = recuperoDellImport(localStorage.getItem('tagBackup'), handle, imgFiles, imgFiles.flatMap((f: any) => [chiaveDi(f), fogliaDi(f)]), lottiInMemoria);
         } catch (_) { recupero = null; }
 
         setImportSummary({
@@ -5878,6 +6022,9 @@ export default function App() {
     //          .txt could not be read at import ('' if none): it goes into the final notice.
     const exportAllAsZip = async (imagesToExport: any[], conImmagini: boolean, rinomina: boolean, fraseNonLette = ''): Promise<boolean> => {
         setIsSaving(true); setImportProgress(0);
+        // ITALIANO: la finestra si sta chiudendo per la seconda X (vedi esportazioneSuDiscoRef): nessun avviso d'errore.
+        // ENGLISH: the window is closing because of the second X (see esportazioneSuDiscoRef): no error notice.
+        let chiusaDallaX = false;
         try {
             showNotification(t.zipProcessing, "info");
             // ITALIANO: l'elenco delle voci dell'archivio, in ordine. Qui non si legge niente: ogni
@@ -6162,9 +6309,12 @@ export default function App() {
                     types: [{ description: 'ZIP', accept: { 'application/zip': ['.zip'] } }],
                 });
                 let writable: any = null;
+                esportazioneSuDiscoRef.current = true;
                 try {
                     writable = await handle.createWritable();
-                    await scriviZip(voci, { write: (pezzo) => writable.write(pezzo) }, { onAvanzamento: avanzamento });
+                    // ITALIANO: dopo la seconda X ogni pezzo si rifiuta: scriviZip si ferma e la pulizia qui sotto gira.
+                    // ENGLISH: after the second X every chunk is refused: scriviZip stops and the clean-up below runs.
+                    await scriviZip(voci, { write: (pezzo) => { if (interruzioneEsportazioneRef.current) throw new Error('window closing'); return writable.write(pezzo); } }, { onAvanzamento: avanzamento });
                     // ITALIANO: anche close() sta qui dentro: su Windows lo spostamento del file di scambio
                     //           sul file scelto puo' fallire (un altro programma o l'antivirus lo tiene
                     //           aperto), e il dataset.zip da 0 byte restava perche' la pulizia sotto non
@@ -6193,6 +6343,18 @@ export default function App() {
                         if (rimasto && rimasto.size === 0 && typeof handle.remove === 'function') await handle.remove();
                     } catch (_) { }
                     throw errScrittura;
+                } finally {
+                    // ITALIANO: scrittura finita, fermata o fallita: se la seconda X aspettava, ora la finestra si chiude.
+                    // ENGLISH: write over, stopped or failed: if the second X was waiting, the window now closes.
+                    esportazioneSuDiscoRef.current = false;
+                    const interruzione = interruzioneEsportazioneRef.current;
+                    if (interruzione) {
+                        clearTimeout(interruzione.timer);
+                        interruzioneEsportazioneRef.current = null;
+                        chiusaDallaX = true;
+                        permettiChiusuraRef.current = true;
+                        window.close();
+                    }
                 }
             } else {
                 // ITALIANO: riserva per i browser senza finestra di salvataggio: l'archivio si
@@ -6236,6 +6398,7 @@ export default function App() {
             // ITALIANO: chiudere la finestra di salvataggio non e' un errore: non si dice niente.
             // ENGLISH: dismissing the save dialog is not an error: stay quiet.
             if (err && err.name === 'AbortError') return false;
+            if (chiusaDallaX) return false;
             console.error(err);
             // ITALIANO: una foto che non si legge si nomina, con cosa fare; il resto resta generico.
             // ENGLISH: a photo that cannot be read is named, with what to do; the rest stays generic.
