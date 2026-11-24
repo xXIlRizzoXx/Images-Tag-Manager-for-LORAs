@@ -109,6 +109,12 @@ export const creaApp = ({ iniziali = [], percorsi = true, backup = null } = {}) 
         // ENGLISH: the summary as the program computes it (calculateImportSummary): with the checkbox when there is a backup.
         // ITALIANO: con le chiavi di backup delle foto, come calculateImportSummary.
         // ENGLISH: with the photos' backup keys, as calculateImportSummary.
+        // ITALIANO: ma senza i lotti in memoria: qui il backup vivo di questa sessione si annuncia ancora, come un
+        //           riepilogo calcolato prima, cosi' resta provata la guardia di confermaImport (caso R1). Il
+        //           riepilogo vero si prova in test-backup-all-already-open (casi P3 e P3b).
+        // ENGLISH: but without the batches in memory: here this session's live backup is still announced, like a
+        //          summary computed earlier, so confermaImport's guard stays tested (case R1). The real summary is
+        //          tested in test-backup-all-already-open (cases P3 and P3b).
         const chiave = app.render(d).makeBackupKeyer;
         const chiaveDi = chiave(d.folderOf, d.relPathOf), fogliaDi = chiave(d.folderOf, null);
         const chiavi = d.imgFiles.flatMap(f => [chiaveDi(f), fogliaDi(f)]);

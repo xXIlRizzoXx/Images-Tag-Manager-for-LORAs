@@ -3999,9 +3999,22 @@ export default function App() {
                         setImportSummary({ isOpen: true, summary: { ...riepilogoAlClic, recupero: { ...annunciato, n: daRimettere.size } }, pendingData: d });
                         return;
                     }
+                    // ITALIANO: dopo il recupero restano nella sorgente le voci delle foto della cartella ancora in arrivo
+                    //           da un import in corso (gia' aperte, ma senza id: non si considerano), recuperabili
+                    //           riaprendo la cartella a import finito. Prima usciva la sorgente intera e le loro modifiche
+                    //           non salvate si perdevano in silenzio. Con la spunta tolta esce intera, come annunciato
+                    //           dal riepilogo, che contava anche loro.
+                    // ENGLISH: after the recovery the entries of the folder's photos still coming in from a running
+                    //          import (already open, but with no id: not considered) stay in the source, recoverable by
+                    //          reopening the folder once the import ends. The whole source used to leave and their
+                    //          unsaved edits were lost silently. Unticked it leaves whole, as the summary announced,
+                    //          which counted them too.
+                    const fogliaQui = makeBackupKeyer(d.folderOf, null);
+                    const inArrivo = recuperaBackup !== false
+                        ? ([...doppi.entries()] as any[]).filter(([, a]) => !a || !a.id).flatMap(([f]) => [chiaveQui(f), fogliaQui(f)]) : null;
                     if (b) {
                         try {
-                            const senza = senzaSorgenteDellImport(grezzo, firma, chiavi);
+                            const senza = senzaSorgenteDellImport(grezzo, firma, chiavi, inArrivo);
                             if (senza === null) localStorage.removeItem('tagBackup');
                             else if (senza !== grezzo) localStorage.setItem('tagBackup', senza);
                         } catch (_) { /* ignore */ }
@@ -4536,9 +4549,17 @@ export default function App() {
         //           cartella hanno la stessa impronta, ma le loro modifiche non sono queste.
         // ENGLISH: with these photos' backup keys: loose photos with the same names from another folder
         //          share the fingerprint, but their edits are not these.
+        // ITALIANO: e non il backup VIVO di questa sessione (la sorgente scritta da un lotto ancora in memoria), con
+        //           la stessa regola di confermaImport: riaprendo una cartella gia' aperta con modifiche non salvate
+        //           il riepilogo proponeva di recuperarle e diceva che senza la spunta venivano scartate, ma
+        //           «Importa» non faceva niente in nessuno dei due casi.
+        // ENGLISH: and not THIS session's LIVE backup (the source written by a batch still in memory), with the same
+        //          rule as confermaImport: reopening an already open folder with unsaved edits, the summary offered
+        //          to recover them and said that unticked they were discarded, but "Import" did nothing either way.
         try {
             const chiaveDi = makeBackupKeyer(folderOf, relPathOf), fogliaDi = makeBackupKeyer(folderOf, null);
-            recupero = recuperoDellImport(localStorage.getItem('tagBackup'), handle, imgFiles, imgFiles.flatMap((f: any) => [chiaveDi(f), fogliaDi(f)]));
+            const lottiInMemoria = new Set(imagesRef.current.map((img: any) => String(img.lottoImport || '')).filter(Boolean));
+            recupero = recuperoDellImport(localStorage.getItem('tagBackup'), handle, imgFiles, imgFiles.flatMap((f: any) => [chiaveDi(f), fogliaDi(f)]), lottiInMemoria);
         } catch (_) { recupero = null; }
 
         setImportSummary({

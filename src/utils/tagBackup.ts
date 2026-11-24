@@ -468,11 +468,22 @@ export const backupDellImport = (grezzo: string | null, importFolder: string, im
 //   processImportData (picked folder's name + image names).
 // ITALIANO: `chiaviImport` come in backupDellImport: si contano solo le voci di queste foto.
 // ENGLISH: `chiaviImport` as in backupDellImport: only these photos' entries are counted.
-export const recuperoDellImport = (grezzo: string | null, cartellaScelta: { name?: string } | null, immagini: Array<{ name: string }>, chiaviImport: Iterable<string> | null = null): { n: number; ts: number | null } | null => {
+// ITALIANO: `lottiInMemoria` = i lotti delle foto in memoria (lottoImport): una sorgente scritta da uno di
+//   loro e' il backup VIVO di questa sessione, non qualcosa da recuperare, con la stessa regola di
+//   confermaImport. Prima il riepilogo di una cartella riaperta con modifiche non salvate mostrava la
+//   casella del recupero e diceva che senza la spunta venivano scartate, ma «Importa» non recuperava e non
+//   scartava niente. I lotti sono casuali per sessione: il recupero vero dopo un crash non cambia. null = come prima.
+// ENGLISH: `lottiInMemoria` = the batches of the photos in memory (lottoImport): a source written by one of
+//   them is THIS session's LIVE backup, not something to recover, with the same rule as confermaImport. The
+//   summary of a folder reopened with unsaved edits used to show the recovery box and say that unticked they
+//   were discarded, but "Import" recovered and discarded nothing. Batches are random per session: the real
+//   recovery after a crash does not change. null = as before.
+export const recuperoDellImport = (grezzo: string | null, cartellaScelta: { name?: string } | null, immagini: Array<{ name: string }>, chiaviImport: Iterable<string> | null = null, lottiInMemoria: Set<string> | null = null): { n: number; ts: number | null } | null => {
     try {
         const nome = cartellaScelta && cartellaScelta.name ? String(cartellaScelta.name) : '';
         const mie = chiaviImport ? new Set(chiaviImport) : null;
         const b = backupDellImport(grezzo, nome, folderSignature(nome, immagini.map(f => f.name)), mie);
+        if (b && lottiInMemoria && typeof b.lotto === 'string' && lottiInMemoria.has(b.lotto)) return null;
         const n = b ? Object.keys(b.voci).filter(k => mie === null || mie.has(k)).length : 0;
         // ITALIANO: la data della SORGENTE di questa cartella (visto), non quella generale del backup, che
         //           ogni scrittura rinnova (aprire un'altra cartella la faceva diventare "adesso").
@@ -494,7 +505,15 @@ export const recuperoDellImport = (grezzo: string | null, cartellaScelta: { name
 //   Used when the folder's photos are ALL already open in other batches (see confermaImport): no batch with the
 //   folder's fingerprint comes in, so the old source would stay until it expires and every reopening would
 //   announce it again, even after it was recovered or discarded.
-export const senzaSorgenteDellImport = (grezzo: string | null, importSignature: string, chiaviImport: Iterable<string>): string | null => {
+// ITALIANO: `daTenere` = le chiavi delle voci che restano nella sorgente (le foto della cartella ancora in arrivo
+//   da un import in corso: contano come gia' aperte ma non si considerano). Togliendo la sorgente intera le loro
+//   modifiche non salvate si perdevano in silenzio; ora la sorgente resta con le sole loro voci, ed esce intera
+//   solo se non ne ha nessuna. null = la sorgente intera.
+// ENGLISH: `daTenere` = the keys of the entries that stay in the source (the folder's photos still coming in from
+//   a running import: they count as already open but are not considered). Removing the whole source silently
+//   lost their unsaved edits; now the source stays with their entries only, and leaves whole only when it has
+//   none of them. null = the whole source.
+export const senzaSorgenteDellImport = (grezzo: string | null, importSignature: string, chiaviImport: Iterable<string>, daTenere: Iterable<string> | null = null): string | null => {
     if (!grezzo) return grezzo;
     let parsed: any = null;
     try { parsed = JSON.parse(grezzo); } catch (_) { return grezzo; }
@@ -504,6 +523,14 @@ export const senzaSorgenteDellImport = (grezzo: string | null, importSignature: 
     const uguali = parsed.sources.filter((s: any) => s && typeof s.signature === 'string' && s.signature === importSignature && s.data
         && typeof s.data === 'object' && !scaduta(s, ora) && Object.keys(s.data).some(k => mie.has(k)));
     if (uguali.length !== 1) return grezzo;
+    if (daTenere) {
+        const tenere = new Set(daTenere);
+        const data: Record<string, any> = {};
+        for (const [chiave, v] of Object.entries(uguali[0].data as Record<string, any>)) if (tenere.has(chiave) && !chiave.startsWith(BACKUP_KEY_SEP)) data[chiave] = v;
+        if (Object.keys(data).length > 0) {
+            return JSON.stringify({ ...parsed, sources: parsed.sources.map((s: any) => (s === uguali[0] ? { ...s, data } : s)) });
+        }
+    }
     const restano = parsed.sources.filter((s: any) => s !== uguali[0]);
     return restano.length > 0 ? JSON.stringify({ ...parsed, sources: restano }) : null;
 };
