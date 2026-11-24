@@ -122,7 +122,10 @@ console.log('\n--- testo in coda ai dati compressi: non parte ---');
 comeSenza('copertina: testo prima di EOI', inserisci(COPERTINA, eoi(COPERTINA), SEGRETO), COPERTINA);
 {
     const r = pulisci(inserisci(COPERTINA, eoi(COPERTINA), SEGRETO));
-    dice('  e la copertina pulita resta di 176639 byte', r.dati.length === 176639, String(r.errore || r.dati.length));
+    // ITALIANO: la misura si calcola dalla copertina di adesso: rifatta per una nuova uscita, la prova resta valida.
+    // ENGLISH: the size is computed from the current cover: remade for a new release, the test still holds.
+    const pulita = pulisci(COPERTINA);
+    dice('  e la copertina pulita resta della misura della copertina senza testo (' + pulita.dati.length + ' byte)', !r.errore && !pulita.errore && r.dati.length === pulita.dati.length, String(r.errore || r.dati.length));
 }
 {
     const { rst } = struttura(BASE_RST);

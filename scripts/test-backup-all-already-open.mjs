@@ -187,4 +187,58 @@ console.log('\n--- caso E (vicino): ds riaperta con le foto gia\' nel suo lotto,
     dice('...e il backup delle modifiche di questa sessione resta', st.valore, app2.backup());
 }
 
+// ITALIANO: la sorgente trovata e' il backup VIVO di questa sessione (il suo lotto e' quello di foto in memoria):
+//           non e' un recupero. Prima, togliendo la spunta, la sorgente usciva dal localStorage e la modifica
+//           non salvata di b.png non era piu' nel backup finche' l'utente non cambiava di nuovo qualcosa.
+// ENGLISH: the source found is THIS session's LIVE backup (its batch is the one of photos in memory): it is not
+//          a recovery. Unticking used to take the source out of localStorage, and b.png's unsaved edit was no
+//          longer in the backup until the user changed something again.
+console.log('\n--- caso R1: stessa sessione, a.png sciolta poi la cartella F, modifiche su a e b, F riaperta ---');
+for (const spunta of [false, true]) {
+    const app1 = creaApp();
+    await app1.conferma(sciolte(['a.png']), true);
+    await app1.conferma(cartellaF(), true);
+    const lotti = new Set(app1.images.map(i => i.lottoImport));
+    dice('(spunta ' + spunta + ') premessa: a.png in un lotto, b e c in un altro', 2, lotti.size);
+    const modificate = app1.images.map(i => (i.file.name === 'a.png' || i.file.name === 'b.png') ? { ...i, tags: [...i.tags, 'mio'] } : i);
+    const st = memoria();
+    C.scriviBackupSubito(st, modificate, [], 'F', [], new Set());
+    const app2 = creaApp({ iniziali: modificate, backup: st.valore });
+    dice('(spunta ' + spunta + ') premessa: la sorgente viva di F contiene la modifica di b.png', true,
+        JSON.parse(st.valore).sources.some(s => s.lotto && lotti.has(s.lotto) && Object.keys(s.data).includes('F' + B.BACKUP_KEY_SEP + 'b.png')));
+    app2.riepilogoRiaperto = null;
+    await app2.conferma(cartellaF(), spunta);
+    dice('(spunta ' + spunta + ') «Importa»: solo «gia\' aperte», nessun riepilogo riaperto', [[giaAperte(3), 'info'], null], [app2.ultimo(), app2.riepilogoRiaperto]);
+    dice('(spunta ' + spunta + ') ...il backup resta identico a prima', st.valore, app2.backup());
+    dice('(spunta ' + spunta + ') ...e le foto tengono le loro modifiche', ['a.png', 'b.png'], app2.images.filter(i => i.tags.includes('mio')).map(i => i.file.name).sort());
+}
+
+// ITALIANO: il recupero annunciato non si applica a nessuna foto (hanno tutte modifiche loro): la sorgente esce
+//           comunque dal backup e si dice solo «gia' aperte». Prima il riepilogo si riapriva senza la casella,
+//           la sorgente restava e ogni riapertura di ds annunciava di nuovo le stesse 4 foto, senza modo di scartarle.
+// ENGLISH: the announced recovery applies to no photo (they all have edits of their own): the source leaves the
+//          backup anyway and only "already open" is said. The summary used to reopen without the checkbox, the
+//          source stayed and every reopening of ds announced the same 4 photos again, with no way to discard them.
+console.log('\n--- caso R2: crash con ds; alla ripartenza 10_face e 20_body rifatte a mano; poi ds ---');
+{
+    const grezzo = await crash(madre(), 'ds');
+    const app = creaApp({ backup: grezzo });
+    await app.conferma(sotto('10_face', ['a1.png', 'a2.png']), true);
+    await app.conferma(sotto('20_body', ['b1.png', 'b2.png']), true);
+    app.images = app.images.map(i => ({ ...i, tags: [...i.tags, 'mio'] }));
+    app.refs.imagesRef.current = app.images;
+    const dopo = unSecondoDopo(app);
+    dice('premessa: un secondo dopo, aprendo ds il riepilogo annuncia 4 foto', 4, (riepilogoDi(app, dopo, madre()) || {}).n);
+    const app2 = creaApp({ iniziali: app.images, backup: dopo });
+    app2.riepilogoRiaperto = null;
+    await app2.conferma(madre(), true);
+    dice('«Importa»: il riepilogo non si riapre senza casella', null, app2.riepilogoRiaperto);
+    dice('...l\'avviso dice solo «gia\' aperte», le foto tengono le loro modifiche', [[giaAperte(4), 'info'], 4, []],
+        [app2.ultimo(), app2.images.filter(i => i.tags.includes('mio')).length, conIlTag(app2)]);
+    dice('...e riaprendo ds il riepilogo non annuncia piu\' niente', null, riepilogoDi(app2, app2.backup(), madre()));
+    dice('...nemmeno dopo la scrittura del backup un secondo dopo', null, riepilogoDi(app2, unSecondoDopo(app2), madre()));
+    dice('...e le modifiche fatte a mano restano nel backup (10_face e 20_body)', [2, 2],
+        [(riepilogoDi(app2, app2.backup(), sotto('10_face', ['a1.png', 'a2.png'])) || {}).n, (riepilogoDi(app2, app2.backup(), sotto('20_body', ['b1.png', 'b2.png'])) || {}).n]);
+}
+
 process.exit(esito());

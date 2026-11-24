@@ -3966,8 +3966,18 @@ export default function App() {
                     const firma = folderSignature(importFolder, d.imgFiles.map((f: any) => String(f.name || '')));
                     const chiavi = altrove.map(v => v.chiave);
                     let grezzo: string | null = null;
-                    let b: { voci: Record<string, any> } | null = null;
+                    let b: { voci: Record<string, any>; lotto?: string } | null = null;
                     try { grezzo = localStorage.getItem('tagBackup'); b = backupDellImport(grezzo, importFolder, firma, chiavi); } catch (_) { b = null; }
+                    // ITALIANO: una sorgente scritta da un lotto ancora in memoria e' il backup VIVO di questa sessione (per esempio
+                    //           a.png caricata da sola e poi la sua cartella: le modifiche non salvate di b.png stanno li'). Non e' un
+                    //           recupero: niente si rimette e niente si toglie. Prima, togliendo la spunta, usciva dal localStorage e
+                    //           le modifiche di questa sessione non erano piu' nel backup finche' non si cambiava di nuovo qualcosa.
+                    // ENGLISH: a source written by a batch still in memory is THIS session's LIVE backup (for example a.png loaded
+                    //          alone and then its folder: b.png's unsaved edits sit there). It is not a recovery: nothing is put back
+                    //          and nothing removed. Unticking used to take it out of localStorage, and this session's edits were no
+                    //          longer in the backup until something changed again.
+                    const lottiInMemoria = new Set(imagesRef.current.map((img: any) => String(img.lottoImport || '')).filter(Boolean));
+                    if (b && typeof b.lotto === 'string' && lottiInMemoria.has(b.lotto)) b = null;
                     const vive = new Map(imagesRef.current.map((img: any) => [String(img.id), img]));
                     const triggerAdesso = globalTriggersRef.current;
                     const daRimettere = new Map<string, { prima: string[]; tags: string[] }>();
@@ -3977,8 +3987,16 @@ export default function App() {
                         const ripresi = ripresiSuFotoAperta(b.voci[v.chiave], img, triggerAdesso);
                         if (ripresi) daRimettere.set(v.id, { prima: img.tags, tags: ripresi });
                     }
-                    if (recuperaBackup !== false && daRimettere.size !== annunciato.n) {
-                        setImportSummary({ isOpen: true, summary: { ...riepilogoAlClic, recupero: daRimettere.size > 0 ? { ...annunciato, n: daRimettere.size } : null }, pendingData: d });
+                    // ITALIANO: il riepilogo si riapre solo con un numero diverso ma non zero. Con zero (le foto hanno tutte
+                    //           modifiche loro, o la sorgente non si legge) si riapriva senza la casella: la sorgente restava e ogni
+                    //           riapertura della cartella annunciava di nuovo le stesse foto, senza modo di scartarle. Ora esce
+                    //           dal backup qui sotto e si dice solo "gia' aperte".
+                    // ENGLISH: the summary reopens only with a different number that is not zero. With zero (the photos all have
+                    //          edits of their own, or the source cannot be read) it reopened without the checkbox: the source
+                    //          stayed and every reopening of the folder announced the same photos again, with no way to discard
+                    //          them. Now it leaves the backup below and only "already open" is said.
+                    if (recuperaBackup !== false && daRimettere.size > 0 && daRimettere.size !== annunciato.n) {
+                        setImportSummary({ isOpen: true, summary: { ...riepilogoAlClic, recupero: { ...annunciato, n: daRimettere.size } }, pendingData: d });
                         return;
                     }
                     if (b) {
