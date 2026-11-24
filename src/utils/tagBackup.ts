@@ -421,7 +421,11 @@ const sorgentiDaTenere = (precedente: string | null, aperte: Set<string>, lottiA
 //   versions' forms): only a source holding at least one of them counts. Two loose sets with the same
 //   names share the fingerprint: without the keys the summary announced a recovery that did not happen,
 //   and two sources with the same fingerprint could no longer be recovered. null = as before.
-export const backupDellImport = (grezzo: string | null, importFolder: string, importSignature: string, chiaviImport: Iterable<string> | null = null): { voci: Record<string, any>; ts: number | null; visto?: number } | null => {
+// ITALIANO: `lotto` = l'import che ha scritto la sorgente, se lo dice (vedi SorgenteBackup): se e' ancora in
+//   memoria la sorgente e' il backup vivo di questa sessione, non qualcosa da recuperare (vedi confermaImport).
+// ENGLISH: `lotto` = the import that wrote the source, when it says so (see SorgenteBackup): when it is still in
+//   memory the source is this session's live backup, not something to recover (see confermaImport).
+export const backupDellImport = (grezzo: string | null, importFolder: string, importSignature: string, chiaviImport: Iterable<string> | null = null): { voci: Record<string, any>; ts: number | null; visto?: number; lotto?: string } | null => {
     if (!grezzo) return null;
     let parsed: any = null;
     try { parsed = JSON.parse(grezzo); } catch (_) { return null; }
@@ -447,7 +451,7 @@ export const backupDellImport = (grezzo: string | null, importFolder: string, im
         for (const [chiave, v] of Object.entries(uguali[0].data as Record<string, any>)) {
             if (!chiave.startsWith(BACKUP_KEY_SEP)) voci[chiave] = v;
         }
-        return { voci, ts, ...(typeof uguali[0].visto === 'number' ? { visto: uguali[0].visto } : {}) };
+        return { voci, ts, ...(typeof uguali[0].visto === 'number' ? { visto: uguali[0].visto } : {}), ...(typeof uguali[0].lotto === 'string' && uguali[0].lotto ? { lotto: uguali[0].lotto } : {}) };
     }
     // ITALIANO: il formato precedente vale solo per una cartella scelta, come allora.
     // ENGLISH: the previous format only applies to a picked folder, as back then.

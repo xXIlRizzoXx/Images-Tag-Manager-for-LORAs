@@ -212,6 +212,26 @@ try {
     dice('App.tsx chiede takeCrashNotice e mostra t.crashReloadNotice', true,
         /takeCrashNotice\?\.\(\)[\s\S]{0,200}showNotification\(t\.crashReloadNotice/.test(app));
     dice('crashReloadNotice c\'e\' in tutte e nove le lingue', 9, (testi.match(/^\s+crashReloadNotice: "/gm) || []).length);
+    // ITALIANO: l'avviso non promette in modo assoluto: torna solo quello che era nella copia di sicurezza
+    //           locale (scritta un secondo dopo l'ultima modifica, e che non entra piu' con troppe modifiche:
+    //           backupTooBig). Ogni lingua nomina quella copia con le parole della casella del riepilogo
+    //           (importRecoverBackup). Prima diceva «se c'erano modifiche non salvate, ti verranno riproposte».
+    // ENGLISH: the notice makes no absolute promise: only what was in the local backup comes back (written
+    //          one second after the last edit, and no longer fitting with too many edits: backupTooBig).
+    //          Each language names that backup with the words of the summary's checkbox
+    //          (importRecoverBackup). It used to say "any unsaved changes will be offered back to you".
+    const COPIA = { it: 'copia di sicurezza locale', en: 'local backup', fr: 'sauvegarde locale', es: 'copia de seguridad local',
+        de: 'lokalen Sicherung', zh: '本地备份', ja: 'ローカルのバックアップ',
+        pt: 'cópia de segurança local', ru: 'локальной резервной копии' };
+    const testoDi = (lingua, chiave) => {
+        const inizio = testi.search(new RegExp('^    ' + lingua + ': \\{', 'm'));
+        const m = inizio < 0 ? null : new RegExp('^\\s+' + chiave + ': "((?:[^"\\\\]|\\\\.)*)"', 'm').exec(testi.slice(inizio));
+        return m ? m[1] : '';
+    };
+    for (const [lingua, copia] of Object.entries(COPIA)) {
+        dice('[' + lingua + '] la casella del riepilogo chiama cosi\' la copia di sicurezza (premessa)', true, testoDi(lingua, 'importRecoverBackup').includes(copia));
+        dice('[' + lingua + '] crashReloadNotice promette solo quello che era nella copia di sicurezza locale', true, testoDi(lingua, 'crashReloadNotice').includes(copia));
+    }
 
     codice = esito();
     } finally {
