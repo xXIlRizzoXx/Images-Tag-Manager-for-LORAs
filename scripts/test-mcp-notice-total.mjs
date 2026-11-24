@@ -53,7 +53,10 @@ const pezzo = (testa) => {
 };
 const codice = (await esbuild.transform(pezzo('    mcpAvvisoRef.current = () => {') + pezzo('    mcpGestoreRef.current = async (r: McpRichiesta) => {'), { loader: 'ts' })).code;
 const NOMI = ['mcpGestoreRef', 'eseguiStrumentoMcp', 'imagesRef', 'globalTriggersRef', 'setImages', 'fotoPerMcp', 'fileDiAdesso', 'console',
-    'window', 'showNotification', 't', 'setToast', 'fotoDaSalvare', 'mcpCambiateRef', 'mcpFineRef', 'mcpAvvisoRef'];
+    'window', 'showNotification', 't', 'setToast', 'fotoDaSalvare', 'mcpCambiateRef', 'mcpFineRef', 'mcpAvvisoRef',
+    // ITALIANO: il turno delle chiamate sulle trigger e l'attesa del disegno (qui nessuna chiamata sulle trigger).
+    // ENGLISH: the turn of the trigger calls and the wait for the redraw (no trigger call here).
+    'mcpTurnoTriggerRef', 'aspettaDisegno'];
 const muto = { log() { }, warn() { }, error() { } };
 const avvisoDi = (n) => (n === 1 ? t.mcpEditedNoticeOne : t.mcpEditedNotice.replace('{n}', String(n)));
 
@@ -74,6 +77,7 @@ const app = (quante) => {
         t, setToast, fotoDaSalvare: G.fotoDaSalvare, mcpCambiateRef: { current: new Map() },
         mcpFineRef: { current: { inizio: () => { }, fine: (c) => a.fine.push(c), ferma: () => { } } },
         mcpAvvisoRef: { current: null },
+        mcpTurnoTriggerRef: { current: null }, aspettaDisegno: async () => { },
     };
     a.fine = [];
     a.fineLavoro = () => dip.mcpAvvisoRef.current();

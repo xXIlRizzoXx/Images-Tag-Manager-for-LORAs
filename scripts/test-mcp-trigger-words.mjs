@@ -50,7 +50,8 @@ const pezzo = (testa) => {
 };
 const codiceGestore = (await esbuild.transform(pezzo('    mcpAvvisoRef.current = () => {') + pezzo('    mcpGestoreRef.current = async (r: McpRichiesta) => {'), { loader: 'ts' })).code;
 const NOMI = ['mcpGestoreRef', 'eseguiStrumentoMcp', 'imagesRef', 'globalTriggersRef', 'setImages', 'fotoPerMcp', 'fileDiAdesso', 'console',
-    'window', 'showNotification', 't', 'setToast', 'fotoDaSalvare', 'mcpCambiateRef', 'mcpFineRef', 'mcpAvvisoRef', 'handleGlobalTagsChange'];
+    'window', 'showNotification', 't', 'setToast', 'fotoDaSalvare', 'mcpCambiateRef', 'mcpFineRef', 'mcpAvvisoRef', 'handleGlobalTagsChange',
+    'mcpTurnoTriggerRef', 'aspettaDisegno'];
 const muto = { log() { }, warn() { }, error() { } };
 
 // ITALIANO: collega il gestore MCP vero all'app finta del banco. Come in App.tsx il gestore nasce a ogni
@@ -63,6 +64,8 @@ const conMcp = (r) => {
     const m = { risposte: [], fine: [], toast: null, cambiate: { current: new Map() } };
     const rif = { current: null };
     const avviso = { current: null };
+    // ITALIANO: come un useRef: lo stesso oggetto per tutti i render.  ENGLISH: like a useRef: the same object for every render.
+    const turnoTrigger = { current: null };
     m.aggancia = () => {
         const funzioni = r.render();
         const dip = {
@@ -73,6 +76,7 @@ const conMcp = (r) => {
             fotoDaSalvare: G.fotoDaSalvare, mcpCambiateRef: m.cambiate,
             mcpFineRef: { current: { inizio: () => 0, fine: (c) => m.fine.push(c), ferma: () => { } } },
             mcpAvvisoRef: avviso, handleGlobalTagsChange: funzioni.handleGlobalTagsChange,
+            mcpTurnoTriggerRef: turnoTrigger, aspettaDisegno: funzioni.aspettaDisegno,
         };
         new Function(...NOMI, codiceGestore)(...NOMI.map(n => dip[n]));
         return rif.current;
@@ -115,7 +119,7 @@ console.log('\n--- eseguiStrumentoMcp da solo: le regole del riquadro ---');
         c.trigger = () => c.trigger_;
         c.trigger_ = trigger;
         c.applica = () => { throw new Error('applica non va usata per le trigger'); };
-        c.applicaTrigger = (nuove) => { c.chiamate.push(nuove); c.trigger_ = nuove; return 1; };
+        c.applicaTrigger = (nuove) => { c.chiamate.push(nuove); c.trigger_ = nuove; return { cambiate: fotoAperte.filter(f => !f.isTrashed).map(f => f.id), cestino: fotoAperte.filter(f => f.isTrashed).length }; };
         c.immagine = async () => null;
         return c;
     };
@@ -148,9 +152,20 @@ console.log('\n--- eseguiStrumentoMcp da solo: le regole del riquadro ---');
     c = ctx([], []);
     r = await B.eseguiStrumentoMcp('add_trigger_words', { words: ['ohwx'] }, c);
     dice('nessuna foto aperta: il riquadro cambia lo stesso e la nota lo dice', [[['ohwx']], true], [c.chiamate, /No photo is open/.test(r.risultato.note)]);
-    c = ctx([], [{ id: 'a', tags: [], isTrashed: true }]);
+    // ITALIANO: R3, la nota senza foto dice il vero su Ctrl+Z.  ENGLISH: R3, the note with no photo tells the truth about Ctrl+Z.
+    const tolteSenza = await B.eseguiStrumentoMcp('remove_trigger_words', { words: ['ohwx'] }, c);
+    dice('R3: senza foto la nota dice che Ctrl+Z non lo annulla e come si torna indietro (aggiunta e tolta)', [true, true, true, true],
+        [/Ctrl\+Z does not/.test(r.risultato.note), /remove_trigger_words/.test(r.risultato.note), /Ctrl\+Z does not/.test(tolteSenza.risultato.note), /add_trigger_words/.test(tolteSenza.risultato.note)]);
+    c = ctx(['x'], [{ id: 'a', tags: ['x'], isTrashed: true }]);
     r = await B.eseguiStrumentoMcp('remove_trigger_words', { words: ['x'] }, c);
-    dice('solo foto nel cestino: conta come nessuna foto aperta', true, /No photo is open/.test(r.risultato.note));
+    // ITALIANO: R4, solo foto nel cestino: cambiano anche loro, come col riquadro a mano, e la risposta lo dice.
+    // ENGLISH: R4, only trashed photos: they change too, as with the box by hand, and the answer says so.
+    dice('R4: solo foto nel cestino: nessuna foto aperta cambiata, ma la risposta conta quelle nel cestino e non dice «solo il riquadro»',
+        [0, 1, true, true, false], [r.risultato.photos_changed, r.risultato.trashed_photos_changed, /trash/.test(r.risultato.note), /Ctrl\+Z/.test(r.risultato.note), /removed from the box\.$/.test(r.risultato.note)]);
+    c = ctx(['x'], [{ id: 'a', tags: ['x'] }, { id: 'b', tags: ['x'], isTrashed: true }]);
+    r = await B.eseguiStrumentoMcp('remove_trigger_words', { words: ['x'] }, c);
+    dice('R4: foto aperte e foto nel cestino: conta le une e le altre, la nota dice «Save Changes» e nomina il cestino',
+        [1, 1, true, true], [r.risultato.photos_changed, r.risultato.trashed_photos_changed, /Save Changes/.test(r.risultato.note), /trash/.test(r.risultato.note)]);
     const senza = { foto: () => [], trigger: () => [], applica: () => { }, immagine: async () => null };
     dice('un programma senza applicaTrigger risponde con un errore, non finge', true,
         /cannot change the trigger words/.test((await B.eseguiStrumentoMcp('add_trigger_words', { words: ['ohwx'] }, senza)).errore || ''));
@@ -270,18 +285,176 @@ console.log('\n--- piu\' chiamate nello stesso turno non perdono modifiche ---')
     const elenco = await m.chiama('list_photos', {});
     dice('list_photos subito dopo dice i tag veri e le trigger', [['t2', 't3'], ['t2', 't3', 'cat', 'x'], ['t2', 't3', 'dog', 'y']],
         [elenco.risultato.trigger_words, ...elenco.risultato.photos.map(p => p.tags)]);
-    await undo(r);
-    dice('Ctrl+Z torna a prima delle sei chiamate (fatte prima di un disegno, sono un passo solo)', [[], ['a:cat', 'b:dog']], [r.stato.globalTriggers, schermo(r)]);
 
     // ITALIANO: le stesse chiamate una alla volta (un disegno fra l'una e l'altra): stesso risultato, sei passi.
+    //           R1: ogni cambio delle trigger via MCP e' un passo suo anche nello stesso turno, quindi i passi
+    //           sono gli stessi (prima le sei chiamate nello stesso turno erano un passo solo).
     // ENGLISH: the same calls one at a time (a redraw between them): same result, six steps.
+    //          R1: every trigger change through MCP is a step of its own even in the same turn, so the steps
+    //          are the same (the six calls in the same turn used to be a single step).
     const s = await due();
     const ms = conMcp(s);
     for (const [strumento, argomenti] of [['add_trigger_words', { words: ['t1'] }], ['add_tags', { ids: ['a'], tags: ['x'] }], ['add_trigger_words', { words: ['t2'] }],
         ['remove_trigger_words', { words: ['t1'] }], ['add_tags', { ids: ['b'], tags: ['y'] }], ['add_trigger_words', { words: ['t3'] }]]) await ms.chiama(strumento, argomenti);
     dice('una alla volta: stesso risultato', [['t2', 't3'], ['a:t2+t3+cat+x', 'b:t2+t3+dog+y']], [s.stato.globalTriggers, schermo(s)]);
+    dice('R1: nello stesso turno stessi passi, stessi riquadri dei passi e stesso indice di una alla volta', tutto(s), tutto(r));
+    await undo(r);
     await undo(s);
     dice('una alla volta: Ctrl+Z toglie solo l\'ultima (t3)', [['t2'], ['a:t2+cat+x', 'b:t2+dog+y']], [s.stato.globalTriggers, schermo(s)]);
+    dice('R1: nello stesso turno Ctrl+Z toglie anche lui solo l\'ultima (t3)', [['t2'], ['a:t2+cat+x', 'b:t2+dog+y']], [r.stato.globalTriggers, schermo(r)]);
+}
+
+console.log('\n--- R1: add_tags e add_trigger_words della stessa parola nello stesso turno ---');
+{
+    // ITALIANO: «a» non ha «ohwx». L'AI manda insieme add_tags(a, ohwx) e add_trigger_words(ohwx); poi la galleria
+    //           si svuota e la trigger viene tolta. Prima le due chiamate diventavano un passo solo, «ohwx» su «a»
+    //           sembrava messo dalla trigger e spariva da tutti i passi; ora e' come farle una alla volta.
+    // ENGLISH: "a" has no "ohwx". The AI sends add_tags(a, ohwx) and add_trigger_words(ohwx) together; then the
+    //          gallery is emptied and the trigger removed. The two calls used to become one step, "ohwx" on "a"
+    //          looked put there by the trigger and left every step; now it is like making them one at a time.
+    const prova = async (insieme) => {
+        const r = await due();
+        const m = conMcp(r);
+        if (insieme) await m.inFila([['add_tags', { ids: ['a'], tags: ['ohwx'] }], ['add_trigger_words', { words: ['ohwx'] }]]);
+        else { await m.chiama('add_tags', { ids: ['a'], tags: ['ohwx'] }); await m.chiama('add_trigger_words', { words: ['ohwx'] }); }
+        const prima = tutto(r);
+        r.modifica(() => []); await r.attendi();
+        await m.chiama('remove_trigger_words', { words: ['ohwx'] });
+        const dopo = tutto(r);
+        await undo(r);
+        return { prima, dopo, ctrlZ: [schermo(r), r.stato.globalTriggers] };
+    };
+    const insieme = await prova(true);
+    const unaAllaVolta = await prova(false);
+    dice('nello stesso turno: stessi passi di una alla volta, prima e dopo aver tolto la trigger', [unaAllaVolta.prima, unaAllaVolta.dopo], [insieme.prima, insieme.dopo]);
+    dice('Ctrl+Z verso le foto: «a» tiene il «ohwx» messo da add_tags, «b» lo perde (era della trigger)', [['a:ohwx+cat', 'b:dog'], []], insieme.ctrlZ);
+    // ITALIANO: l'ordine di arrivo resta: una chiamata arrivata dopo una trigger nello stesso turno la vede gia' sulle foto.
+    // ENGLISH: the arrival order holds: a call that came after a trigger in the same turn already sees it on the photos.
+    const r = await due();
+    const m = conMcp(r);
+    const [, , elenco] = await m.inFila([['add_trigger_words', { words: ['ohwx'] }], ['add_tags', { ids: ['b'], tags: ['z'] }], ['list_photos', {}]]);
+    dice('ordine di arrivo rispettato: list_photos vede la trigger e il tag dopo di lei', [['ohwx'], ['ohwx', 'cat'], ['ohwx', 'dog', 'z']],
+        [elenco.risultato.trigger_words, ...elenco.risultato.photos.map(p => p.tags)]);
+    dice('...e la trigger e il tag sono due passi', 4, r.stato.history.length);
+
+    // ITALIANO: mentre la trigger aspetta il disegno la galleria si svuota: il gestore e' del render di prima (con
+    //           le foto), ma la trigger va per la strada della galleria vuota, come scritta a mano dopo.
+    // ENGLISH: while the trigger waits for the redraw the gallery is emptied: the handler belongs to the render
+    //          before (with photos), but the trigger takes the empty-gallery way, as if typed by hand afterwards.
+    const svuota = async (conAI) => {
+        const v = await due();
+        const g = conMcp(v).aggancia();
+        const chiamate = [g({ id: 1, strumento: 'add_tags', argomenti: { ids: ['a'], tags: ['x'] } })];
+        if (conAI) chiamate.push(g({ id: 2, strumento: 'add_trigger_words', argomenti: { words: ['ohwx'] } }));
+        v.modifica(() => []);
+        await Promise.all(chiamate); await v.attendi();
+        if (!conAI) { v.render().handleGlobalTagsChange(['ohwx']); await v.attendi(); }
+        return v;
+    };
+    const svuotata = await svuota(true);
+    dice('galleria svuotata mentre la trigger aspettava: come scriverla a mano a galleria vuota', tutto(await svuota(false)), tutto(svuotata));
+}
+
+console.log('\n--- R2: il riquadro usato prima del ridisegno non cancella la trigger dell\'AI ---');
+{
+    // ITALIANO: il riquadro (TagInput) e la X dell'elenco passano la lista intera presa dal loro render. Se nel
+    //           frattempo l'AI ha cambiato il riquadro, conta solo quello che ha cambiato l'utente.
+    // ENGLISH: the box (TagInput) and the list's X pass the whole list taken from their render. If the AI changed
+    //          the box meanwhile, only what the user changed counts.
+    const r = await due();
+    const vecchio = r.render();
+    const risposta = await conMcp(r).chiama('add_trigger_words', { words: ['ohwx'] });
+    // ITALIANO: TagInput fa setTags([...tags, nuovo]) con i tag del suo render: qui [].
+    // ENGLISH: TagInput does setTags([...tags, new]) with its render's tags: here [].
+    vecchio.handleGlobalTagsChange(['sks']); await r.attendi();
+    const aMano = await due();
+    aMano.render().handleGlobalTagsChange(['ohwx']); await aMano.attendi();
+    aMano.render().handleGlobalTagsChange(['ohwx', 'sks']); await aMano.attendi();
+    dice('«sks» scritto nel riquadro disegnato prima: «ohwx» dell\'AI resta, come scrivere le due a mano', tutto(aMano), tutto(r));
+    dice('la risposta all\'AI resta vera', [['ohwx'], ['ohwx', 'sks']], [risposta.risultato.trigger_words, r.stato.globalTriggers]);
+
+    const x = await due();
+    x.render().handleGlobalTagsChange(['ohwx']); await x.attendi();
+    const vecchioX = x.render();
+    await conMcp(x).chiama('add_trigger_words', { words: ['sks'] });
+    vecchioX.handleDeleteTagFromProject('ohwx'); await x.attendi();
+    dice('X su «ohwx» nell\'elenco disegnato prima: esce solo «ohwx», «sks» dell\'AI resta', [['sks'], ['a:sks+cat', 'b:sks+dog']], [x.stato.globalTriggers, schermo(x)]);
+
+    const y = await due();
+    y.render().handleGlobalTagsChange(['ohwx']); await y.attendi();
+    const vecchioY = y.render();
+    await conMcp(y).chiama('remove_trigger_words', { words: ['ohwx'] });
+    vecchioY.handleGlobalTagsChange(['ohwx', 'sks']); await y.attendi();
+    dice('«sks» scritto dopo che l\'AI ha tolto «ohwx»: «ohwx» non torna', [['sks'], ['a:sks+cat', 'b:sks+dog']], [y.stato.globalTriggers, schermo(y)]);
+
+    const z = await due();
+    const vecchioZ = z.render();
+    await conMcp(z).chiama('add_trigger_words', { words: ['OHWX'] });
+    vecchioZ.handleGlobalTagsChange(['ohwx']); await z.attendi();
+    dice('la stessa parola con altre maiuscole scritta nel riquadro disegnato prima: una copia sola, con la grafia dell\'AI', [['OHWX'], ['a:OHWX+cat', 'b:OHWX+dog']],
+        [z.stato.globalTriggers, schermo(z)]);
+}
+
+console.log('\n--- R3: Ctrl+Z a galleria vuota ---');
+{
+    // ITALIANO: a galleria vuota il cambio non e' un passo: Ctrl+Z non lo annulla, e la risposta lo dice.
+    // ENGLISH: with an empty gallery the change is no step: Ctrl+Z does not undo it, and the answer says so.
+    const r = await due();
+    r.modifica(() => []); await r.attendi();
+    const risposta = await conMcp(r).chiama('add_trigger_words', { words: ['ohwx'] });
+    await undo(r);
+    dice('dopo Ctrl+Z la trigger e\' ancora nel riquadro e sulle foto tornate', [['ohwx'], ['a:ohwx+cat', 'b:ohwx+dog']], [r.stato.globalTriggers, schermo(r)]);
+    dice('la nota della risposta dice proprio questo', true, /Ctrl\+Z does not/.test(risposta.risultato.note));
+}
+
+console.log('\n--- R4: solo foto nel cestino ---');
+{
+    // ITALIANO: «a» ha «ohwx» nel suo .txt; la trigger «ohwx» e' nel riquadro; tutte le foto nel cestino. Come col
+    //           riquadro a mano la trigger tolta esce anche dalle foto nel cestino (e Ctrl+Z la rimette): la
+    //           risposta lo deve dire, non «cambia solo il riquadro».
+    // ENGLISH: "a" has "ohwx" in its .txt; the trigger "ohwx" is in the box; every photo in the trash. As with the
+    //          box by hand the removed trigger leaves the trashed photos too (and Ctrl+Z puts it back): the answer
+    //          must say so, not "only the box changes".
+    const prepara = async () => {
+        const r = creaApp([foto('a', ['cat', 'ohwx']), foto('b', ['dog'])]);
+        r.importa(); await r.attendi();
+        r.render().handleGlobalTagsChange(['ohwx']); await r.attendi();
+        r.modifica(prev => prev.map(f => ({ ...f, isTrashed: true }))); await r.attendi();
+        return r;
+    };
+    const r = await prepara();
+    const m = conMcp(r);
+    const risposta = await m.chiama('remove_trigger_words', { words: ['ohwx'] });
+    const aMano = await prepara();
+    aMano.render().handleGlobalTagsChange([]); await aMano.attendi();
+    dice('come il riquadro a mano', tutto(aMano), tutto(r));
+    dice('risposta: 0 foto aperte, 2 nel cestino cambiate, la nota dice cestino e Ctrl+Z, non «solo il riquadro»', [0, 2, true, true, false, [false]],
+        [risposta.risultato.photos_changed, risposta.risultato.trashed_photos_changed, /trash/.test(risposta.risultato.note), /Ctrl\+Z/.test(risposta.risultato.note),
+            /only the box|removed from the box\.$/.test(risposta.risultato.note), m.fine]);
+    await undo(r);
+    dice('Ctrl+Z la rimette, anche su «a» (il tag del suo .txt)', [['ohwx'], ['a:ohwx+cat', 'b:ohwx+dog']], [r.stato.globalTriggers, schermo(r)]);
+    const aggiunta = await m.chiama('add_trigger_words', { words: ['sks'] });
+    dice('add_trigger_words con solo foto nel cestino: anche lei le conta', [0, 2], [aggiunta.risultato.photos_changed, aggiunta.risultato.trashed_photos_changed]);
+    const server = fs.readFileSync(path.join(radice, 'electron/mcp-server.src.mjs'), 'utf8');
+    dice('la descrizione di remove_trigger_words non dice piu\' che senza foto aperte cambia solo il riquadro, e nomina il cestino', [false, true],
+        [/With no photo open only the box changes/.test(server), /in the trash/.test(server)]);
+}
+
+console.log('\n--- R5: foto col .txt non letto ---');
+{
+    // ITALIANO: come add_tags, la risposta elenca le foto cambiate il cui .txt non si e' letto (Salva non lo scrive).
+    // ENGLISH: like add_tags, the answer lists the changed photos whose .txt was not read (Save does not write it).
+    const base = [];
+    const r = creaApp([{ ...foto('a', []), originalTags: base, baseTxtNonLetto: base, tags: [] }, foto('b', ['dog'])]);
+    r.importa(); await r.attendi();
+    const m = conMcp(r);
+    const risposta = await m.chiama('add_trigger_words', { words: ['ohwx'] });
+    dice('txt_unreadable con «a» e la sua nota, come add_tags', [['a'], true, 2], [risposta.risultato.txt_unreadable, /txt_unreadable/.test(risposta.risultato.note), risposta.risultato.photos_changed]);
+    dice('l\'avviso conta 1 foto da salvare: la differenza con photos_changed e\' «a», spiegata da txt_unreadable', [t.mcpEditedNoticeOne, [false, true]],
+        [m.toast && m.toast.message, r.stato.images.map(f => G.fotoDaSalvare(f, r.stato.globalTriggers))]);
+    const server = fs.readFileSync(path.join(radice, 'electron/mcp-server.src.mjs'), 'utf8');
+    dice('la descrizione non promette il .txt a chi non si e\' potuto leggere', [false, true],
+        [/and is written first in their \.txt files\./.test(server), /goes first in their \.txt files when the user saves \(not in a \.txt that could not be read/.test(server)]);
 }
 
 console.log('\n--- descrizioni e guida pubblica ---');
@@ -295,6 +468,12 @@ console.log('\n--- descrizioni e guida pubblica ---');
         [/add_trigger_words/.test(guida), /remove_trigger_words/.test(guida), /not through MCP/.test(guida)]);
     const ponte = fs.readFileSync(path.join(radice, 'electron/claude-bridge.cjs'), 'utf8');
     dice('il ponte dell\'estensione per Claude elenca anche i due strumenti nuovi', true, /remove_tags, add_trigger_words, remove_trigger_words/.test(ponte));
+    // ITALIANO: R3, «si annulla con Ctrl+Z» solo con delle foto caricate, ovunque lo si dica.
+    // ENGLISH: R3, "Ctrl+Z undoes it" only with photos loaded, wherever it is said.
+    const readme = fs.readFileSync(path.join(radice, 'README.md'), 'utf8');
+    dice('R3: descrizioni, guida e README non promettono Ctrl+Z a galleria vuota', [false, false, false, true, true, true],
+        [/The user can undo it with Ctrl\+Z\./.test(server), /the user can undo it with Ctrl\+Z,/.test(guida), /\*\*Ctrl\+Z\*\* takes it back\./.test(readme),
+            /no photo[^.]*Ctrl\+Z does not/i.test(server), /no photo[^.]*Ctrl\+Z does not/i.test(guida), /no photo[^.]*Ctrl\+Z does not/i.test(readme)]);
 }
 
 process.exit(esito());

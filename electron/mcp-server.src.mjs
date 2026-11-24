@@ -141,18 +141,22 @@ export const creaServerMcp = (chiedi, versione) => {
     //          tools (add, remove) rather than one replacing them all: this way an AI does not remove by
     //          mistake the user's triggers it did not repeat, like add_tags and remove_tags.
     const VIRGOLA_TRIGGER = ' A comma inside a word splits it into separate trigger words, as when the user pastes them.';
-    const TRIGGER_RISPOSTA = ' Answers with the trigger words after the change and how many open photos changed. The user can undo it with Ctrl+Z.';
+    // ITALIANO: Ctrl+Z annulla il cambio solo se ci sono foto caricate (anche solo nel cestino): a galleria
+    //           vuota il cambio non e' un passo, come col riquadro a mano.
+    // ENGLISH: Ctrl+Z undoes the change only when photos are loaded (even only in the trash): with an empty
+    //          gallery the change is no step, as with the box by hand.
+    const TRIGGER_RISPOSTA = ' Answers with the trigger words after the change, how many open photos changed (txt_unreadable lists those whose .txt could not be read) and, if any, how many photos in the trash changed. With photos loaded (even only in the trash) the user can undo it with Ctrl+Z; with no photo loaded at all only the box changes, it is not an undo step and Ctrl+Z does not take it back.';
 
     server.registerTool('add_trigger_words', {
         title: 'Add trigger words',
-        description: 'Adds trigger words to the "Global Trigger Words" box of the program, exactly as if the user typed them there: each one is put first in the tags of every open photo and of the photos opened later, and is written first in their .txt files. A photo that already has the word, in any case, keeps a single copy spelled as in the box. Words already in the box (case-insensitive) are skipped.' + TRIGGER_RISPOSTA + VIRGOLA_TRIGGER + NOTA,
+        description: 'Adds trigger words to the "Global Trigger Words" box of the program, exactly as if the user typed them there: each one is put first in the tags of every loaded photo (the ones in the trash too) and of the photos opened later, and goes first in their .txt files when the user saves (not in a .txt that could not be read when the photo was opened). A photo that already has the word, in any case, keeps a single copy spelled as in the box. Words already in the box (case-insensitive) are skipped.' + TRIGGER_RISPOSTA + VIRGOLA_TRIGGER + NOTA,
         inputSchema: { words: z.array(TAG).min(1).max(100).describe('The trigger words to add, for example ["ohwx"].') },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     }, passa('add_trigger_words'));
 
     server.registerTool('remove_trigger_words', {
         title: 'Remove trigger words',
-        description: 'Removes trigger words (case-insensitive) from the "Global Trigger Words" box of the program, exactly as if the user removed them there. With photos open, the word also leaves the tags of every open photo that has it, even where the user had typed it by hand. With no photo open only the box changes.' + TRIGGER_RISPOSTA + VIRGOLA_TRIGGER + NOTA,
+        description: 'Removes trigger words (case-insensitive) from the "Global Trigger Words" box of the program, exactly as if the user removed them there. With photos loaded, the word also leaves the tags of every photo that has it, the ones in the trash too, even where the user had typed it by hand. With no photo loaded at all only the box changes.' + TRIGGER_RISPOSTA + VIRGOLA_TRIGGER + NOTA,
         inputSchema: { words: z.array(TAG).min(1).max(100).describe('The trigger words to remove.') },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     }, passa('remove_trigger_words'));
