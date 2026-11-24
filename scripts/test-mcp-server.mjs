@@ -71,10 +71,15 @@ try {
     const client = new Client({ name: 'prova', version: '1.0.0' });
     await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${CODICE}` } } }));
     const strumenti = (await client.listTools()).tools.map(t => t.name).sort();
-    dice('gli strumenti sono esattamente questi', ['add_tags', 'get_photo', 'list_photos', 'list_project_tags', 'remove_tags', 'set_tags'], strumenti);
+    dice('gli strumenti sono esattamente questi', ['add_tags', 'add_trigger_words', 'get_photo', 'list_photos', 'list_project_tags', 'remove_tags', 'remove_trigger_words', 'set_tags'], strumenti);
     dice('nessuno strumento salva, scrive o cancella file', [], strumenti.filter(n => /save|write|delete|trash|file|disk/i.test(n)));
     const descrizioni = (await client.listTools()).tools.filter(t => /tags$/.test(t.name) && t.name !== 'list_project_tags').map(t => t.description);
     dice('gli strumenti che cambiano i tag dicono che non si salva da soli', true, descrizioni.length === 3 && descrizioni.every(d => /Save Changes/.test(d)));
+    // ITALIANO: anche quelli delle trigger word: non salvano, si annullano con Ctrl+Z, dicono della virgola.
+    // ENGLISH: the trigger word ones too: they do not save, Ctrl+Z undoes them, they tell about the comma.
+    const delleTrigger = (await client.listTools()).tools.filter(t => /_trigger_words$/.test(t.name)).map(t => t.description);
+    dice('add_trigger_words e remove_trigger_words: Save Changes, Ctrl+Z e la virgola nella descrizione', [2, true],
+        [delleTrigger.length, delleTrigger.every(d => /Save Changes/.test(d) && /Ctrl\+Z/.test(d) && /comma/.test(d) && /Global Trigger Words/.test(d))]);
 
     const r1 = await client.callTool({ name: 'list_photos', arguments: { tags: ['smile'], limit: 5 } });
     dice('la domanda arriva al programma con i suoi argomenti', { strumento: 'list_photos', argomenti: { tags: ['smile'], limit: 5 } }, domande.at(-1));
@@ -86,6 +91,14 @@ try {
     const prima = domande.length;
     const r4 = await client.callTool({ name: 'add_tags', arguments: { ids: [], tags: ['a'] } }).catch(e => ({ isError: true, eccezione: String(e) }));
     dice('argomenti sbagliati (nessun id) vengono respinti prima di arrivare al programma', [true, prima], [r4.isError === true, domande.length]);
+    await client.callTool({ name: 'add_trigger_words', arguments: { words: ['ohwx'] } });
+    dice('add_trigger_words arriva al programma con le sue parole', { strumento: 'add_trigger_words', argomenti: { words: ['ohwx'] } }, domande.at(-1));
+    await client.callTool({ name: 'remove_trigger_words', arguments: { words: ['ohwx'] } });
+    dice('remove_trigger_words arriva al programma con le sue parole', { strumento: 'remove_trigger_words', argomenti: { words: ['ohwx'] } }, domande.at(-1));
+    const prima2 = domande.length;
+    const r5 = await client.callTool({ name: 'add_trigger_words', arguments: { words: [] } }).catch(e => ({ isError: true, eccezione: String(e) }));
+    const r6 = await client.callTool({ name: 'remove_trigger_words', arguments: { words: [''] } }).catch(e => ({ isError: true, eccezione: String(e) }));
+    dice('trigger word mancanti o vuote vengono respinte prima di arrivare al programma', [true, true, prima2], [r5.isError === true, r6.isError === true, domande.length]);
     await client.close();
 
     console.log('\n--- chi non deve entrare ---');

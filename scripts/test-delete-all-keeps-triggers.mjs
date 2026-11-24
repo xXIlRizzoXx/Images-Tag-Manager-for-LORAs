@@ -118,7 +118,7 @@ const caso = await esbuild.build({
     bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
 });
 const C = await import('data:text/javascript;base64,' + Buffer.from(caso.outputFiles[0].text).toString('base64'));
-const fabbricaX = new Function('globalTriggers', 'setGlobalTriggers', 'globalTriggersRef', 'images', 'setImages', 'setCustomProjectTags', 'soundManager', 'uniqueTagsIgnoringCase',
+const fabbricaX = new Function('globalTriggers', 'setGlobalTriggers', 'globalTriggersRef', 'images', 'setImages', 'setCustomProjectTags', 'soundManager', 'uniqueTagsIgnoringCase', 'imagesRef',
     (await ritaglia('    const handleDeleteTagFromProject = (')) + '\n' + (await ritaglia('    const handleGlobalTagsChange = (')) +
     '\nreturn { handleDeleteTagFromProject };');
 // ITALIANO: preme la X sul tag `tag`; torna le foto, il riquadro delle trigger e l'elenco del progetto.
@@ -129,7 +129,7 @@ const premiX = (foto, trigger, tag) => {
         (v) => { riquadro = typeof v === 'function' ? v(riquadro) : v; }, { current: trigger }, foto,
         (fn) => { immagini = typeof fn === 'function' ? fn(immagini) : fn; },
         (fn) => { palette = typeof fn === 'function' ? fn(palette) : fn; },
-        { click() { }, pop() { } }, C.uniqueTagsIgnoringCase).handleDeleteTagFromProject(tag);
+        { click() { }, pop() { } }, C.uniqueTagsIgnoringCase, { current: foto }).handleDeleteTagFromProject(tag);
     return { immagini: immagini.map(i => i.tags), riquadro, palette };
 };
 

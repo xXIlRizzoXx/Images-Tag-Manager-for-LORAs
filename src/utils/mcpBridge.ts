@@ -4,6 +4,8 @@
 //   tag passano dalla stessa strada di quelle fatte a mano: entrano nella cronologia (Ctrl+Z) e
 //   restano "da salvare" finche' l'utente non preme Salva Modifiche. Non c'e' niente che scriva
 //   sul disco (decisione del proprietario, 15/10/2026).
+//   Le trigger word le cambiano solo add_trigger_words e remove_trigger_words, per la stessa strada
+//   del riquadro «Trigger Words Globali» (ctx.applicaTrigger); i tag delle foto no.
 //   Le regole sono quelle di sempre: trigger word prima e mai tolte da qui, poi ordine
 //   alfabetico; tag che differiscono solo per le maiuscole uniti tenendo la grafia gia' presente;
 //   una virgola dentro un tag lo divide in due (nel .txt la virgola separa i tag).
@@ -11,7 +13,9 @@
 //   The MCP server holds no photos: it forwards every question from an external AI to the window,
 //   and here the answer comes from what the app holds in memory. Tag changes go the same way as
 //   hand-made ones: they enter the history (Ctrl+Z) and stay "unsaved" until the user presses
-//   Save Changes. Nothing here writes to disk (owner's decision, 15/10/2026). The usual rules
+//   Save Changes. Nothing here writes to disk (owner's decision, 15/10/2026). Only
+//   add_trigger_words and remove_trigger_words change the trigger words, the same way as the "Global
+//   Trigger Words" box (ctx.applicaTrigger); the photo tag tools do not. The usual rules
 //   apply: trigger words first and never removed from here, then alphabetical; tags differing only
 //   in case merged, keeping the spelling already there; a comma inside a tag splits it in two (in
 //   the .txt the comma separates tags).
@@ -34,6 +38,11 @@ export type ContestoMcp = {
     // ITALIANO: scrive i nuovi tag (gia' puliti e ordinati) delle foto indicate, nel programma.
     // ENGLISH: writes the new tags (already cleaned and ordered) of the given photos, in the program.
     applica: (nuovi: Map<string, string[]>) => void;
+    // ITALIANO: mette il riquadro «Trigger Words Globali» a `nuove`, per la stessa strada di quando lo
+    //           cambia l'utente (handleGlobalTagsChange in App.tsx), e torna quante foto aperte sono cambiate.
+    // ENGLISH: sets the "Global Trigger Words" box to `nuove`, the same way as when the user changes it
+    //          (handleGlobalTagsChange in App.tsx), and returns how many open photos changed.
+    applicaTrigger?: (nuove: string[]) => number;
     immagine: (id: string) => Promise<{ data: string; mimeType: string } | null>;
 };
 export type RispostaMcp = {
@@ -52,6 +61,8 @@ const TAG_MAX = TXT_TAG_MAX_CHARS;
 const LIMITE_STANDARD = 100;
 const LIMITE_MAX = 500;
 const NOTA_SALVA = 'Changed in the program only, not saved to disk yet: the user reviews them and presses "Save Changes".';
+const NOTA_TRIGGER_SENZA_FOTO = 'No photo is open (photos in the trash do not count): the trigger words are in the box now and will be put first on the photos opened later.';
+const NOTA_TRIGGER_TOLTE_SENZA_FOTO = 'No photo is open (photos in the trash do not count): the trigger words were removed from the box.';
 const NOTA_TXT_NON_LETTO = ' The .txt of the photos in txt_unreadable could not be read when they were opened: "Save Changes" does not write them, so as not to cover the real file.';
 
 export const pulisciTag = (tags: unknown): string[] => {
@@ -204,6 +215,39 @@ export const eseguiStrumentoMcp = async (strumento: string, argomenti: Record<st
                 ...(strumento === 'set_tags' && nuovi.size ? { tags: nuovi.get(ids[0]) } : {}),
                 ...(txtNonLetti.length ? { txt_unreadable: txtNonLetti } : {}),
                 note: NOTA_SALVA + (txtNonLetti.length ? NOTA_TXT_NON_LETTO : ''),
+            },
+        };
+    }
+
+    if (strumento === 'add_trigger_words' || strumento === 'remove_trigger_words') {
+        // ITALIANO: come il riquadro: una virgola separa due trigger (come incollarle), le maiuscole non
+        //           contano e resta la grafia gia' nel riquadro (o la prima scritta). Solo il riquadro cambia
+        //           qui: le foto le cambia applicaTrigger, come quando la trigger si scrive a mano.
+        // ENGLISH: like the box: a comma separates two triggers (like pasting them), case does not count
+        //          and the spelling already in the box stays (or the first one written). Only the box changes
+        //          here: applicaTrigger changes the photos, as when the trigger is typed by hand.
+        const parole = uniqueTagsIgnoringCase(pulisciTag(args.words));
+        if (parole.length === 0) return { errore: 'No trigger word given.' };
+        if (!ctx.applicaTrigger) return { errore: 'This version of Images Tag Manager cannot change the trigger words.' };
+        const aggiungi = strumento === 'add_trigger_words';
+        const nelRiquadro = (p: string) => trigger.find(t => minuscolo(t) === minuscolo(p));
+        const toccate = parole.map(nelRiquadro).filter((t): t is string => t !== undefined);
+        const nuove = aggiungi
+            ? [...trigger, ...parole.filter(p => nelRiquadro(p) === undefined)]
+            : trigger.filter(t => !toccate.includes(t));
+        const cambiate = nuove.length !== trigger.length ? ctx.applicaTrigger(nuove) : 0;
+        const nessunaFoto = visibili.length === 0;
+        return {
+            cambiate,
+            risultato: {
+                trigger_words: ctx.trigger(),
+                ...(aggiungi
+                    ? { added: parole.filter(p => nelRiquadro(p) === undefined), ...(toccate.length ? { already_present: toccate } : {}) }
+                    : { removed: toccate, ...(toccate.length < parole.length ? { not_found: parole.filter(p => nelRiquadro(p) === undefined) } : {}) }),
+                photos_changed: cambiate,
+                note: nessunaFoto
+                    ? (aggiungi ? NOTA_TRIGGER_SENZA_FOTO : NOTA_TRIGGER_TOLTE_SENZA_FOTO)
+                    : NOTA_SALVA,
             },
         };
     }
