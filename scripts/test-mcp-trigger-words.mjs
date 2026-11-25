@@ -151,7 +151,7 @@ console.log('\n--- eseguiStrumentoMcp da solo: le regole del riquadro ---');
     dice('togliere una trigger che non c\'e\': il riquadro non cambia', [[], [], ['ohwx'], 0], [c.chiamate, r.risultato.removed, r.risultato.not_found, r.cambiate]);
     c = ctx([], []);
     r = await B.eseguiStrumentoMcp('add_trigger_words', { words: ['ohwx'] }, c);
-    dice('nessuna foto aperta: il riquadro cambia lo stesso e la nota lo dice', [[['ohwx']], true], [c.chiamate, /No photo is open/.test(r.risultato.note)]);
+    dice('nessuna foto caricata: il riquadro cambia lo stesso e la nota lo dice', [[['ohwx']], true], [c.chiamate, /^No photo is loaded:/.test(r.risultato.note)]);
     // ITALIANO: R3, la nota senza foto dice il vero su Ctrl+Z.  ENGLISH: R3, the note with no photo tells the truth about Ctrl+Z.
     const tolteSenza = await B.eseguiStrumentoMcp('remove_trigger_words', { words: ['ohwx'] }, c);
     dice('R3: senza foto la nota dice che Ctrl+Z non lo annulla e come si torna indietro (aggiunta e tolta)', [true, true, true, true],
@@ -240,7 +240,7 @@ console.log('\n--- origine dei tag: trigger tolta via MCP a galleria vuota ---')
     dice('nei passi «ohwx» resta su «a» (scritto a mano) ed esce da «b» (messo dalla trigger)',
         [[], ['a:cat', 'b:dog'], ['a:cat+ohwx', 'b:dog'], ['a:ohwx+cat', 'b:dog'], []], passiDi(r));
     dice('risposta: riquadro vuoto, nessuna foto aperta cambiata, la nota lo dice', [[], 0, true, [false]],
-        [risposta.risultato.trigger_words, risposta.risultato.photos_changed, /No photo is open/.test(risposta.risultato.note), m.fine]);
+        [risposta.risultato.trigger_words, risposta.risultato.photos_changed, /^No photo is loaded:/.test(risposta.risultato.note), m.fine]);
     await undo(r);
     dice('Ctrl+Z verso le foto: «a» ha ancora il suo «ohwx», «b» no, il riquadro resta vuoto', [['a:ohwx+cat', 'b:dog'], []], [schermo(r), r.stato.globalTriggers]);
 }
@@ -253,7 +253,7 @@ console.log('\n--- galleria vuota e progetto senza foto ---');
     const m = conMcp(r);
     const risposta = await m.chiama('add_trigger_words', { words: ['ohwx'] });
     dice('nessuna foto caricata: la trigger entra nel riquadro (per le foto aperte dopo), nessun passo vuoto', [['ohwx'], ['ohwx'], 0, passi, true],
-        [r.stato.globalTriggers, r.refs.globalTriggersRef.current, risposta.risultato.photos_changed, r.stato.history.length, /No photo is open/.test(risposta.risultato.note)]);
+        [r.stato.globalTriggers, r.refs.globalTriggersRef.current, risposta.risultato.photos_changed, r.stato.history.length, /^No photo is loaded:/.test(risposta.risultato.note)]);
     const tolta = await m.chiama('remove_trigger_words', { words: ['ohwx'] });
     dice('...e se ne va', [[], ['ohwx'], 0], [r.stato.globalTriggers, tolta.risultato.removed, tolta.risultato.photos_changed]);
 
@@ -488,7 +488,8 @@ console.log('\n--- revisione 9, S2: la nota dice il vero in ogni combinazione --
         ['foto del cestino cambiate, solo foto nel cestino', ab(), ['ohwx'], tuttiNelCestino, 'remove_trigger_words', ['ohwx'], /^No photo is open, only photos in the trash/],
         ['foto del cestino cambiate, le aperte no', ab(), ['ohwx', 'sks'], cambia('sks', ['a'], ['b']), 'remove_trigger_words', ['sks'], /^No open photo had to change, only photos in the trash/],
         ['foto aperte e foto nel cestino', ab(), ['ohwx'], cambia('', [], ['b']), 'add_trigger_words', ['sks'], /^Changed in the program only[^]*photos in the trash changed too/],
-        ['galleria del tutto vuota', [], [], null, 'add_trigger_words', ['ohwx'], /^No photo is open: [^]*Ctrl\+Z does not/],
+        ['galleria del tutto vuota', [], [], null, 'add_trigger_words', ['ohwx'], /^No photo is loaded: [^]*no photo loaded at all[^.]*Ctrl\+Z does not/],
+        ['galleria del tutto vuota, trigger tolta', [], ['ohwx'], null, 'remove_trigger_words', ['ohwx'], /^No photo is loaded: [^]*no photo loaded at all[^.]*Ctrl\+Z does not/],
     ];
     for (const [nome, fotoIniziali, trigger, dopo, strumento, parole, notaAttesa] of casi) {
         const r = await prepara(fotoIniziali, trigger, dopo);
@@ -504,6 +505,10 @@ console.log('\n--- revisione 9, S2: la nota dice il vero in ogni combinazione --
             '«Ctrl+Z lo annulla» solo se c\'e\' un passo': !/can undo it with Ctrl\+Z/.test(note) || passoNuovo,
             '«Ctrl+Z non lo annulla» solo senza nessuna foto e con un cambio': /Ctrl\+Z does not/.test(note) === (cambioRiquadro && prima.foto.length === 0),
             'un passo solo se il riquadro cambia con delle foto': passoNuovo === (cambioRiquadro && prima.foto.length > 0),
+            // ITALIANO: revisione 10, T3: senza cambio la nota dice che non c'e' un passo, ma non cosa farebbe Ctrl+Z.
+            // ENGLISH: review 10, T3: with no change the note says there is no step, but not what Ctrl+Z would do.
+            '«Nothing changed» non dice cosa farebbe Ctrl+Z': !/Nothing changed/.test(note)
+                || (/not an undo step/.test(note) && !/Ctrl\+Z (would|will|undoes|takes|brings)|earlier action/.test(note)),
         };
         let ctrlZ = 'nessun passo';
         if (passoNuovo) { await undo(r); ctrlZ = [r.stato.globalTriggers, conCestino(r)]; }
@@ -511,6 +516,37 @@ console.log('\n--- revisione 9, S2: la nota dice il vero in ogni combinazione --
             [Object.fromEntries(Object.keys(coerenza).map(k => [k, true])), passoNuovo ? [prima.riquadro, prima.foto] : 'nessun passo'],
             [coerenza, ctrlZ]);
     }
+}
+
+console.log('\n--- revisione 10, T3: «Nothing changed» non dice cosa farebbe Ctrl+Z ---');
+{
+    // ITALIANO: la nota diceva «Ctrl+Z would undo an earlier action of the user instead», falso in due casi: senza
+    //           cronologia Ctrl+Z non fa niente; dopo un add_tags dell'AI Ctrl+Z annulla quello. Qui i due casi sul banco:
+    //           Ctrl+Z fa davvero quello che si dice, e la nota non dice niente di Ctrl+Z se non che la chiamata non e' un passo.
+    // ENGLISH: the note said "Ctrl+Z would undo an earlier action of the user instead", false in two cases: with no history
+    //          Ctrl+Z does nothing; after an add_tags of the AI Ctrl+Z undoes that. Here the two cases on the bench: Ctrl+Z
+    //          really does what is said, and the note says nothing of Ctrl+Z but that the call is not an undo step.
+    const vistaN = (r) => [r.stato.globalTriggers, schermo(r)];
+    const notaGiusta = (nota) => /^Nothing changed/.test(nota) && /not an undo step/.test(nota)
+        && !/Ctrl\+Z (would|will|undoes|takes|brings)|earlier action|of the user/.test(nota);
+    // ITALIANO: programma appena aperto, nessuna foto e nessuna cronologia.  ENGLISH: program just opened, no photo and no history.
+    const n1 = creaApp([], { trigger: ['ohwx'] });
+    await n1.attendi();
+    const r1 = await conMcp(n1).chiama('remove_trigger_words', { words: ['zzz'] });
+    const prima1 = vistaN(n1);
+    await undo(n1);
+    dice('T3, nessuna cronologia: Ctrl+Z non fa niente, e la nota non gli fa annullare niente', [prima1, true], [vistaN(n1), notaGiusta(r1.risultato.note)]);
+    // ITALIANO: l'AI fa add_tags e poi add_trigger_words di una parola gia' nel riquadro.
+    // ENGLISH: the AI does add_tags and then add_trigger_words of a word already in the box.
+    const n2 = creaApp([foto('a', ['cat'])]);
+    n2.importa(); await n2.attendi();
+    n2.render().handleGlobalTagsChange(['ohwx']); await n2.attendi();
+    const m2 = conMcp(n2);
+    await m2.chiama('add_tags', { ids: ['a'], tags: ['red'] });
+    const r2 = await m2.chiama('add_trigger_words', { words: ['OHWX'] });
+    await undo(n2);
+    dice('T3, dopo un add_tags dell\'AI: Ctrl+Z annulla l\'add_tags, e la nota non parla di un\'azione dell\'utente', [[['ohwx'], ['a:ohwx+cat']], true],
+        [vistaN(n2), notaGiusta(r2.risultato.note)]);
 }
 
 console.log('\n--- R5: foto col .txt non letto ---');
@@ -528,6 +564,61 @@ console.log('\n--- R5: foto col .txt non letto ---');
     const server = fs.readFileSync(path.join(radice, 'electron/mcp-server.src.mjs'), 'utf8');
     dice('la descrizione non promette il .txt a chi non si e\' potuto leggere', [false, true],
         [/and is written first in their \.txt files\./.test(server), /goes first in their \.txt files when the user saves \(not in a \.txt that could not be read/.test(server)]);
+}
+
+console.log('\n--- revisione 10, T1: l\'elenco dei tag del progetto cambia nello stesso disegno in cui la trigger aspetta ---');
+{
+    // ITALIANO: l'elenco dei tag del progetto cambia da solo (l'import di un file di tag, dopo un `await`) nello stesso
+    //           disegno in cui una chiamata sulle trigger aspetta. L'effetto dell'elenco chiede il suo passo con un
+    //           setImages che si disegna solo al giro dopo: prima chi aspettava ripartiva subito, la trigger entrava in
+    //           quel giro, e un passo solo teneva l'elenco nuovo e la trigger (Ctrl+Z toglieva tutte e due le cose).
+    //           Deve andare come a mano: l'elenco in un passo, la trigger in un altro.
+    // ENGLISH: the project tag list changes alone (importing a tag file, after an `await`) in the same redraw in which a
+    //          trigger call waits. The list effect asks for its step with a setImages drawn only in the next round:
+    //          whoever waited used to resume at once, the trigger went into that round, and a single step held the new
+    //          list and the trigger (Ctrl+Z took both away). It must go as by hand: the list in one step, the trigger
+    //          in another.
+    const elencoPassi = (r) => r.refs.customTagsHistoryRef.current.map(e => e.join(','));
+    const prepara = async (trigger = []) => {
+        const r = creaApp([foto('a', ['cat'])], { elenco: ['x'] });
+        r.importa(); await r.attendi();
+        if (trigger.length) { r.render().handleGlobalTagsChange(trigger); await r.attendi(); }
+        return r;
+    };
+    for (const [strumento, triggerPrima, dopo] of [['add_trigger_words', [], ['ohwx']], ['remove_trigger_words', ['ohwx'], []]]) {
+        const r = await prepara(triggerPrima);
+        const m = conMcp(r);
+        const gestore = m.aggancia();
+        const inizio = Date.now();
+        r.aggiungiAlProgetto('nuovo');
+        await gestore({ id: 1, strumento, argomenti: { words: ['ohwx'] } });
+        const durata = Date.now() - inizio;
+        await r.attendi();
+        const aMano = await prepara(triggerPrima);
+        aMano.aggiungiAlProgetto('nuovo'); await aMano.attendi();
+        aMano.render().handleGlobalTagsChange(dopo); await aMano.attendi();
+        dice(`T1, ${strumento}: elenco e trigger in due passi, come a mano`, [tutto(aMano), elencoPassi(aMano)], [tutto(r), elencoPassi(r)]);
+        dice(`T1, ${strumento}: la risposta arriva senza aspettare il tetto di 2 secondi`, true, durata < 1500);
+        await undo(r);
+        dice(`T1, ${strumento}: Ctrl+Z annulla solo la trigger, i tag importati restano`, [triggerPrima, 'x,nuovo'], [r.stato.globalTriggers, r.stato.customProjectTags.join(',')]);
+        await undo(r);
+        dice(`T1, ${strumento}: il secondo Ctrl+Z toglie i tag importati`, [triggerPrima, 'x'], [r.stato.globalTriggers, r.stato.customProjectTags.join(',')]);
+    }
+    // ITALIANO: il tetto resta di 2 secondi in tutto, anche se l'attesa si ripete: con un passo chiesto che non arriva
+    //           mai (un caso che il programma non ha, qui forzato) l'attesa finisce lo stesso dopo circa 2 secondi.
+    // ENGLISH: the cap stays 2 seconds in all, even if the wait repeats: with an asked step that never comes (a case the
+    //          program does not have, forced here) the wait ends anyway after about 2 seconds.
+    {
+        const r = await prepara();
+        const funzioni = r.render();
+        r.refs.passoElencoChiestoRef.current = true;
+        const inizio = Date.now();
+        await funzioni.aspettaDisegno();
+        const durata = Date.now() - inizio;
+        r.refs.passoElencoChiestoRef.current = false;
+        await r.attendi();
+        dice('T1: con un passo chiesto che non arriva, l\'attesa finisce dopo circa 2 secondi in tutto', true, durata >= 1900 && durata < 2600);
+    }
 }
 
 console.log('\n--- descrizioni e guida pubblica ---');
@@ -565,6 +656,28 @@ console.log('\n--- descrizioni e guida pubblica ---');
             /photos open[^.]*Ctrl\+Z/i.test(testo.replace(/\*\*/g, '')),
             /no photo open[^.]*(only the box|Ctrl\+Z)/i.test(testo),
         ]])));
+    // ITALIANO: revisione 10, T4. Anche le note della risposta (le costanti NOTA_* di mcpBridge.ts), che l'AI legge a ogni
+    //           chiamata: dicevano ancora «With no photo open this is not an undo step», la regola tolta dai testi qui
+    //           sopra, falsa con solo foto nel cestino e in contrasto con la nota del solo cestino. Nessuna nota lega
+    //           «nessuna foto aperta» a «niente Ctrl+Z / solo il riquadro», e le due note a galleria vuota dicono «no photo
+    //           loaded at all».
+    // ENGLISH: review 10, T4. The answer notes too (the NOTA_* constants of mcpBridge.ts), which the AI reads at every call:
+    //          they still said "With no photo open this is not an undo step", the rule removed from the texts above, false
+    //          with only trashed photos and at odds with the only-trash note. No note ties "no photo open" to "no Ctrl+Z /
+    //          only the box", and the two empty-gallery notes say "no photo loaded at all".
+    const ponteMcp = fs.readFileSync(path.join(radice, 'src/utils/mcpBridge.ts'), 'utf8');
+    const note = Object.fromEntries([...ponteMcp.matchAll(/^const (NOTA_\w+) = '((?:[^'\\]|\\.)*)';/gm)].map(([, nome, testo]) => [nome, testo]));
+    const senzaFoto = ['NOTA_TRIGGER_SENZA_FOTO', 'NOTA_TRIGGER_TOLTE_SENZA_FOTO'];
+    dice('T4: le note di mcpBridge.ts si leggono tutte, comprese le due a galleria vuota', [true, true], [Object.keys(note).length >= 10, senzaFoto.every(n => n in note)]);
+    dice('T4: nessuna nota lega «no photo open» a «niente Ctrl+Z» o a «solo il riquadro», e nessuna lega Ctrl+Z alle foto «open»',
+        Object.fromEntries(Object.keys(note).map(n => [n, [false, false]])),
+        Object.fromEntries(Object.entries(note).map(([n, testo]) => [n, [
+            /no photo (is )?open[^.]*(not an undo step|Ctrl\+Z does not|only the box)/i.test(testo),
+            /photos open[^.]*Ctrl\+Z/i.test(testo),
+        ]])));
+    dice('T4: le note a galleria vuota dicono «No photo is loaded» e «no photo loaded at all»',
+        Object.fromEntries(senzaFoto.map(n => [n, [true, true]])),
+        Object.fromEntries(senzaFoto.map(n => [n, [/^No photo is loaded:/.test(note[n] || ''), /no photo loaded at all[^.]*Ctrl\+Z does not/i.test(note[n] || '')]])));
 }
 
 process.exit(esito());

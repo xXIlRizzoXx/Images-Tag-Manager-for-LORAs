@@ -53,7 +53,10 @@ const corpo = new Function('React', 'useEffect', 'images', 'historyIndex', 'setH
     'triggerHistoryRef', 'globalTriggers', 'customTagsHistoryRef', 'customProjectTagsRef', 'elencoRegistratoRef',
     // ITALIANO: per segnare i tag messi dalle trigger quando un passo entra (vedi segnaPassoNuovo in historyUtils).
     // ENGLISH: to mark the tags put by the triggers as a step comes in (see segnaPassoNuovo in historyUtils).
-    'segnaPassoNuovo', 'tagDelleTriggerRef', 'txtAllImportRef', effetto);
+    'segnaPassoNuovo', 'tagDelleTriggerRef', 'txtAllImportRef',
+    // ITALIANO: il passo chiesto dall'effetto dell'elenco, che l'effetto della cronologia spegne (vedi App.tsx).
+    // ENGLISH: the step asked by the list effect, which the history effect turns off (see App.tsx).
+    'passoElencoChiestoRef', effetto);
 
 // ITALIANO: un contenitore finto: il componente restituisce null, React non tocca il DOM.
 // ENGLISH: a fake container: the component returns null, React does not touch the DOM.
@@ -78,8 +81,9 @@ const prova = async (strict) => {
         const elencoRegistratoRef = React.useRef([]);
         const tagDelleTriggerRef = React.useRef(new WeakMap());
         const txtAllImportRef = React.useRef(new Map());
+        const passoElencoChiestoRef = React.useRef(false);
         corpo(React, React.useEffect, images, historyIndex, setHistory, setHistoryIndex, isUndoRedoAction, triggerHistoryRef, [],
-            customTagsHistoryRef, customProjectTagsRef, elencoRegistratoRef, H.segnaPassoNuovo || (() => { }), tagDelleTriggerRef, txtAllImportRef);
+            customTagsHistoryRef, customProjectTagsRef, elencoRegistratoRef, H.segnaPassoNuovo || (() => { }), tagDelleTriggerRef, txtAllImportRef, passoElencoChiestoRef);
         api = { images, history, historyIndex, setImages, triggerHistoryRef, customTagsHistoryRef };
         return null;
     }
