@@ -807,6 +807,13 @@ export default function App() {
     const customProjectTagsRef = useRef<string[]>(customProjectTags);
     customProjectTagsRef.current = customProjectTags;
     const elencoRegistratoRef = useRef<string[]>(customProjectTags);
+    // ITALIANO: acceso quando l'effetto dell'elenco (qui sotto) ha chiesto un passo con setImages, spento dall'effetto
+    //           della cronologia quando quel disegno arriva. Il passo arriva solo al disegno DOPO: fino ad allora
+    //           aspettaDisegno continua ad aspettare, o la trigger dell'AI entrerebbe nello stesso passo dell'elenco.
+    // ENGLISH: on when the list effect (below) has asked for a step with setImages, turned off by the history effect
+    //          when that redraw comes. The step only comes in the NEXT redraw: until then aspettaDisegno keeps
+    //          waiting, or the AI's trigger would go into the same step as the list.
+    const passoElencoChiestoRef = useRef(false);
 
     const handleSuggestedTagClick = (tag: string) => {
         if (selectedImageId) {
@@ -829,6 +836,9 @@ export default function App() {
     const isUndoRedoAction = useRef(false);
 
     useEffect(() => {
+        // ITALIANO: questo disegno porta il passo chiesto dall'effetto dell'elenco, se c'era (anche quando e' un Ctrl+Z).
+        // ENGLISH: this redraw carries the step asked by the list effect, if any (also when it is a Ctrl+Z).
+        passoElencoChiestoRef.current = false;
         if (isUndoRedoAction.current) {
             isUndoRedoAction.current = false;
             return;
@@ -920,6 +930,7 @@ export default function App() {
             elencoRegistratoRef.current = customProjectTags;
             return;
         }
+        passoElencoChiestoRef.current = true;
         setImages(prev => [...prev]);
     }, [customProjectTags]);
 
@@ -932,6 +943,56 @@ export default function App() {
     //          call already queued, put the old tags back (the next change wrote over them and
     //          one of the AI's changes vanished).
     useLayoutEffect(() => { imagesRef.current = images; }, [images]);
+    // ITALIANO: aspetta che React disegni le modifiche gia' chieste (setImages e il resto): chiede un disegno
+    //           e riparte quando e' fatto. Serve al gestore MCP perche' un cambio delle trigger sia un passo
+    //           suo della cronologia: due chiamate arrivate prima di un disegno finivano nello stesso passo, e
+    //           un tag messo da add_tags insieme alla trigger uguale sembrava messo dalla trigger (togliendola
+    //           a galleria vuota spariva da tutti i passi). Se il disegno non arriva entro 2 secondi riparte
+    //           lo stesso, per non fermare l'AI.
+    // ENGLISH: waits for React to draw the changes already asked for (setImages and the rest): it asks for a
+    //          redraw and resumes when it is done. The MCP handler needs it so that a trigger change is a
+    //          history step of its own: two calls arriving before a redraw ended up in the same step, and a
+    //          tag added by add_tags together with the equal trigger looked put there by the trigger (removing
+    //          it with an empty gallery took it out of every step). If the redraw does not come within 2
+    //          seconds it resumes anyway, so as not to stop the AI.
+    const attesaDisegnoRef = useRef<(() => void)[]>([]);
+    const [giroDisegno, setGiroDisegno] = useState(0);
+    // ITALIANO: l'attesa si chiude in un effetto passivo (useEffect), scritto DOPO l'effetto della cronologia, non
+    //           in un effetto di disegno: per gli aggiornamenti che non vengono da un clic o da un tasto (le
+    //           chiamate MCP arrivano dal processo principale) React 19 fa girare gli effetti passivi in un compito
+    //           dopo, e chi aspettava ripartiva prima che il passo di quel disegno fosse registrato. Se nello
+    //           stesso disegno la galleria si svuotava, la trigger messa a galleria vuota mancava dal passo vuoto, e
+    //           Ctrl+Z seguito da Ctrl+Shift+Z la toglieva dal riquadro. Gli effetti passivi di un disegno girano
+    //           tutti insieme e nell'ordine in cui sono scritti, e chi aspetta riparte (in un microtask) solo dopo.
+    // ENGLISH: the wait ends in a passive effect (useEffect), written AFTER the history effect, not in a layout
+    //          effect: for the updates that do not come from a click or a key (MCP calls come from the main
+    //          process) React 19 runs the passive effects in a later task, and whoever waited resumed before the
+    //          step of that redraw was recorded. If the gallery was emptied in the same redraw, the trigger set
+    //          with an empty gallery was missing from the empty step, and Ctrl+Z followed by Ctrl+Shift+Z took it
+    //          out of the box. The passive effects of a redraw run all together and in their written order, and
+    //          whoever waits resumes (in a microtask) only afterwards.
+    useEffect(() => { attesaDisegnoRef.current.splice(0).forEach(fatto => fatto()); }, [giroDisegno]);
+    // ITALIANO: se in questo disegno e' cambiato SOLO l'elenco dei tag del progetto (l'import di un file di tag, i tag di un
+    //           file aperto nell'editor, tutti e due dopo un `await`), l'effetto dell'elenco ha chiesto il suo passo con un
+    //           setImages che React disegna solo al giro dopo: si aspetta un altro disegno finche' quel passo non e'
+    //           registrato (passoElencoChiestoRef). Prima chi aspettava ripartiva subito, la trigger dell'AI entrava nello
+    //           stesso disegno, e Ctrl+Z toglieva insieme la trigger e i tag importati. Il tetto resta di 2 secondi in tutto.
+    // ENGLISH: if ONLY the project tag list changed in this redraw (importing a tag file, the tags of a file open in the
+    //          editor, both after an `await`), the list effect asked for its step with a setImages that React draws only in
+    //          the next round: another redraw is awaited until that step is recorded (passoElencoChiestoRef). Whoever waited
+    //          used to resume at once, the AI's trigger went into the same redraw, and Ctrl+Z took away the trigger and the
+    //          imported tags together. The cap stays 2 seconds in all.
+    const aspettaDisegno = async () => {
+        const limite = Date.now() + 2000;
+        do {
+            await new Promise<void>(ok => {
+                const fatto = () => { clearTimeout(scadenza); ok(); };
+                const scadenza = setTimeout(fatto, Math.max(0, limite - Date.now()));
+                attesaDisegnoRef.current.push(fatto);
+                setGiroDisegno(n => n + 1);
+            });
+        } while (passoElencoChiestoRef.current && Date.now() < limite);
+    };
 
     // ITALIANO: cosa c'e' su disco per ogni foto (id -> l'ultimo originalTags visto), tenuto FUORI
     //           dalla cronologia. Ctrl+Z e Ctrl+Shift+Z lo rimettono sulle foto che riportano a
@@ -2006,6 +2067,11 @@ export default function App() {
     // ENGLISH: an external AI is working right now (for the light at the top, see mcpFineLavoro.ts).
     const [mcpAlLavoro, setMcpAlLavoro] = useState(false);
     const mcpGestoreRef = useRef<(r: McpRichiesta) => void>(() => { });
+    // ITALIANO: il turno dell'ultima chiamata MCP sulle trigger ancora in corso: le chiamate arrivate dopo la
+    //           aspettano, cosi' restano nell'ordine di arrivo e il cambio delle trigger resta un passo suo.
+    // ENGLISH: the turn of the last MCP call on the triggers still running: the calls that came after it wait
+    //          for it, so they keep the arrival order and the trigger change stays a step of its own.
+    const mcpTurnoTriggerRef = useRef<Promise<void> | null>(null);
     // ITALIANO: le foto cambiate dall'AI esterna, per l'avviso: set_tags accetta un solo id, quindi
     //           un'AI che tagga 40 foto fa 40 chiamate, e l'avviso diceva il numero dell'ultima (1).
     //           Per ogni foto si tiene l'originalTags del momento della modifica: ogni salvataggio ne
@@ -2068,8 +2134,39 @@ export default function App() {
     if (!mcpFineRef.current) mcpFineRef.current = creaFineLavoroMcp(() => { if (!mcpAccesoRef.current) return; soundManager.chime(); mcpAvvisoRef.current(); }, { attivita: setMcpAlLavoro });
     mcpGestoreRef.current = async (r: McpRichiesta) => {
         const giroMcp = mcpFineRef.current?.inizio() ?? 0;
+        // ITALIANO: una chiamata sulle trigger e' un passo suo, come quando la trigger si scrive a mano: prima si
+        //           fanno disegnare le modifiche arrivate prima di lei, poi la sua; le chiamate arrivate dopo
+        //           aspettano il suo turno. Prima, nello stesso turno, add_tags(a, ohwx) e add_trigger_words(ohwx)
+        //           erano un passo solo, e «ohwx» su «a» risultava messo dalla trigger.
+        // ENGLISH: a call on the triggers is a step of its own, as when the trigger is typed by hand: first the
+        //          changes that came before it are drawn, then its own; the calls that came after it wait for
+        //          its turn. In the same turn add_tags(a, ohwx) and add_trigger_words(ohwx) used to be one step,
+        //          and "ohwx" on "a" looked put there by the trigger.
+        const suTrigger = r.strumento === 'add_trigger_words' || r.strumento === 'remove_trigger_words';
+        const turnoPrima = mcpTurnoTriggerRef.current;
+        let chiudiTurno = () => { };
+        if (suTrigger) {
+            const turno: Promise<void> = new Promise<void>(ok => {
+                chiudiTurno = () => { if (mcpTurnoTriggerRef.current === turno) mcpTurnoTriggerRef.current = null; ok(); };
+            });
+            mcpTurnoTriggerRef.current = turno;
+        }
+        // ITALIANO: le foto cambiate dall'AI entrano nel conto dell'avviso (vedi mcpCambiateRef).
+        // ENGLISH: the photos changed by the AI enter the notice's count (see mcpCambiateRef).
+        const ricordaCambiate = (tagPrima: Map<string, string[]>, nuovi: Map<string, string[]>) => {
+            imagesRef.current.forEach(img => {
+                if (!nuovi.has(img.id)) return;
+                // ITALIANO: senza salvataggi in mezzo, "prima" resta quello della prima modifica dell'AI.
+                // ENGLISH: with no save in between, "before" stays the one of the AI's first change.
+                const voce = mcpCambiateRef.current.get(img.id);
+                const prima = voce && voce.originali === img.originalTags ? voce.prima : (tagPrima.get(img.id) || []);
+                mcpCambiateRef.current.set(img.id, { originali: img.originalTags, prima, ai: nuovi.get(img.id) || [] });
+            });
+        };
         let risposta: RispostaMcp;
         try {
+            if (turnoPrima) await turnoPrima;
+            if (suTrigger) await aspettaDisegno();
             risposta = await eseguiStrumentoMcp(String(r.strumento), r.argomenti || {}, {
                 foto: () => imagesRef.current,
                 trigger: () => globalTriggersRef.current,
@@ -2077,14 +2174,34 @@ export default function App() {
                     const tagPrima = new Map(imagesRef.current.map(img => [img.id, img.tags]));
                     imagesRef.current = imagesRef.current.map(img => (nuovi.has(img.id) ? { ...img, tags: nuovi.get(img.id) } : img));
                     setImages(prev => prev.map(img => (nuovi.has(img.id) ? { ...img, tags: nuovi.get(img.id) } : img)));
+                    ricordaCambiate(tagPrima, nuovi);
+                },
+                // ITALIANO: le trigger word passano dalla STESSA strada del riquadro «Trigger Words Globali»
+                //           (handleGlobalTagsChange): in testa a tutte le foto, un passo di Ctrl+Z, l'origine dei
+                //           tag segnata, e a galleria vuota il cambio vale per i passi e per le foto aperte dopo.
+                //           Torna quante foto aperte (fuori dal cestino) hanno cambiato tag.
+                // ENGLISH: the trigger words go the SAME way as the "Global Trigger Words" box
+                //          (handleGlobalTagsChange): first on every photo, one Ctrl+Z step, the tags' origin
+                //          marked, and with an empty gallery the change holds for the steps and the photos
+                //          opened later. Returns the open photos (out of the trash) that changed tags, and
+                //          how many in the trash changed (the box changes those too).
+                // ITALIANO: `nuove` e' costruita sul riquadro di adesso (ctx.trigger), che si passa come base: il
+                //           gestore puo' essere di un render di prima (ha aspettato un disegno).
+                // ENGLISH: `nuove` is built on the current box (ctx.trigger), passed as the base: the handler
+                //          can belong to an earlier render (it waited for a redraw).
+                applicaTrigger: (nuove) => {
+                    const tagPrima = new Map(imagesRef.current.map(img => [img.id, img.tags as string[]]));
+                    handleGlobalTagsChange(nuove, globalTriggersRef.current);
+                    const nuovi = new Map<string, string[]>();
+                    let cestino = 0;
                     imagesRef.current.forEach(img => {
-                        if (!nuovi.has(img.id)) return;
-                        // ITALIANO: senza salvataggi in mezzo, "prima" resta quello della prima modifica dell'AI.
-                        // ENGLISH: with no save in between, "before" stays the one of the AI's first change.
-                        const voce = mcpCambiateRef.current.get(img.id);
-                        const prima = voce && voce.originali === img.originalTags ? voce.prima : (tagPrima.get(img.id) || []);
-                        mcpCambiateRef.current.set(img.id, { originali: img.originalTags, prima, ai: nuovi.get(img.id) || [] });
+                        const prima = tagPrima.get(img.id);
+                        if (!prima || (prima.length === img.tags.length && prima.every((tg, i) => tg === img.tags[i]))) return;
+                        if (img.isTrashed) cestino++;
+                        else nuovi.set(img.id, img.tags);
                     });
+                    ricordaCambiate(tagPrima, nuovi);
+                    return { cambiate: [...nuovi.keys()], cestino };
                 },
                 // ITALIANO: la foto com'e' adesso sul disco, non l'istantanea dell'import (vedi fileDiAdesso).
                 // ENGLISH: the photo as it is on disk now, not the import snapshot (see fileDiAdesso).
@@ -2093,9 +2210,12 @@ export default function App() {
                     return img ? fotoPerMcp(await fileDiAdesso(img)) : null;
                 },
             });
+            if (suTrigger) await aspettaDisegno();
         } catch (e) {
             console.warn('[MCP] request failed', e);
             risposta = { errore: 'Images Tag Manager could not answer this request.' };
+        } finally {
+            chiudiTurno();
         }
         // ITALIANO: la fine si conta anche se l'invio della risposta fallisse, o il semaforo resterebbe giallo.
         // ENGLISH: the end is counted even if sending the answer failed, or the light would stay yellow.
@@ -2466,8 +2586,11 @@ export default function App() {
         // ENGLISH: the X on a trigger word also takes it out of its box, like removing it there by
         //          hand (which strips it from every photo). It used to leave the photos but stay in
         //          the box: .txt files saved afterwards came out without it, photos imported later with.
-        if (globalTriggers.includes(tagToDelete)) {
-            handleGlobalTagsChange(globalTriggers.filter(tg => tg !== tagToDelete));
+        // ITALIANO: il riquadro di adesso, non quello di questo render: un'AI esterna puo' averlo appena cambiato.
+        // ENGLISH: the current box, not this render's: an external AI may have just changed it.
+        const triggerAdesso = globalTriggersRef.current;
+        if (triggerAdesso.includes(tagToDelete)) {
+            handleGlobalTagsChange(triggerAdesso.filter(tg => tg !== tagToDelete), triggerAdesso);
         } else {
             // ITALIANO: a galleria vuota niente passo vuoto (vedi handleDeleteAllTags).
             // ENGLISH: with an empty gallery no empty step (see handleDeleteAllTags).
@@ -7427,9 +7550,41 @@ export default function App() {
     const handleNext = () => { if (currentIndex < lightboxImages.length - 1) { setSlideDirection('left'); setSelectedImageId(lightboxImages[currentIndex + 1].id); } };
     const handlePrev = () => { if (currentIndex > 0) { setSlideDirection('right'); setSelectedImageId(lightboxImages[currentIndex - 1].id); } };
 
-    const handleGlobalTagsChange = (newGlobalTags: string[]) => {
-        const added = newGlobalTags.filter(t => !globalTriggers.includes(t));
-        const removed = globalTriggers.filter(t => !newGlobalTags.includes(t));
+    // ITALIANO: `scelte` = il riquadro voluto, costruito su `base`. Il riquadro (TagInput) e la X dell'elenco dei
+    //           tag passano la lista intera presa dal LORO render, quindi `base` di serie e' il riquadro di questo
+    //           render; il gestore MCP passa il riquadro di adesso da cui ha costruito la sua.
+    // ENGLISH: `scelte` = the wanted box, built on `base`. The box (TagInput) and the X of the tag list pass the
+    //          whole list taken from THEIR render, so `base` defaults to this render's box; the MCP handler passes
+    //          the current box it built its own from.
+    const handleGlobalTagsChange = (scelte: string[], base: string[] = globalTriggers) => {
+        // ITALIANO: il riquadro di ADESSO dal ref, non dalla copia di questo render: anche un'AI esterna
+        //           cambia il riquadro da qui (add_trigger_words e remove_trigger_words, vedi il gestore MCP),
+        //           e piu' chiamate arrivano prima che il programma ridisegni. Con la copia del render una
+        //           trigger aggiunta e tolta subito dopo restava sulle foto, fuori dal riquadro.
+        // ENGLISH: the CURRENT box from the ref, not from this render's copy: an external AI changes the
+        //          box from here too (add_trigger_words and remove_trigger_words, see the MCP handler), and
+        //          several calls arrive before the program redraws. With the render's copy a trigger added
+        //          and removed right after stayed on the photos, out of the box.
+        const triggerAdesso = globalTriggersRef.current;
+        // ITALIANO: se il riquadro e' cambiato dopo `base` (l'AI ha messo o tolto una trigger prima che il
+        //           riquadro si ridisegnasse) conta solo quello che e' cambiato fra `base` e `scelte`, applicato al
+        //           riquadro di adesso. Prima la lista intera del riquadro disegnato prima vinceva: scrivere «sks»
+        //           toglieva da tutte le foto la trigger appena messa dall'AI, e l'AI aveva avuto risposta che c'era.
+        //           Una parola gia' nel riquadro con altre maiuscole non si aggiunge una seconda volta.
+        // ENGLISH: if the box changed after `base` (the AI added or removed a trigger before the box was redrawn)
+        //          only what changed between `base` and `scelte` counts, applied to the current box. The whole list
+        //          of the box drawn before used to win: typing "sks" removed from every photo the trigger the AI
+        //          had just set, and the AI had been told it was there. A word already in the box with another
+        //          case is not added a second time.
+        const stessa = (a: string[], b: string[]) => a.length === b.length && a.every((t, i) => t === b[i]);
+        const minuscola = (t: string) => t.toLowerCase();
+        const newGlobalTags = stessa(base, triggerAdesso) ? scelte : [
+            ...triggerAdesso.filter(t => scelte.includes(t) || !base.includes(t)),
+            ...uniqueTagsIgnoringCase(scelte.filter(t => !base.includes(t) && !triggerAdesso.some(x => minuscola(x) === minuscola(t)))),
+        ];
+        if (!stessa(base, triggerAdesso) && stessa(newGlobalTags, triggerAdesso)) return;
+        const added = newGlobalTags.filter(t => !triggerAdesso.includes(t));
+        const removed = triggerAdesso.filter(t => !newGlobalTags.includes(t));
         globalTriggersRef.current = newGlobalTags;
         setGlobalTriggers(newGlobalTags);
         // ITALIANO: i tag di una foto con le trigger cambiate; `trigger` = il riquadro dopo il cambio,
@@ -7448,7 +7603,16 @@ export default function App() {
                 ...updatedTags.filter(t => !trigger.includes(t))
             ];
         };
-        if (images.length > 0) {
+        // ITALIANO: le foto di adesso (imagesRef), non quelle del render: il gestore MCP chiama da un render di
+        //           prima, dopo aver aspettato un disegno.
+        // ENGLISH: the current photos (imagesRef), not the render's: the MCP handler calls from an earlier
+        //          render, after waiting for a redraw.
+        if (imagesRef.current.length > 0) {
+            // ITALIANO: anche imagesRef SUBITO, come le modifiche dell'AI esterna: la sua chiamata dopo (un
+            //           add_tags gia' in coda) deve vedere la trigger sulle foto, o la riscriverebbe via.
+            // ENGLISH: imagesRef AT ONCE too, like the external AI's changes: its next call (an add_tags
+            //          already queued) must see the trigger on the photos, or it would write it away.
+            imagesRef.current = imagesRef.current.map(img => ({ ...img, tags: conTrigger(img.tags, newGlobalTags) }));
             setImages(prev => prev.map(img => ({ ...img, tags: conTrigger(img.tags, newGlobalTags) })));
             return;
         }
@@ -7502,7 +7666,7 @@ export default function App() {
         //          trigger and it left almost no step.
         setHistory(prev => {
             const segnati = tagDelleTriggerRef.current;
-            segnaTagDelleTrigger(prev, triggerPrima, globalTriggers, segnati, txtAllImportRef.current);
+            segnaTagDelleTrigger(prev, triggerPrima, triggerAdesso, segnati, txtAllImportRef.current);
             const segniUguali = new Map<string, string[]>();
             return prev.map((passo, i) => {
                 const trigger = triggerPassi[i] || newGlobalTags;

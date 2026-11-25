@@ -61,7 +61,7 @@ const NOMI = ['globalTriggers', 'globalTriggersRef', 'images', 'setImages', 'set
     'localStorage', 'makeFolderKeyer', 'makeBackupKeyer', 'TXT_MAX_BYTES', 'parseSidecarText', 'generateThumbnail', 'tagDiImport',
     'tagDaRipristinare', 'asDirHandle', 'anteprimeProgettoRef', 'soundManager', 'avvisoImport', 't', 'showNotification',
     'folderInputRef', 'console', 'performSave', 'fotoDaSalvare', 'setSaveCloseDialog', 'setConfirmDialog', 'closeProjectNow', 'importAttiviRef', 'txtNonLettoInVigore', 'progettoGenRef', 'leggiTestoSidecar', 'avvisoSalvataggioRef',
-    'setIsSaving', 'confermaSovrascrittura'];
+    'setIsSaving', 'confermaSovrascrittura', 'imagesRef'];
 const fabbrica = new Function(...NOMI,
     (await ritaglia('    const processImportData = async (')) + '\n' + (await ritaglia('    const handleGlobalTagsChange = (')) + '\n' +
     (await ritaglia('    const handleSaveChanges = async ')) + '\n' + (await ritaglia('    const handleCloseProject = () => {')) +
@@ -94,7 +94,7 @@ const creaApp = async (prima, txtB = bloccato('b.txt')) => {
             (d) => { if (d && d.isOpen) stato.finestra = 'tre scelte'; }, (d) => { if (d && d.isOpen) stato.finestra = 'conferma semplice'; }, () => { }, { current: 0 }, S.txtNonLettoInVigore, { current: 0 }, S.leggiTestoSidecar, { current: '' },
             // ITALIANO: nessun .txt cambiato da fuori (vedi test-save-txt-changed-outside.mjs).
             // ENGLISH: no .txt changed from outside (see test-save-txt-changed-outside.mjs).
-            () => { }, async () => new Set());
+            () => { }, async () => new Set(), { current: stato.images });
     };
     await render().processImportData([{ name: 'b.png' }, { name: 'c.png' }], [txtB, leggibile('c.txt', 'blue sky,')]);
     const app = {

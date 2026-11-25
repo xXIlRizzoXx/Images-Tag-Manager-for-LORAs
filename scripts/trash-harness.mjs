@@ -158,7 +158,10 @@ const NOMI = ['images', 'trashedImages', 'history', 'historyIndex', 'ultimoSvuot
     'segnaPassoNuovo', 'tagDelleTriggerRef', 'txtAllImportRef',
     // ITALIANO: Annulla lo svuotamento porta il segno nelle foto tornate (portaSegno; il codice di prima non l'aveva).
     // ENGLISH: Undo the emptying carries the mark into the returned photos (portaSegno; the previous code did not have it).
-    'portaSegno'];
+    'portaSegno',
+    // ITALIANO: l'effetto della cronologia spegne il passo chiesto dall'effetto dell'elenco (il codice di prima non l'aveva).
+    // ENGLISH: the history effect turns off the step asked by the list effect (the previous code did not have it).
+    'passoElencoChiestoRef'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...FUNZIONI, ...nomiFacoltativi, 'handleUndo', ...(redo ? ['handleRedo'] : []), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport'].join(', ') + ' };');
 
@@ -247,7 +250,7 @@ export const creaApp = (immagini, { api = null } = {}) => {
         globalTriggersRef: { current: [] }, triggerHistoryRef: { current: [] }, progettoGenRef: { current: 0 },
         aiCancelRequestedRef: { current: false }, aiAbortControllerRef: { current: null }, svuotamentoInCorsoRef: { current: false },
         customTagsHistoryRef: { current: [] }, customProjectTagsRef: { current: [] }, elencoRegistratoRef: { current: [] },
-        tagDelleTriggerRef: { current: new WeakMap() }, txtAllImportRef: { current: new Map() } };
+        tagDelleTriggerRef: { current: new WeakMap() }, txtAllImportRef: { current: new Map() }, passoElencoChiestoRef: { current: false } };
     const nulla = () => { };
     const memoria = { getItem: () => null, setItem: nulla, removeItem: nulla };
     const coda = [];
@@ -293,7 +296,7 @@ export const creaApp = (immagini, { api = null } = {}) => {
         H.addPhotosToHistory || ((h) => h),
         S.parseSidecarText, S.tagDopoEditor, nulla, nulla, S.txtNonLettoInVigore || (() => false), refs.svuotamentoInCorsoRef, { current: null },
         refs.customTagsHistoryRef, refs.customProjectTagsRef, refs.elencoRegistratoRef,
-        H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef, H.portaSegno || ((da, copia) => copia));
+        H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef, H.portaSegno || ((da, copia) => copia), refs.passoElencoChiestoRef);
     // ITALIANO: il montaggio: l'effetto della cronologia gira una volta con l'elenco iniziale.
     // ENGLISH: the mount: the history effect runs once with the initial list.
     render().effettoCronologia();

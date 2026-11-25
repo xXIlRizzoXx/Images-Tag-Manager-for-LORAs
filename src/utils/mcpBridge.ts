@@ -4,6 +4,8 @@
 //   tag passano dalla stessa strada di quelle fatte a mano: entrano nella cronologia (Ctrl+Z) e
 //   restano "da salvare" finche' l'utente non preme Salva Modifiche. Non c'e' niente che scriva
 //   sul disco (decisione del proprietario, 15/10/2026).
+//   Le trigger word le cambiano solo add_trigger_words e remove_trigger_words, per la stessa strada
+//   del riquadro «Trigger Words Globali» (ctx.applicaTrigger); i tag delle foto no.
 //   Le regole sono quelle di sempre: trigger word prima e mai tolte da qui, poi ordine
 //   alfabetico; tag che differiscono solo per le maiuscole uniti tenendo la grafia gia' presente;
 //   una virgola dentro un tag lo divide in due (nel .txt la virgola separa i tag).
@@ -11,7 +13,9 @@
 //   The MCP server holds no photos: it forwards every question from an external AI to the window,
 //   and here the answer comes from what the app holds in memory. Tag changes go the same way as
 //   hand-made ones: they enter the history (Ctrl+Z) and stay "unsaved" until the user presses
-//   Save Changes. Nothing here writes to disk (owner's decision, 15/10/2026). The usual rules
+//   Save Changes. Nothing here writes to disk (owner's decision, 15/10/2026). Only
+//   add_trigger_words and remove_trigger_words change the trigger words, the same way as the "Global
+//   Trigger Words" box (ctx.applicaTrigger); the photo tag tools do not. The usual rules
 //   apply: trigger words first and never removed from here, then alphabetical; tags differing only
 //   in case merged, keeping the spelling already there; a comma inside a tag splits it in two (in
 //   the .txt the comma separates tags).
@@ -34,6 +38,13 @@ export type ContestoMcp = {
     // ITALIANO: scrive i nuovi tag (gia' puliti e ordinati) delle foto indicate, nel programma.
     // ENGLISH: writes the new tags (already cleaned and ordered) of the given photos, in the program.
     applica: (nuovi: Map<string, string[]>) => void;
+    // ITALIANO: mette il riquadro «Trigger Words Globali» a `nuove`, per la stessa strada di quando lo
+    //           cambia l'utente (handleGlobalTagsChange in App.tsx), e torna gli id delle foto aperte
+    //           cambiate e quante foto nel cestino sono cambiate (il riquadro cambia anche quelle).
+    // ENGLISH: sets the "Global Trigger Words" box to `nuove`, the same way as when the user changes it
+    //          (handleGlobalTagsChange in App.tsx), and returns the ids of the open photos that changed
+    //          and how many photos in the trash changed (the box changes those too).
+    applicaTrigger?: (nuove: string[]) => { cambiate: string[]; cestino: number };
     immagine: (id: string) => Promise<{ data: string; mimeType: string } | null>;
 };
 export type RispostaMcp = {
@@ -52,6 +63,32 @@ const TAG_MAX = TXT_TAG_MAX_CHARS;
 const LIMITE_STANDARD = 100;
 const LIMITE_MAX = 500;
 const NOTA_SALVA = 'Changed in the program only, not saved to disk yet: the user reviews them and presses "Save Changes".';
+// ITALIANO: senza foto caricate il cambio non e' un passo della cronologia: Ctrl+Z non lo annulla (come
+//           quando l'utente cambia il riquadro a galleria vuota). Con solo foto nel cestino invece si',
+//           e il riquadro cambia anche loro. Le note dicono «loaded» (caricate), come README, guida e
+//           descrizioni: «open» nel programma vuol dire fuori dal cestino, e con solo foto nel cestino
+//           Ctrl+Z annulla il cambio (vedi NOTA_TRIGGER_SOLO_CESTINO).
+// ENGLISH: with no photo loaded the change is no history step: Ctrl+Z does not undo it (as when the user
+//          changes the box with an empty gallery). With only photos in the trash it is, and the box
+//          changes them too. The notes say "loaded", like the README, the guide and the descriptions:
+//          "open" in the program means out of the trash, and with only photos in the trash Ctrl+Z
+//          undoes the change (see NOTA_TRIGGER_SOLO_CESTINO).
+const NOTA_TRIGGER_SENZA_FOTO = 'No photo is loaded: the trigger words are in the box now and will be put first on the photos loaded later. With no photo loaded at all this is not an undo step: Ctrl+Z does not take it back; remove_trigger_words (or the box) does.';
+const NOTA_TRIGGER_TOLTE_SENZA_FOTO = 'No photo is loaded: the trigger words were removed from the box. With no photo loaded at all this is not an undo step: Ctrl+Z does not bring them back; add_trigger_words (or the box) does.';
+const NOTA_TRIGGER_SOLO_CESTINO = 'No photo is open, only photos in the trash: as when the user changes the box, the change reaches them too (trashed_photos_changed counts them) and the user can undo it with Ctrl+Z. Nothing is saved to disk.';
+const NOTA_TRIGGER_CESTINO = ' The photos in the trash changed too (trashed_photos_changed), as when the user changes the box.';
+// ITALIANO: le note che dicono il vero anche quando cambia poco o niente. Senza cambio la chiamata non e' un
+//           passo: la nota lo dice e non dice cosa farebbe Ctrl+Z, che dipende da cosa c'e' prima (niente
+//           senza cronologia, l'azione di prima dell'utente, o un add_tags dell'AI). Se cambia solo il
+//           riquadro (nessuna foto aveva da cambiare) il passo c'e', ma trashed_photos_changed no.
+// ENGLISH: the notes that tell the truth even when little or nothing changes. With no change the call is no
+//          step: the note says so and does not say what Ctrl+Z would do, which depends on what came before
+//          (nothing with no history, the user's earlier action, or an add_tags of the AI). If only the box
+//          changes (no photo had to change) the step is there, but trashed_photos_changed is not.
+const NOTA_TRIGGER_GIA_PRESENTI = 'Nothing changed: the box already had these trigger words (already_present). This call is not an undo step: there is nothing to undo for it, so do not suggest Ctrl+Z for it.';
+const NOTA_TRIGGER_NON_TROVATE = 'Nothing changed: none of these words was in the box (not_found). This call is not an undo step: there is nothing to undo for it, so do not suggest Ctrl+Z for it.';
+const NOTA_TRIGGER_SOLO_RIQUADRO = 'Only the box changed: no photo, open or in the trash, had to change (they already had these words, or did not have them). The user can undo it with Ctrl+Z. Nothing is saved to disk.';
+const NOTA_TRIGGER_CESTINO_SENZA_APERTE = 'No open photo had to change, only photos in the trash: as when the user changes the box, the change reaches them too (trashed_photos_changed counts them) and the user can undo it with Ctrl+Z. Nothing is saved to disk.';
 const NOTA_TXT_NON_LETTO = ' The .txt of the photos in txt_unreadable could not be read when they were opened: "Save Changes" does not write them, so as not to cover the real file.';
 
 export const pulisciTag = (tags: unknown): string[] => {
@@ -204,6 +241,55 @@ export const eseguiStrumentoMcp = async (strumento: string, argomenti: Record<st
                 ...(strumento === 'set_tags' && nuovi.size ? { tags: nuovi.get(ids[0]) } : {}),
                 ...(txtNonLetti.length ? { txt_unreadable: txtNonLetti } : {}),
                 note: NOTA_SALVA + (txtNonLetti.length ? NOTA_TXT_NON_LETTO : ''),
+            },
+        };
+    }
+
+    if (strumento === 'add_trigger_words' || strumento === 'remove_trigger_words') {
+        // ITALIANO: come il riquadro: una virgola separa due trigger (come incollarle), le maiuscole non
+        //           contano e resta la grafia gia' nel riquadro (o la prima scritta). Solo il riquadro cambia
+        //           qui: le foto le cambia applicaTrigger, come quando la trigger si scrive a mano.
+        // ENGLISH: like the box: a comma separates two triggers (like pasting them), case does not count
+        //          and the spelling already in the box stays (or the first one written). Only the box changes
+        //          here: applicaTrigger changes the photos, as when the trigger is typed by hand.
+        const parole = uniqueTagsIgnoringCase(pulisciTag(args.words));
+        if (parole.length === 0) return { errore: 'No trigger word given.' };
+        if (!ctx.applicaTrigger) return { errore: 'This version of Images Tag Manager cannot change the trigger words.' };
+        const aggiungi = strumento === 'add_trigger_words';
+        const nelRiquadro = (p: string) => trigger.find(t => minuscolo(t) === minuscolo(p));
+        const toccate = parole.map(nelRiquadro).filter((t): t is string => t !== undefined);
+        const nuove = aggiungi
+            ? [...trigger, ...parole.filter(p => nelRiquadro(p) === undefined)]
+            : trigger.filter(t => !toccate.includes(t));
+        // ITALIANO: le foto aperte da contare e quelle nel cestino cambiate: il riquadro cambia anche quelle
+        //           nel cestino, e allora c'e' anche un passo di Ctrl+Z; senza nessuna foto, no.
+        // ENGLISH: the open photos to count and the trashed ones that changed: the box changes the photos in
+        //          the trash too, and then there is a Ctrl+Z step too; with no photo at all, there is not.
+        const nessunaFoto = ctx.foto().length === 0;
+        const esito = nuove.length !== trigger.length ? ctx.applicaTrigger(nuove) : { cambiate: [], cestino: 0 };
+        // ITALIANO: come add_tags: per queste foto "Salva Modifiche" non scrive il .txt, che non si era potuto leggere.
+        // ENGLISH: like add_tags: for these photos "Save Changes" does not write the .txt, which could not be read.
+        const txtNonLetti = esito.cambiate.filter(id => perId.has(id) && txtNonLettoInVigore(perId.get(id)!));
+        // ITALIANO: la nota secondo quello che e' cambiato davvero: niente; il riquadro senza nessuna foto; solo il
+        //           riquadro; le sole foto nel cestino; le foto aperte (e quelle nel cestino, se cambiate anche loro).
+        // ENGLISH: the note after what really changed: nothing; the box with no photo at all; only the box; only
+        //          the photos in the trash; the open photos (and the trashed ones, if they changed too).
+        const nota = nuove.length === trigger.length ? (aggiungi ? NOTA_TRIGGER_GIA_PRESENTI : NOTA_TRIGGER_NON_TROVATE)
+            : nessunaFoto ? (aggiungi ? NOTA_TRIGGER_SENZA_FOTO : NOTA_TRIGGER_TOLTE_SENZA_FOTO)
+                : esito.cambiate.length === 0 && esito.cestino === 0 ? NOTA_TRIGGER_SOLO_RIQUADRO
+                    : esito.cambiate.length === 0 ? (visibili.length === 0 ? NOTA_TRIGGER_SOLO_CESTINO : NOTA_TRIGGER_CESTINO_SENZA_APERTE)
+                        : NOTA_SALVA + (esito.cestino ? NOTA_TRIGGER_CESTINO : '') + (txtNonLetti.length ? NOTA_TXT_NON_LETTO : '');
+        return {
+            cambiate: esito.cambiate.length,
+            risultato: {
+                trigger_words: ctx.trigger(),
+                ...(aggiungi
+                    ? { added: parole.filter(p => nelRiquadro(p) === undefined), ...(toccate.length ? { already_present: toccate } : {}) }
+                    : { removed: toccate, ...(toccate.length < parole.length ? { not_found: parole.filter(p => nelRiquadro(p) === undefined) } : {}) }),
+                photos_changed: esito.cambiate.length,
+                ...(esito.cestino ? { trashed_photos_changed: esito.cestino } : {}),
+                ...(txtNonLetti.length ? { txt_unreadable: txtNonLetti } : {}),
+                note: nota,
             },
         };
     }

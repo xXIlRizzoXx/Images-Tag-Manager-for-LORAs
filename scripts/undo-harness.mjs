@@ -8,9 +8,17 @@
    Al posto di React c'e' un piccolo stato che si comporta come lui nelle cose che contano qui:
    - ogni "render" crea funzioni NUOVE che vedono lo stato di QUEL momento;
    - gli aggiornamenti non si applicano subito ma tutti insieme poco dopo (in un microtask); dopo
-     ogni gruppo girano gli effetti nello stesso ordine in cui stanno in App.tsx: la cronologia e
-     imagesRef quando cambia `images`, poi l'effetto con dipendenze [selectedImageId, images] se
-     il sorgente ce l'ha (il codice di prima non lo aveva: allora semplicemente non gira).
+     ogni gruppo girano subito gli effetti di disegno (useLayoutEffect: imagesRef), mentre gli
+     effetti passivi (useEffect: la cronologia, l'effetto con dipendenze [selectedImageId, images]
+     se il sorgente ce l'ha, e gli altri) girano DOPO, come fa React 19 per gli aggiornamenti che non
+     vengono da un clic o da un tasto: in un compito a parte, o all'inizio del gruppo dopo se arriva
+     prima. Chi aspettava in un microtask riparte prima di loro. Fra loro girano nell'ordine in cui
+     stanno in App.tsx, ognuno solo se una sua dipendenza e' cambiata (un effetto che il codice di
+     prima non aveva semplicemente non gira).
+   - gli aggiornamenti chiesti DA un effetto passivo (l'effetto dell'elenco dei tag del progetto che
+     chiede un passo con setImages) si disegnano in un compito dopo, non in un microtask: React 19 li
+     disegna con priorita' normale in un compito dello scheduler, quando chi aspettava in un microtask
+     e' gia' ripartito.
    Il disco e' finto: ogni cartella annota cosa ci viene scritto. Nessuna finestra, nessun file
    toccato, nessuna rete. Non e' una prova: run-tests.mjs lancia solo i file test-*.mjs.
 
@@ -23,9 +31,16 @@
    small state that behaves like it in what matters here:
    - every "render" creates NEW functions that see the state of THAT moment;
    - updates are not applied at once but all together a moment later (in a microtask); after every
-     batch the effects run in the same order as in App.tsx: the history and imagesRef when
-     `images` changes, then the effect with dependencies [selectedImageId, images] if the source
-     has it (the previous code did not: then it simply does not run).
+     batch the layout effects (useLayoutEffect: imagesRef) run at once, while the passive effects
+     (useEffect: the history, the effect with dependencies [selectedImageId, images] if the source
+     has it, and the others) run LATER, as React 19 does for the updates that do not come from a
+     click or a key: in a task of their own, or at the start of the next batch if that comes first.
+     Whoever waited in a microtask resumes before them. Among themselves they run in their App.tsx
+     order, each only if one of its dependencies changed (an effect the previous code did not have
+     simply does not run).
+   - the updates asked FROM a passive effect (the project tag list effect asking for a step with
+     setImages) are drawn in a later task, not in a microtask: React 19 draws them at normal priority
+     in a scheduler task, when whoever waited in a microtask has already resumed.
    The disk is fake: every folder records what is written into it. No window, no file touched, no
    network. Not a test: run-tests.mjs only runs test-*.mjs files. */
 
@@ -148,6 +163,49 @@ testi.push('const effettoElenco = ' + (elencoEffetto || '() => { }') + ';');
 //          its place: the previous code did not have it, and then it does not run.
 const domandaEffetto = effetto('    }, [confirmDialog]);');
 testi.push('const effettoDomanda = ' + (domandaEffetto || '() => { }') + ';');
+// ITALIANO: l'attesa del disegno (aspettaDisegno) e l'effetto che la chiude a ogni disegno, usati dal gestore
+//           MCP per fare di ogni cambio delle trigger un passo suo: il codice di prima non li aveva, e allora
+//           non ci sono.
+// ENGLISH: the wait for the redraw (aspettaDisegno) and the effect that ends it at every redraw, used by the
+//          MCP handler to make every trigger change a step of its own: the previous code did not have them,
+//          and then they are not there.
+// ITALIANO: nella forma di adesso (async, ripete l'attesa finche' l'effetto dell'elenco ha chiesto un passo) o in quella
+//           di prima (una Promise sola).
+// ENGLISH: in the current form (async, it repeats the wait while the list effect has asked for a step) or in the
+//          previous one (a single Promise).
+const attesaDisegno = ritaglia('    const aspettaDisegno = async () => {')
+    || ritaglia('    const aspettaDisegno = () => new Promise<void>(ok => {', /\r?\n    \}\);\r?\n/g);
+export const haAttesaDisegno = Boolean(attesaDisegno);
+// ITALIANO: l'effetto che chiude l'attesa puo' essere di disegno (useLayoutEffect, come nel codice di prima) o
+//           passivo (useEffect): il banco lo fa girare come dice il sorgente.
+// ENGLISH: the effect that ends the wait can be a layout effect (useLayoutEffect, as in the previous code) or a
+//          passive one (useEffect): the bench runs it the way the source says.
+const iGiroDisegno = sorgente.indexOf(', [giroDisegno]);');
+const iDisegnoLayout = iGiroDisegno < 0 ? -1 : sorgente.lastIndexOf('    useLayoutEffect(', iGiroDisegno);
+const iDisegnoPassivo = iGiroDisegno < 0 ? -1 : sorgente.lastIndexOf('    useEffect(', iGiroDisegno);
+export const disegnoNelLayout = iDisegnoLayout > iDisegnoPassivo;
+const disegnoEffetto = iGiroDisegno < 0 ? '' : sorgente.slice(Math.max(iDisegnoLayout, iDisegnoPassivo)
+    + (disegnoNelLayout ? '    useLayoutEffect(' : '    useEffect(').length, iGiroDisegno);
+if (attesaDisegno) testi.push(attesaDisegno);
+testi.push('const effettoDisegno = ' + (disegnoEffetto || '() => { }') + ';');
+// ITALIANO: gli effetti passivi (useEffect) del banco, nell'ordine in cui stanno in App.tsx (la riga delle loro
+//           dipendenze): React li fa girare in quest'ordine, ognuno solo se una sua dipendenza e' cambiata.
+//           `cambia(prima, dopo)` guarda lo stato prima e dopo il gruppo di aggiornamenti.
+// ENGLISH: the bench's passive effects (useEffect), in their App.tsx order (the line of their dependencies):
+//          React runs them in this order, each only if one of its dependencies changed. `cambia(prima, dopo)`
+//          looks at the state before and after the batch of updates.
+const doveEffetto = (rigaDipendenze, daRiga = null) => (daRiga ? sorgente.indexOf(rigaDipendenze, sorgente.indexOf(daRiga)) : sorgente.indexOf(rigaDipendenze));
+const cambiano = (...chiavi) => (prima, dopo) => chiavi.some(k => prima[k] !== dopo[k]);
+const PASSIVI = [
+    ['effettoCronologia', testoCronologia, doveEffetto('    }, [images]);', '        if (isUndoRedoAction.current) {'), cambiano('images')],
+    ['effettoElenco', elencoEffetto, doveEffetto('    }, [customProjectTags]);'), cambiano('customProjectTags')],
+    ['effettoDisegno', disegnoNelLayout ? '' : disegnoEffetto, iGiroDisegno, cambiano('giroDisegno')],
+    ['effettoDisco', disco, doveEffetto('    }, [images]);', RIGA_DISCO), cambiano('images')],
+    ['effettoTxtImport', txtImport, doveEffetto('    }, [images]);', RIGA_TXT_IMPORT), cambiano('images')],
+    ['effettoVisualizzatore', visualizzatore, doveEffetto('    }, [selectedImageId, images]);'), cambiano('selectedImageId', 'images')],
+    ['effettoSelezione', selezione, doveEffetto('    }, [images]);', RIGA_SELEZIONE), cambiano('images')],
+    ['effettoDomanda', domandaEffetto, doveEffetto('    }, [confirmDialog]);'), cambiano('confirmDialog')],
+].filter(([, testo]) => testo).sort((a, b) => a[2] - b[2]).map(([nome, , , cambia]) => ({ nome, cambia }));
 const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedForBulk', 'stagedBulkTags', 'globalTriggers',
     'setImages', 'setHistory', 'setHistoryIndex', 'setToast', 'setSelectedImageId', 'setStagedBulkTags',
     'setSaveCloseDialog', 'setConfirmDialog', 'setIsSaving', 'setImportProgress',
@@ -181,10 +239,16 @@ const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedF
     'segnaPassoNuovo',
     // ITALIANO: e quella che porta il segno nelle foto copiate dentro la cronologia (le gemelle allineate al Salva).
     // ENGLISH: and the one that carries the mark into photos copied inside the history (the twins synced on Save).
-    'portaSegno'];
+    'portaSegno',
+    // ITALIANO: l'attesa del disegno: chi aspetta e il contatore dei disegni chiesti.
+    // ENGLISH: the wait for the redraw: who is waiting and the counter of the requested redraws.
+    'attesaDisegnoRef', 'setGiroDisegno',
+    // ITALIANO: il passo chiesto dall'effetto dell'elenco e non ancora registrato (il codice di prima non lo aveva).
+    // ENGLISH: the step asked by the list effect and not recorded yet (the previous code did not have it).
+    'passoElencoChiestoRef'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...Object.keys(PEZZI), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport', 'effettoSelezione', 'effettoElenco', 'effettoDomanda',
-    ...(visualizzatore ? ['effettoVisualizzatore'] : []), ...(conferma ? ['confermaSovrascrittura'] : []),
+    'effettoDisegno', ...(attesaDisegno ? ['aspettaDisegno'] : []), ...(visualizzatore ? ['effettoVisualizzatore'] : []), ...(conferma ? ['confermaSovrascrittura'] : []),
     ...(haTreScelte ? ['handleSaveAndCloseProject', 'handleDiscardAndClose', 'handleCancelClose'] : [])].join(', ') + ' };');
 
 // ITALIANO: la ricarica di una foto ritoccata fuori (l'effetto su [selectedImageId, t] di App.tsx): il
@@ -231,6 +295,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
     const stato = {
         images: [], history: [], historyIndex: -1, selectedImageId: null, selectedForBulk: [], stagedBulkTags: [],
         globalTriggers: trigger, saveCloseDialog: { isOpen: false }, confirmDialog: { isOpen: false }, customProjectTags: elenco,
+        giroDisegno: 0,
     };
     // ITALIANO: `eventi` = in ordine, i valori dati a setIsSaving ('salvando') e a setImportProgress ('barra').
     // ENGLISH: `eventi` = in order, the values given to setIsSaving ('salvando') and setImportProgress ('barra').
@@ -244,41 +309,60 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         customProjectTagsRef: { current: elenco }, customTagsHistoryRef: { current: [] }, elencoRegistratoRef: { current: elenco },
         domandaSovrascritturaRef: { current: null }, confirmDialogRef: { current: stato.confirmDialog }, chiusuraInScritturaRef: { current: false },
         isSavingRef: { current: false }, chiusuraFinestraRef: { current: false },
-        txtAllImportRef: { current: new Map() }, tagDelleTriggerRef: { current: new WeakMap() } };
+        txtAllImportRef: { current: new Map() }, tagDelleTriggerRef: { current: new WeakMap() }, attesaDisegnoRef: { current: [] },
+        passoElencoChiestoRef: { current: false } };
     r.refs = refs;
     const coda = [];
     let programmato = false;
     const quieto = { log() { }, warn() { }, error() { } };
     const url = { createObjectURL: () => 'blob:finto/download', revokeObjectURL() { } };
+    // ITALIANO: gli effetti passivi dell'ultimo gruppo, se non sono ancora girati. React 19 li fa girare in un
+    //           compito a parte dello scheduler (subito solo per gli aggiornamenti di un clic o di un tasto), e
+    //           comunque prima di disegnare il gruppo dopo: chi aspettava in un microtask (un `await` chiuso da un
+    //           effetto di disegno) riparte prima di loro.
+    // ENGLISH: the passive effects of the last batch, if they have not run yet. React 19 runs them in a separate
+    //          scheduler task (at once only for the updates of a click or a key), and anyway before drawing the
+    //          next batch: whoever waited in a microtask (an `await` ended by a layout effect) resumes before them.
+    let passiviDaFare = null;
+    // ITALIANO: `neiPassivi` e' acceso mentre girano gli effetti passivi: quello che chiedono si disegna in un compito
+    //           dopo (setTimeout), come in React 19, e non nel microtask di chi aspettava. Prima il banco lo disegnava in
+    //           un microtask messo in coda prima di chi aspettava: il passo chiesto dall'effetto dell'elenco veniva
+    //           registrato da solo, mentre in React finiva nello stesso disegno della trigger (revisione 10).
+    // ENGLISH: `neiPassivi` is on while the passive effects run: what they ask for is drawn in a later task
+    //          (setTimeout), as in React 19, not in the microtask of whoever waited. The bench used to draw it in a
+    //          microtask queued before whoever waited: the step asked by the list effect was recorded alone, while
+    //          in React it ended up in the same redraw as the trigger (review 10).
+    let neiPassivi = false;
+    const giraPassivi = () => {
+        const f = passiviDaFare; passiviDaFare = null;
+        if (f) { neiPassivi = true; try { f(); } finally { neiPassivi = false; } }
+    };
     const scarica = () => {
         programmato = false;
         while (coda.length) {
-            const primaImmagini = stato.images;
-            const primaAperta = stato.selectedImageId;
-            const primaElenco = stato.customProjectTags;
-            const primaDomanda = stato.confirmDialog;
+            // ITALIANO: come React prima di un disegno nuovo: gli effetti passivi rimasti del disegno di prima.
+            // ENGLISH: as React before a new redraw: the passive effects left over from the redraw before.
+            giraPassivi();
+            const prima = { ...stato };
             for (const [k, v] of coda.splice(0)) stato[k] = typeof v === 'function' ? v(stato[k]) : v;
-            if (stato.images !== primaImmagini) {
-                // ITALIANO: gli effetti su [images], nell'ordine di App.tsx: cronologia, poi imagesRef.
-                // ENGLISH: the effects on [images], in App.tsx order: history, then imagesRef.
-                render().effettoCronologia();
-                refs.imagesRef.current = stato.images;
-                render().effettoDisco();
-                render().effettoTxtImport();
+            const disegno = render();
+            // ITALIANO: gli effetti di disegno (useLayoutEffect) subito, dentro il disegno.
+            // ENGLISH: the layout effects (useLayoutEffect) at once, inside the redraw.
+            if (stato.images !== prima.images) refs.imagesRef.current = stato.images;
+            if (disegnoNelLayout && stato.giroDisegno !== prima.giroDisegno) disegno.effettoDisegno();
+            // ITALIANO: gli effetti passivi dopo, con i valori di questo disegno, tutti insieme e nel loro ordine.
+            // ENGLISH: the passive effects later, with this redraw's values, all together and in their order.
+            const daFare = PASSIVI.filter(e => e.cambia(prima, stato));
+            if (daFare.length) {
+                const questi = () => daFare.forEach(e => disegno[e.nome]());
+                passiviDaFare = questi;
+                setTimeout(() => { if (passiviDaFare === questi) giraPassivi(); }, 0);
             }
-            if ((stato.images !== primaImmagini || stato.selectedImageId !== primaAperta) && haEffettoVisualizzatore) {
-                render().effettoVisualizzatore();
-            }
-            if (stato.images !== primaImmagini) render().effettoSelezione();
-            // ITALIANO: dopo quelli su [images], come in App.tsx, l'effetto su [customProjectTags].
-            // ENGLISH: after the ones on [images], as in App.tsx, the effect on [customProjectTags].
-            if (stato.customProjectTags !== primaElenco) render().effettoElenco();
-            if (stato.confirmDialog !== primaDomanda) render().effettoDomanda();
         }
     };
     const imposta = (chiave) => (v) => {
         coda.push([chiave, v]);
-        if (!programmato) { programmato = true; queueMicrotask(scarica); }
+        if (!programmato) { programmato = true; if (neiPassivi) setTimeout(scarica, 0); else queueMicrotask(scarica); }
     };
     // ITALIANO: come in App.tsx, a ogni render globalTriggersRef (e customProjectTagsRef, confirmDialogRef) prende il
     //           valore dello stato: lo stesso ref, visto anche da una funzione di un render precedente ancora in attesa.
@@ -302,12 +386,20 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         // ENGLISH: like chiudiFinestraSeRichiesto: the window closes only if the question came from the X.
         refs.isSavingRef, () => { if (!refs.chiusuraFinestraRef.current) return; refs.chiusuraFinestraRef.current = false; r.finestreChiuse++; },
         refs.chiusuraFinestraRef, C.hasTagIgnoringCase,
-        H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef, H.segnaPassoNuovo, H.portaSegno));
+        H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef, H.segnaPassoNuovo, H.portaSegno,
+        refs.attesaDisegnoRef, imposta('giroDisegno'), refs.passoElencoChiestoRef));
     // ITALIANO: il montaggio (galleria vuota), poi l'import.
     // ENGLISH: the mount (empty gallery), then the import.
     render().effettoCronologia();
     r.render = render;
-    r.attendi = async (giri = 5) => { for (let i = 0; i < giri; i++) await new Promise(ok => setTimeout(ok, 0)); };
+    // ITALIANO: lascia passare `giri` compiti, e poi altri finche' restano aggiornamenti o effetti passivi da far
+    //           girare: ogni effetto rimandato costa un compito, e un effetto puo' chiederne un altro.
+    // ENGLISH: lets `giri` tasks go by, then more while updates or passive effects are still to run: every
+    //          deferred effect costs a task, and an effect can ask for another one.
+    r.attendi = async (giri = 5) => {
+        for (let i = 0; i < giri; i++) await new Promise(ok => setTimeout(ok, 0));
+        for (let i = 0; i < 100 && (coda.length || passiviDaFare); i++) await new Promise(ok => setTimeout(ok, 0));
+    };
     // ITALIANO: un'azione dell'utente sulle foto: passa da setImages come nell'app.
     // ENGLISH: a user action on the photos: it goes through setImages as in the app.
     r.modifica = (f) => imposta('images')(f);

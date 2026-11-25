@@ -1,7 +1,18 @@
 # Stato di sviluppo — Images Tag Manager for LORAs
 
-**Ultimo aggiornamento:** 24 novembre 2026
-**Versione attuale:** 2.0.3, pubblicata il 17 novembre 2026 (Latest, con installer, portable .exe e portable .zip), dopo il debug del 14 novembre e le prove dal vivo del 17 novembre sulla versione installata. Le correzioni del 19, del 23 e del 24 novembre (traguardi 121, 122 e 123) sono nel codice, gia' con il numero 2.0.4, ma non ancora in una versione compilata e pubblicata. Prima c'era la 2.0.2 (26 ottobre 2026). Prima c'era la 2.0.1 (21 ottobre 2026). Prima di quella pubblicazione la storia del repository e' stata riscritta per togliere un indirizzo e-mail personale da 35 commit vecchi: tutti gli hash da febbraio in poi sono cambiati.
+**Ultimo aggiornamento:** 25 novembre 2026
+**Versione attuale:** 2.0.3, pubblicata il 17 novembre 2026 (Latest, con installer, portable .exe e portable .zip), dopo il debug del 14 novembre e le prove dal vivo del 17 novembre sulla versione installata. Le correzioni del 19, del 23 e del 24 novembre e gli strumenti MCP delle trigger del 25 novembre (traguardi 121, 122, 123 e 124) sono nel codice, gia' con il numero 2.0.4, ma non ancora in una versione compilata e pubblicata. Prima c'era la 2.0.2 (26 ottobre 2026). Prima c'era la 2.0.1 (21 ottobre 2026). Prima di quella pubblicazione la storia del repository e' stata riscritta per togliere un indirizzo e-mail personale da 35 commit vecchi: tutti gli hash da febbraio in poi sono cambiati.
+Novità dopo la 2.0.4 nel codice (traguardo 124, 25 novembre 2026): **l'AI esterna (MCP) può mettere e togliere le Trigger Words Globali, sempre versione 2.0.4, non ancora compilata.**
+Due strumenti nuovi, add_trigger_words e remove_trigger_words, fanno con il riquadro «Trigger Words Globali» quello che
+fa l'utente a mano: la trigger va in testa a tutte le foto, con le foto caricate si annulla con Ctrl+Z (un passo
+per chiamata), togliendola restano i tag uguali scritti a mano o già nel .txt, e sul disco non si scrive niente
+finché non si preme Salva. Chiamate in fila o in parallelo non perdono modifiche, anche se l'utente scrive nel
+riquadro nello stesso momento. La risposta all'AI dice cosa è cambiato, quante foto aperte e nel cestino, quali
+.txt non letti non verranno scritti, e se c'è o no un passo da annullare. La guida per l'AI dice di concordare la
+trigger con l'utente e di metterla con add_trigger_words. Un commit nuovo e tre di correzioni, ricontrollati da
+quattro revisioni indipendenti (5, 3, 4 e 1 rilievi minori, nessuno grave), anche sul React vero; resta come
+limite noto una gara di pochi millisecondi con l'elenco dei tag del progetto. 336 file di prove automatiche,
+tutti verdi. Da fare: build nuova e prova dal vivo degli strumenti delle trigger.
 Novità dopo la 2.0.4 nel codice (traguardo 123, 24 novembre 2026): **quarto giro di debug, sempre versione 2.0.4, non ancora compilata.**
 Una nuova ricerca in tutto il programma ha trovato 12 segnalazioni, unite in 11 difetti, tutti confermati da tre
 verificatori e corretti con la loro prova; poi due passate sui 7 difetti che i revisori hanno trovato nelle
