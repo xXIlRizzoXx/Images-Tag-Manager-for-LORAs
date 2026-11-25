@@ -352,7 +352,18 @@ console.log('\n--- R1: add_tags e add_trigger_words della stessa parola nello st
         return v;
     };
     const svuotata = await svuota(true);
-    dice('galleria svuotata mentre la trigger aspettava: come scriverla a mano a galleria vuota', tutto(await svuota(false)), tutto(svuotata));
+    const svuotataAMano = await svuota(false);
+    dice('galleria svuotata mentre la trigger aspettava: come scriverla a mano a galleria vuota', tutto(svuotataAMano), tutto(svuotata));
+    // ITALIANO: revisione 9, S1. Il banco fa girare gli effetti passivi dopo chi aspettava (come React 19 per
+    //           le chiamate MCP): l'attesa deve chiudersi dopo l'effetto della cronologia, o il passo vuoto
+    //           restava col riquadro di prima e Ctrl+Z seguito da Ctrl+Shift+Z toglieva la trigger dal riquadro.
+    // ENGLISH: review 9, S1. The bench runs the passive effects after whoever waited (as React 19 does for the
+    //          MCP calls): the wait must end after the history effect, or the empty step kept the box of before
+    //          and Ctrl+Z followed by Ctrl+Shift+Z took the trigger out of the box.
+    const giro = async (v) => { await undo(v); const z = [schermo(v), v.stato.globalTriggers]; await redo(v); return [z, [schermo(v), v.stato.globalTriggers]]; };
+    const giroAMano = await giro(svuotataAMano);
+    dice('S1: dopo Ctrl+Z e Ctrl+Shift+Z la trigger dell\'AI resta nel riquadro, come scritta a mano', [giroAMano, [[['a:ohwx+cat', 'b:ohwx+dog'], ['ohwx']], [[], ['ohwx']]]],
+        [await giro(svuotata), giroAMano]);
 }
 
 console.log('\n--- R2: il riquadro usato prima del ridisegno non cancella la trigger dell\'AI ---');
@@ -440,6 +451,68 @@ console.log('\n--- R4: solo foto nel cestino ---');
         [/With no photo open only the box changes/.test(server), /in the trash/.test(server)]);
 }
 
+console.log('\n--- revisione 9, S2: la nota dice il vero in ogni combinazione ---');
+{
+    // ITALIANO: prima, con solo foto nel cestino, una chiamata che non cambiava niente (already_present, not_found)
+    //           rispondeva che il cambio c'era e che Ctrl+Z lo annullava (Ctrl+Z annullava invece l'azione di
+    //           prima dell'utente), e se cambiava solo il riquadro la nota citava trashed_photos_changed, che nella
+    //           risposta non c'era. Ogni combinazione si prova sul banco vero: nota attesa, nota coerente con la
+    //           risposta e con i passi, e Ctrl+Z che fa quello che la nota promette.
+    // ENGLISH: before, with only photos in the trash, a call that changed nothing (already_present, not_found)
+    //          answered that the change was there and that Ctrl+Z undid it (Ctrl+Z undid the user's action before
+    //          instead), and if only the box changed the note named trashed_photos_changed, which was not in the
+    //          answer. Every combination is tried on the real bench: expected note, note consistent with the answer
+    //          and the steps, and Ctrl+Z doing what the note promises.
+    const conCestino = (r) => r.stato.images.map(f => f.id + ':' + f.tags.join('+') + (f.isTrashed ? '(cestino)' : ''));
+    const prepara = async (fotoIniziali, trigger, dopo) => {
+        const r = creaApp(fotoIniziali);
+        if (fotoIniziali.length) { r.importa(); await r.attendi(); } else await r.attendi();
+        if (trigger.length) { r.render().handleGlobalTagsChange(trigger); await r.attendi(); }
+        if (dopo) { r.modifica(dopo); await r.attendi(); }
+        return r;
+    };
+    const ab = () => [foto('a', ['cat']), foto('b', ['dog'])];
+    const tuttiNelCestino = prev => prev.map(f => ({ ...f, isTrashed: true }));
+    // ITALIANO: `tag` tolto a mano dalle foto scelte, e le foto scelte messe nel cestino.
+    // ENGLISH: `tag` removed by hand from the chosen photos, and the chosen photos moved to the trash.
+    const cambia = (tag, togliDa, cestino) => prev => prev.map(f => ({
+        ...f, tags: togliDa.includes(f.id) ? f.tags.filter(x => x !== tag) : f.tags, isTrashed: cestino.includes(f.id),
+    }));
+    const casi = [
+        ['nessun cambio, solo foto nel cestino, parola gia\' presente', ab(), ['ohwx'], tuttiNelCestino, 'add_trigger_words', ['OHWX'], /^Nothing changed: the box already had/],
+        ['nessun cambio, solo foto nel cestino, parola che non c\'e\'', ab(), ['ohwx'], tuttiNelCestino, 'remove_trigger_words', ['zzz'], /^Nothing changed: none of these words/],
+        ['nessun cambio, foto aperte', ab(), ['ohwx'], null, 'add_trigger_words', ['OHWX'], /^Nothing changed: the box already had/],
+        ['nessun cambio, galleria del tutto vuota', [], ['ohwx'], null, 'remove_trigger_words', ['zzz'], /^Nothing changed: none of these words/],
+        ['solo il riquadro, solo foto nel cestino', ab(), ['ohwx', 'sks'], cambia('sks', ['a', 'b'], ['a', 'b']), 'remove_trigger_words', ['sks'], /^Only the box changed/],
+        ['solo il riquadro, foto aperte', ab(), ['ohwx', 'sks'], cambia('sks', ['a', 'b'], []), 'remove_trigger_words', ['sks'], /^Only the box changed/],
+        ['foto del cestino cambiate, solo foto nel cestino', ab(), ['ohwx'], tuttiNelCestino, 'remove_trigger_words', ['ohwx'], /^No photo is open, only photos in the trash/],
+        ['foto del cestino cambiate, le aperte no', ab(), ['ohwx', 'sks'], cambia('sks', ['a'], ['b']), 'remove_trigger_words', ['sks'], /^No open photo had to change, only photos in the trash/],
+        ['foto aperte e foto nel cestino', ab(), ['ohwx'], cambia('', [], ['b']), 'add_trigger_words', ['sks'], /^Changed in the program only[^]*photos in the trash changed too/],
+        ['galleria del tutto vuota', [], [], null, 'add_trigger_words', ['ohwx'], /^No photo is open: [^]*Ctrl\+Z does not/],
+    ];
+    for (const [nome, fotoIniziali, trigger, dopo, strumento, parole, notaAttesa] of casi) {
+        const r = await prepara(fotoIniziali, trigger, dopo);
+        const prima = { riquadro: r.stato.globalTriggers, foto: conCestino(r), passi: r.stato.history.length };
+        const risposta = await conMcp(r).chiama(strumento, { words: parole });
+        const { note, ...campi } = risposta.risultato;
+        const cambioRiquadro = r.stato.globalTriggers.length !== prima.riquadro.length;
+        const passoNuovo = r.stato.history.length > prima.passi;
+        const coerenza = {
+            'nota attesa': notaAttesa.test(note),
+            '«Nothing changed» solo se il riquadro non cambia': /Nothing changed/.test(note) === !cambioRiquadro,
+            'trashed_photos_changed nominato solo se c\'e\'': /trashed_photos_changed/.test(note) === ('trashed_photos_changed' in campi),
+            '«Ctrl+Z lo annulla» solo se c\'e\' un passo': !/can undo it with Ctrl\+Z/.test(note) || passoNuovo,
+            '«Ctrl+Z non lo annulla» solo senza nessuna foto e con un cambio': /Ctrl\+Z does not/.test(note) === (cambioRiquadro && prima.foto.length === 0),
+            'un passo solo se il riquadro cambia con delle foto': passoNuovo === (cambioRiquadro && prima.foto.length > 0),
+        };
+        let ctrlZ = 'nessun passo';
+        if (passoNuovo) { await undo(r); ctrlZ = [r.stato.globalTriggers, conCestino(r)]; }
+        dice(`S2, ${nome}: la nota dice il vero, e Ctrl+Z (se promesso) torna a prima della chiamata`,
+            [Object.fromEntries(Object.keys(coerenza).map(k => [k, true])), passoNuovo ? [prima.riquadro, prima.foto] : 'nessun passo'],
+            [coerenza, ctrlZ]);
+    }
+}
+
 console.log('\n--- R5: foto col .txt non letto ---');
 {
     // ITALIANO: come add_tags, la risposta elenca le foto cambiate il cui .txt non si e' letto (Salva non lo scrive).
@@ -474,6 +547,24 @@ console.log('\n--- descrizioni e guida pubblica ---');
     dice('R3: descrizioni, guida e README non promettono Ctrl+Z a galleria vuota', [false, false, false, true, true, true],
         [/The user can undo it with Ctrl\+Z\./.test(server), /the user can undo it with Ctrl\+Z,/.test(guida), /\*\*Ctrl\+Z\*\* takes it back\./.test(readme),
             /no photo[^.]*Ctrl\+Z does not/i.test(server), /no photo[^.]*Ctrl\+Z does not/i.test(guida), /no photo[^.]*Ctrl\+Z does not/i.test(readme)]);
+    // ITALIANO: revisione 9, S3. «Aperta» nel programma vuol dire fuori dal cestino: con solo foto nel cestino Ctrl+Z
+    //           annulla il cambio. Il README diceva «with photos open» e «with no photo open only the box changes»,
+    //           falso con solo foto nel cestino: ora tutti e tre dicono «loaded», nominano il cestino e «no photo
+    //           loaded at all», e nessuno lega Ctrl+Z alle foto «open».
+    // ENGLISH: review 9, S3. "Open" in the program means out of the trash: with only photos in the trash Ctrl+Z undoes
+    //          the change. The README said "with photos open" and "with no photo open only the box changes", false
+    //          with only trashed photos: now all three say "loaded", name the trash and "no photo loaded at all", and
+    //          none ties Ctrl+Z to "open" photos.
+    const testi = { server, guida, readme };
+    dice('S3: descrizioni, guida e README dicono «loaded», nominano il cestino e non legano Ctrl+Z alle foto «open»',
+        Object.fromEntries(Object.keys(testi).map(k => [k, [true, true, true, false, false]])),
+        Object.fromEntries(Object.entries(testi).map(([k, testo]) => [k, [
+            /with photos loaded[^.]*Ctrl\+Z/i.test(testo.replace(/\*\*/g, '')),
+            /photos loaded[,(]? ?\(?even only in the trash/i.test(testo),
+            /no photo loaded at all[^.]*Ctrl\+Z does not/i.test(testo),
+            /photos open[^.]*Ctrl\+Z/i.test(testo.replace(/\*\*/g, '')),
+            /no photo open[^.]*(only the box|Ctrl\+Z)/i.test(testo),
+        ]])));
 }
 
 process.exit(esito());
