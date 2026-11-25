@@ -65,22 +65,28 @@ const LIMITE_MAX = 500;
 const NOTA_SALVA = 'Changed in the program only, not saved to disk yet: the user reviews them and presses "Save Changes".';
 // ITALIANO: senza foto caricate il cambio non e' un passo della cronologia: Ctrl+Z non lo annulla (come
 //           quando l'utente cambia il riquadro a galleria vuota). Con solo foto nel cestino invece si',
-//           e il riquadro cambia anche loro.
+//           e il riquadro cambia anche loro. Le note dicono «loaded» (caricate), come README, guida e
+//           descrizioni: «open» nel programma vuol dire fuori dal cestino, e con solo foto nel cestino
+//           Ctrl+Z annulla il cambio (vedi NOTA_TRIGGER_SOLO_CESTINO).
 // ENGLISH: with no photo loaded the change is no history step: Ctrl+Z does not undo it (as when the user
 //          changes the box with an empty gallery). With only photos in the trash it is, and the box
-//          changes them too.
-const NOTA_TRIGGER_SENZA_FOTO = 'No photo is open: the trigger words are in the box now and will be put first on the photos opened later. With no photo open this is not an undo step: Ctrl+Z does not take it back; remove_trigger_words (or the box) does.';
-const NOTA_TRIGGER_TOLTE_SENZA_FOTO = 'No photo is open: the trigger words were removed from the box. With no photo open this is not an undo step: Ctrl+Z does not bring them back; add_trigger_words (or the box) does.';
+//          changes them too. The notes say "loaded", like the README, the guide and the descriptions:
+//          "open" in the program means out of the trash, and with only photos in the trash Ctrl+Z
+//          undoes the change (see NOTA_TRIGGER_SOLO_CESTINO).
+const NOTA_TRIGGER_SENZA_FOTO = 'No photo is loaded: the trigger words are in the box now and will be put first on the photos loaded later. With no photo loaded at all this is not an undo step: Ctrl+Z does not take it back; remove_trigger_words (or the box) does.';
+const NOTA_TRIGGER_TOLTE_SENZA_FOTO = 'No photo is loaded: the trigger words were removed from the box. With no photo loaded at all this is not an undo step: Ctrl+Z does not bring them back; add_trigger_words (or the box) does.';
 const NOTA_TRIGGER_SOLO_CESTINO = 'No photo is open, only photos in the trash: as when the user changes the box, the change reaches them too (trashed_photos_changed counts them) and the user can undo it with Ctrl+Z. Nothing is saved to disk.';
 const NOTA_TRIGGER_CESTINO = ' The photos in the trash changed too (trashed_photos_changed), as when the user changes the box.';
-// ITALIANO: le note che dicono il vero anche quando cambia poco o niente. Senza cambio non c'e' un passo, e
-//           Ctrl+Z annullerebbe l'azione di prima dell'utente: la nota non lo promette. Se cambia solo il
+// ITALIANO: le note che dicono il vero anche quando cambia poco o niente. Senza cambio la chiamata non e' un
+//           passo: la nota lo dice e non dice cosa farebbe Ctrl+Z, che dipende da cosa c'e' prima (niente
+//           senza cronologia, l'azione di prima dell'utente, o un add_tags dell'AI). Se cambia solo il
 //           riquadro (nessuna foto aveva da cambiare) il passo c'e', ma trashed_photos_changed no.
-// ENGLISH: the notes that tell the truth even when little or nothing changes. With no change there is no
-//          step, and Ctrl+Z would undo the user's action before: the note does not promise it. If only the
-//          box changes (no photo had to change) the step is there, but trashed_photos_changed is not.
-const NOTA_TRIGGER_GIA_PRESENTI = 'Nothing changed: the box already had these trigger words (already_present). There is nothing to undo: Ctrl+Z would undo an earlier action of the user instead.';
-const NOTA_TRIGGER_NON_TROVATE = 'Nothing changed: none of these words was in the box (not_found). There is nothing to undo: Ctrl+Z would undo an earlier action of the user instead.';
+// ENGLISH: the notes that tell the truth even when little or nothing changes. With no change the call is no
+//          step: the note says so and does not say what Ctrl+Z would do, which depends on what came before
+//          (nothing with no history, the user's earlier action, or an add_tags of the AI). If only the box
+//          changes (no photo had to change) the step is there, but trashed_photos_changed is not.
+const NOTA_TRIGGER_GIA_PRESENTI = 'Nothing changed: the box already had these trigger words (already_present). This call is not an undo step: there is nothing to undo for it, so do not suggest Ctrl+Z for it.';
+const NOTA_TRIGGER_NON_TROVATE = 'Nothing changed: none of these words was in the box (not_found). This call is not an undo step: there is nothing to undo for it, so do not suggest Ctrl+Z for it.';
 const NOTA_TRIGGER_SOLO_RIQUADRO = 'Only the box changed: no photo, open or in the trash, had to change (they already had these words, or did not have them). The user can undo it with Ctrl+Z. Nothing is saved to disk.';
 const NOTA_TRIGGER_CESTINO_SENZA_APERTE = 'No open photo had to change, only photos in the trash: as when the user changes the box, the change reaches them too (trashed_photos_changed counts them) and the user can undo it with Ctrl+Z. Nothing is saved to disk.';
 const NOTA_TXT_NON_LETTO = ' The .txt of the photos in txt_unreadable could not be read when they were opened: "Save Changes" does not write them, so as not to cover the real file.';

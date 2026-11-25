@@ -807,6 +807,13 @@ export default function App() {
     const customProjectTagsRef = useRef<string[]>(customProjectTags);
     customProjectTagsRef.current = customProjectTags;
     const elencoRegistratoRef = useRef<string[]>(customProjectTags);
+    // ITALIANO: acceso quando l'effetto dell'elenco (qui sotto) ha chiesto un passo con setImages, spento dall'effetto
+    //           della cronologia quando quel disegno arriva. Il passo arriva solo al disegno DOPO: fino ad allora
+    //           aspettaDisegno continua ad aspettare, o la trigger dell'AI entrerebbe nello stesso passo dell'elenco.
+    // ENGLISH: on when the list effect (below) has asked for a step with setImages, turned off by the history effect
+    //          when that redraw comes. The step only comes in the NEXT redraw: until then aspettaDisegno keeps
+    //          waiting, or the AI's trigger would go into the same step as the list.
+    const passoElencoChiestoRef = useRef(false);
 
     const handleSuggestedTagClick = (tag: string) => {
         if (selectedImageId) {
@@ -829,6 +836,9 @@ export default function App() {
     const isUndoRedoAction = useRef(false);
 
     useEffect(() => {
+        // ITALIANO: questo disegno porta il passo chiesto dall'effetto dell'elenco, se c'era (anche quando e' un Ctrl+Z).
+        // ENGLISH: this redraw carries the step asked by the list effect, if any (also when it is a Ctrl+Z).
+        passoElencoChiestoRef.current = false;
         if (isUndoRedoAction.current) {
             isUndoRedoAction.current = false;
             return;
@@ -920,6 +930,7 @@ export default function App() {
             elencoRegistratoRef.current = customProjectTags;
             return;
         }
+        passoElencoChiestoRef.current = true;
         setImages(prev => [...prev]);
     }, [customProjectTags]);
 
@@ -961,12 +972,27 @@ export default function App() {
     //          out of the box. The passive effects of a redraw run all together and in their written order, and
     //          whoever waits resumes (in a microtask) only afterwards.
     useEffect(() => { attesaDisegnoRef.current.splice(0).forEach(fatto => fatto()); }, [giroDisegno]);
-    const aspettaDisegno = () => new Promise<void>(ok => {
-        const fatto = () => { clearTimeout(scadenza); ok(); };
-        const scadenza = setTimeout(fatto, 2000);
-        attesaDisegnoRef.current.push(fatto);
-        setGiroDisegno(n => n + 1);
-    });
+    // ITALIANO: se in questo disegno e' cambiato SOLO l'elenco dei tag del progetto (l'import di un file di tag, i tag di un
+    //           file aperto nell'editor, tutti e due dopo un `await`), l'effetto dell'elenco ha chiesto il suo passo con un
+    //           setImages che React disegna solo al giro dopo: si aspetta un altro disegno finche' quel passo non e'
+    //           registrato (passoElencoChiestoRef). Prima chi aspettava ripartiva subito, la trigger dell'AI entrava nello
+    //           stesso disegno, e Ctrl+Z toglieva insieme la trigger e i tag importati. Il tetto resta di 2 secondi in tutto.
+    // ENGLISH: if ONLY the project tag list changed in this redraw (importing a tag file, the tags of a file open in the
+    //          editor, both after an `await`), the list effect asked for its step with a setImages that React draws only in
+    //          the next round: another redraw is awaited until that step is recorded (passoElencoChiestoRef). Whoever waited
+    //          used to resume at once, the AI's trigger went into the same redraw, and Ctrl+Z took away the trigger and the
+    //          imported tags together. The cap stays 2 seconds in all.
+    const aspettaDisegno = async () => {
+        const limite = Date.now() + 2000;
+        do {
+            await new Promise<void>(ok => {
+                const fatto = () => { clearTimeout(scadenza); ok(); };
+                const scadenza = setTimeout(fatto, Math.max(0, limite - Date.now()));
+                attesaDisegnoRef.current.push(fatto);
+                setGiroDisegno(n => n + 1);
+            });
+        } while (passoElencoChiestoRef.current && Date.now() < limite);
+    };
 
     // ITALIANO: cosa c'e' su disco per ogni foto (id -> l'ultimo originalTags visto), tenuto FUORI
     //           dalla cronologia. Ctrl+Z e Ctrl+Shift+Z lo rimettono sulle foto che riportano a

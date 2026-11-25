@@ -15,6 +15,10 @@
      prima. Chi aspettava in un microtask riparte prima di loro. Fra loro girano nell'ordine in cui
      stanno in App.tsx, ognuno solo se una sua dipendenza e' cambiata (un effetto che il codice di
      prima non aveva semplicemente non gira).
+   - gli aggiornamenti chiesti DA un effetto passivo (l'effetto dell'elenco dei tag del progetto che
+     chiede un passo con setImages) si disegnano in un compito dopo, non in un microtask: React 19 li
+     disegna con priorita' normale in un compito dello scheduler, quando chi aspettava in un microtask
+     e' gia' ripartito.
    Il disco e' finto: ogni cartella annota cosa ci viene scritto. Nessuna finestra, nessun file
    toccato, nessuna rete. Non e' una prova: run-tests.mjs lancia solo i file test-*.mjs.
 
@@ -34,6 +38,9 @@
      Whoever waited in a microtask resumes before them. Among themselves they run in their App.tsx
      order, each only if one of its dependencies changed (an effect the previous code did not have
      simply does not run).
+   - the updates asked FROM a passive effect (the project tag list effect asking for a step with
+     setImages) are drawn in a later task, not in a microtask: React 19 draws them at normal priority
+     in a scheduler task, when whoever waited in a microtask has already resumed.
    The disk is fake: every folder records what is written into it. No window, no file touched, no
    network. Not a test: run-tests.mjs only runs test-*.mjs files. */
 
@@ -162,7 +169,12 @@ testi.push('const effettoDomanda = ' + (domandaEffetto || '() => { }') + ';');
 // ENGLISH: the wait for the redraw (aspettaDisegno) and the effect that ends it at every redraw, used by the
 //          MCP handler to make every trigger change a step of its own: the previous code did not have them,
 //          and then they are not there.
-const attesaDisegno = ritaglia('    const aspettaDisegno = () => new Promise<void>(ok => {', /\r?\n    \}\);\r?\n/g);
+// ITALIANO: nella forma di adesso (async, ripete l'attesa finche' l'effetto dell'elenco ha chiesto un passo) o in quella
+//           di prima (una Promise sola).
+// ENGLISH: in the current form (async, it repeats the wait while the list effect has asked for a step) or in the
+//          previous one (a single Promise).
+const attesaDisegno = ritaglia('    const aspettaDisegno = async () => {')
+    || ritaglia('    const aspettaDisegno = () => new Promise<void>(ok => {', /\r?\n    \}\);\r?\n/g);
 export const haAttesaDisegno = Boolean(attesaDisegno);
 // ITALIANO: l'effetto che chiude l'attesa puo' essere di disegno (useLayoutEffect, come nel codice di prima) o
 //           passivo (useEffect): il banco lo fa girare come dice il sorgente.
@@ -230,7 +242,10 @@ const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedF
     'portaSegno',
     // ITALIANO: l'attesa del disegno: chi aspetta e il contatore dei disegni chiesti.
     // ENGLISH: the wait for the redraw: who is waiting and the counter of the requested redraws.
-    'attesaDisegnoRef', 'setGiroDisegno'];
+    'attesaDisegnoRef', 'setGiroDisegno',
+    // ITALIANO: il passo chiesto dall'effetto dell'elenco e non ancora registrato (il codice di prima non lo aveva).
+    // ENGLISH: the step asked by the list effect and not recorded yet (the previous code did not have it).
+    'passoElencoChiestoRef'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...Object.keys(PEZZI), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport', 'effettoSelezione', 'effettoElenco', 'effettoDomanda',
     'effettoDisegno', ...(attesaDisegno ? ['aspettaDisegno'] : []), ...(visualizzatore ? ['effettoVisualizzatore'] : []), ...(conferma ? ['confermaSovrascrittura'] : []),
@@ -294,7 +309,8 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         customProjectTagsRef: { current: elenco }, customTagsHistoryRef: { current: [] }, elencoRegistratoRef: { current: elenco },
         domandaSovrascritturaRef: { current: null }, confirmDialogRef: { current: stato.confirmDialog }, chiusuraInScritturaRef: { current: false },
         isSavingRef: { current: false }, chiusuraFinestraRef: { current: false },
-        txtAllImportRef: { current: new Map() }, tagDelleTriggerRef: { current: new WeakMap() }, attesaDisegnoRef: { current: [] } };
+        txtAllImportRef: { current: new Map() }, tagDelleTriggerRef: { current: new WeakMap() }, attesaDisegnoRef: { current: [] },
+        passoElencoChiestoRef: { current: false } };
     r.refs = refs;
     const coda = [];
     let programmato = false;
@@ -308,7 +324,19 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
     //          scheduler task (at once only for the updates of a click or a key), and anyway before drawing the
     //          next batch: whoever waited in a microtask (an `await` ended by a layout effect) resumes before them.
     let passiviDaFare = null;
-    const giraPassivi = () => { const f = passiviDaFare; passiviDaFare = null; if (f) f(); };
+    // ITALIANO: `neiPassivi` e' acceso mentre girano gli effetti passivi: quello che chiedono si disegna in un compito
+    //           dopo (setTimeout), come in React 19, e non nel microtask di chi aspettava. Prima il banco lo disegnava in
+    //           un microtask messo in coda prima di chi aspettava: il passo chiesto dall'effetto dell'elenco veniva
+    //           registrato da solo, mentre in React finiva nello stesso disegno della trigger (revisione 10).
+    // ENGLISH: `neiPassivi` is on while the passive effects run: what they ask for is drawn in a later task
+    //          (setTimeout), as in React 19, not in the microtask of whoever waited. The bench used to draw it in a
+    //          microtask queued before whoever waited: the step asked by the list effect was recorded alone, while
+    //          in React it ended up in the same redraw as the trigger (review 10).
+    let neiPassivi = false;
+    const giraPassivi = () => {
+        const f = passiviDaFare; passiviDaFare = null;
+        if (f) { neiPassivi = true; try { f(); } finally { neiPassivi = false; } }
+    };
     const scarica = () => {
         programmato = false;
         while (coda.length) {
@@ -334,7 +362,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
     };
     const imposta = (chiave) => (v) => {
         coda.push([chiave, v]);
-        if (!programmato) { programmato = true; queueMicrotask(scarica); }
+        if (!programmato) { programmato = true; if (neiPassivi) setTimeout(scarica, 0); else queueMicrotask(scarica); }
     };
     // ITALIANO: come in App.tsx, a ogni render globalTriggersRef (e customProjectTagsRef, confirmDialogRef) prende il
     //           valore dello stato: lo stesso ref, visto anche da una funzione di un render precedente ancora in attesa.
@@ -359,7 +387,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         refs.isSavingRef, () => { if (!refs.chiusuraFinestraRef.current) return; refs.chiusuraFinestraRef.current = false; r.finestreChiuse++; },
         refs.chiusuraFinestraRef, C.hasTagIgnoringCase,
         H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef, H.segnaPassoNuovo, H.portaSegno,
-        refs.attesaDisegnoRef, imposta('giroDisegno')));
+        refs.attesaDisegnoRef, imposta('giroDisegno'), refs.passoElencoChiestoRef));
     // ITALIANO: il montaggio (galleria vuota), poi l'import.
     // ENGLISH: the mount (empty gallery), then the import.
     render().effettoCronologia();
