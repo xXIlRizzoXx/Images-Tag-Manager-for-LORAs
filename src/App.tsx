@@ -946,7 +946,21 @@ export default function App() {
     //          seconds it resumes anyway, so as not to stop the AI.
     const attesaDisegnoRef = useRef<(() => void)[]>([]);
     const [giroDisegno, setGiroDisegno] = useState(0);
-    useLayoutEffect(() => { attesaDisegnoRef.current.splice(0).forEach(fatto => fatto()); }, [giroDisegno]);
+    // ITALIANO: l'attesa si chiude in un effetto passivo (useEffect), scritto DOPO l'effetto della cronologia, non
+    //           in un effetto di disegno: per gli aggiornamenti che non vengono da un clic o da un tasto (le
+    //           chiamate MCP arrivano dal processo principale) React 19 fa girare gli effetti passivi in un compito
+    //           dopo, e chi aspettava ripartiva prima che il passo di quel disegno fosse registrato. Se nello
+    //           stesso disegno la galleria si svuotava, la trigger messa a galleria vuota mancava dal passo vuoto, e
+    //           Ctrl+Z seguito da Ctrl+Shift+Z la toglieva dal riquadro. Gli effetti passivi di un disegno girano
+    //           tutti insieme e nell'ordine in cui sono scritti, e chi aspetta riparte (in un microtask) solo dopo.
+    // ENGLISH: the wait ends in a passive effect (useEffect), written AFTER the history effect, not in a layout
+    //          effect: for the updates that do not come from a click or a key (MCP calls come from the main
+    //          process) React 19 runs the passive effects in a later task, and whoever waited resumed before the
+    //          step of that redraw was recorded. If the gallery was emptied in the same redraw, the trigger set
+    //          with an empty gallery was missing from the empty step, and Ctrl+Z followed by Ctrl+Shift+Z took it
+    //          out of the box. The passive effects of a redraw run all together and in their written order, and
+    //          whoever waits resumes (in a microtask) only afterwards.
+    useEffect(() => { attesaDisegnoRef.current.splice(0).forEach(fatto => fatto()); }, [giroDisegno]);
     const aspettaDisegno = () => new Promise<void>(ok => {
         const fatto = () => { clearTimeout(scadenza); ok(); };
         const scadenza = setTimeout(fatto, 2000);

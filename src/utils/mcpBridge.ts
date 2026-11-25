@@ -73,6 +73,16 @@ const NOTA_TRIGGER_SENZA_FOTO = 'No photo is open: the trigger words are in the 
 const NOTA_TRIGGER_TOLTE_SENZA_FOTO = 'No photo is open: the trigger words were removed from the box. With no photo open this is not an undo step: Ctrl+Z does not bring them back; add_trigger_words (or the box) does.';
 const NOTA_TRIGGER_SOLO_CESTINO = 'No photo is open, only photos in the trash: as when the user changes the box, the change reaches them too (trashed_photos_changed counts them) and the user can undo it with Ctrl+Z. Nothing is saved to disk.';
 const NOTA_TRIGGER_CESTINO = ' The photos in the trash changed too (trashed_photos_changed), as when the user changes the box.';
+// ITALIANO: le note che dicono il vero anche quando cambia poco o niente. Senza cambio non c'e' un passo, e
+//           Ctrl+Z annullerebbe l'azione di prima dell'utente: la nota non lo promette. Se cambia solo il
+//           riquadro (nessuna foto aveva da cambiare) il passo c'e', ma trashed_photos_changed no.
+// ENGLISH: the notes that tell the truth even when little or nothing changes. With no change there is no
+//          step, and Ctrl+Z would undo the user's action before: the note does not promise it. If only the
+//          box changes (no photo had to change) the step is there, but trashed_photos_changed is not.
+const NOTA_TRIGGER_GIA_PRESENTI = 'Nothing changed: the box already had these trigger words (already_present). There is nothing to undo: Ctrl+Z would undo an earlier action of the user instead.';
+const NOTA_TRIGGER_NON_TROVATE = 'Nothing changed: none of these words was in the box (not_found). There is nothing to undo: Ctrl+Z would undo an earlier action of the user instead.';
+const NOTA_TRIGGER_SOLO_RIQUADRO = 'Only the box changed: no photo, open or in the trash, had to change (they already had these words, or did not have them). The user can undo it with Ctrl+Z. Nothing is saved to disk.';
+const NOTA_TRIGGER_CESTINO_SENZA_APERTE = 'No open photo had to change, only photos in the trash: as when the user changes the box, the change reaches them too (trashed_photos_changed counts them) and the user can undo it with Ctrl+Z. Nothing is saved to disk.';
 const NOTA_TXT_NON_LETTO = ' The .txt of the photos in txt_unreadable could not be read when they were opened: "Save Changes" does not write them, so as not to cover the real file.';
 
 export const pulisciTag = (tags: unknown): string[] => {
@@ -254,9 +264,15 @@ export const eseguiStrumentoMcp = async (strumento: string, argomenti: Record<st
         // ITALIANO: come add_tags: per queste foto "Salva Modifiche" non scrive il .txt, che non si era potuto leggere.
         // ENGLISH: like add_tags: for these photos "Save Changes" does not write the .txt, which could not be read.
         const txtNonLetti = esito.cambiate.filter(id => perId.has(id) && txtNonLettoInVigore(perId.get(id)!));
-        const nota = nessunaFoto ? (aggiungi ? NOTA_TRIGGER_SENZA_FOTO : NOTA_TRIGGER_TOLTE_SENZA_FOTO)
-            : visibili.length === 0 ? NOTA_TRIGGER_SOLO_CESTINO
-                : NOTA_SALVA + (esito.cestino ? NOTA_TRIGGER_CESTINO : '') + (txtNonLetti.length ? NOTA_TXT_NON_LETTO : '');
+        // ITALIANO: la nota secondo quello che e' cambiato davvero: niente; il riquadro senza nessuna foto; solo il
+        //           riquadro; le sole foto nel cestino; le foto aperte (e quelle nel cestino, se cambiate anche loro).
+        // ENGLISH: the note after what really changed: nothing; the box with no photo at all; only the box; only
+        //          the photos in the trash; the open photos (and the trashed ones, if they changed too).
+        const nota = nuove.length === trigger.length ? (aggiungi ? NOTA_TRIGGER_GIA_PRESENTI : NOTA_TRIGGER_NON_TROVATE)
+            : nessunaFoto ? (aggiungi ? NOTA_TRIGGER_SENZA_FOTO : NOTA_TRIGGER_TOLTE_SENZA_FOTO)
+                : esito.cambiate.length === 0 && esito.cestino === 0 ? NOTA_TRIGGER_SOLO_RIQUADRO
+                    : esito.cambiate.length === 0 ? (visibili.length === 0 ? NOTA_TRIGGER_SOLO_CESTINO : NOTA_TRIGGER_CESTINO_SENZA_APERTE)
+                        : NOTA_SALVA + (esito.cestino ? NOTA_TRIGGER_CESTINO : '') + (txtNonLetti.length ? NOTA_TXT_NON_LETTO : '');
         return {
             cambiate: esito.cambiate.length,
             risultato: {
