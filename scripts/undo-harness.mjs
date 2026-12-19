@@ -212,7 +212,7 @@ const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedF
     'showNotification', 'updateImageTags', 'closeProjectNow', 't', 'soundManager', 'imagesRef', 'isUndoRedoAction',
     'sidecarTagFileName', 'buildTagFileName', 'purgeIdsFromHistory', 'withLiveOriginalTags', 'nearestDifferentStep', 'discoNotoRef', 'tagDopoEditor',
     'setSelectedForBulk', 'setGlobalTriggers', 'globalTriggersRef', 'triggerHistoryRef', 'uniqueTagsIgnoringCase',
-    'useCallback', 'window', 'document', 'URL', 'Blob', 'console', 'fotoDaSalvare', 'txtNonLettoInVigore', 'avvisoSalvataggioRef',
+    'useCallback', 'window', 'document', 'URL', 'Blob', 'console', 'fotoDaSalvare', 'txtNonLettoInVigore', 'avvisoSalvataggioRef', 'salvataggioInCartellaRef',
     'testoTxtSulDisco', 'txtCambiatoSulDisco', 'TXT_MAX_BYTES',
     // ITALIANO: l'elenco dei tag del progetto e i suoi ricordi per passo (Ctrl+Z lo rimette).
     // ENGLISH: the project tag list and its per-step records (Ctrl+Z puts it back).
@@ -378,7 +378,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         () => { r.progettiChiusi++; }, t, { pop() { }, chime() { }, click() { } }, refs.imagesRef, refs.isUndoRedoAction,
         P.sidecarTagFileName, P.buildTagFileName, H.purgeIdsFromHistory, H.withLiveOriginalTags, H.nearestDifferentStep, refs.discoNotoRef, S.tagDopoEditor,
         imposta('selectedForBulk'), imposta('globalTriggers'), refs.globalTriggersRef, refs.triggerHistoryRef, C.uniqueTagsIgnoringCase,
-        (f) => f, finestra, { createElement: () => ({ click() { } }), body: { appendChild() { }, removeChild() { } } }, url, Blob, quieto, G.fotoDaSalvare, S.txtNonLettoInVigore, { current: '' },
+        (f) => f, finestra, { createElement: () => ({ click() { } }), body: { appendChild() { }, removeChild() { } } }, url, Blob, quieto, G.fotoDaSalvare, S.txtNonLettoInVigore, { current: '' }, { current: {} },
         S.testoTxtSulDisco, S.txtCambiatoSulDisco, 1024 * 1024,
         imposta('customProjectTags'), stato.customProjectTags, refs.customProjectTagsRef, refs.customTagsHistoryRef, refs.elencoRegistratoRef,
         refs.domandaSovrascritturaRef, stato.confirmDialog, refs.confirmDialogRef, refs.chiusuraInScritturaRef,
