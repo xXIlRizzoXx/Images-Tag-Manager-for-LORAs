@@ -1,8 +1,17 @@
 # Stato di sviluppo — Images Tag Manager for LORAs
 
 **Ultimo aggiornamento:** 19 dicembre 2026
-**Versione attuale:** 2.0.3, pubblicata il 17 novembre 2026 (Latest, con installer, portable .exe e portable .zip), dopo il debug del 14 novembre e le prove dal vivo del 17 novembre sulla versione installata. Le correzioni del 19, del 23 e del 24 novembre e gli strumenti MCP delle trigger del 25 novembre (traguardi 121, 122, 123 e 124) sono nella 2.0.4, compilata il 25 novembre 2026 e non ancora pubblicata. Il traguardo 125 e le correzioni del quinto giro di debug (dicembre 2026) sono nel codice, ma non ancora in una versione compilata. Prima c'era la 2.0.2 (26 ottobre 2026). Prima c'era la 2.0.1 (21 ottobre 2026). Prima di quella pubblicazione la storia del repository e' stata riscritta per togliere un indirizzo e-mail personale da 35 commit vecchi: tutti gli hash da febbraio in poi sono cambiati.
-Novità nel codice (traguardo 125, 19 dicembre 2026): **il nome del file in cima alla foto ingrandita, non ancora in una versione compilata.**
+**Versione attuale:** 2.0.3, pubblicata il 17 novembre 2026 (Latest, con installer, portable .exe e portable .zip), dopo il debug del 14 novembre e le prove dal vivo del 17 novembre sulla versione installata. Le correzioni del 19, del 23 e del 24 novembre e gli strumenti MCP delle trigger del 25 novembre (traguardi 121, 122, 123 e 124) sono nella 2.0.4, compilata il 25 novembre 2026. Il 19 dicembre 2026 la 2.0.4 è stata ricompilata con il nome del file nel visualizzatore e il quinto giro di debug (traguardi 125 e 126); non è ancora pubblicata. Prima c'era la 2.0.2 (26 ottobre 2026). Prima c'era la 2.0.1 (21 ottobre 2026). Prima di quella pubblicazione la storia del repository e' stata riscritta per togliere un indirizzo e-mail personale da 35 commit vecchi: tutti gli hash da febbraio in poi sono cambiati.
+Novità 2.0.4 (traguardo 126, 19 dicembre 2026): **quinto giro di debug, nella 2.0.4 ricompilata il 19 dicembre, non ancora pubblicata.**
+Una nuova ricerca in tutto il programma ha trovato 17 segnalazioni, unite in 12 difetti minori, tutti confermati da tre
+verificatori e corretti con la loro prova; la revisione delle correzioni ne ha trovato un altro, corretto anche quello.
+13 correzioni in 4 commit. Un tag scritto senza Invio non si perde più chiudendo la finestra; un salvataggio fallito
+o interrotto non lascia un .txt vuoto accanto alla foto; Ctrl+Z premuto mentre l'AI cambia i tag annulla un passo solo;
+una trigger riscritta o aggiunta durante un lavoro dell'AI o una conferma resta com'è; «Aggiungi tutti» non cambia le
+maiuscole dei tag della foto. Il recupero dopo un crash tiene le modifiche di due serie con gli stessi nomi di file e
+delle foto con il .txt non leggibile, e l'avviso dice i motivi veri. Corretti anche i testi della chiusura e del server
+MCP, in nove lingue. 344 file di prove automatiche, tutti verdi. Da fare: prove dal vivo sulla versione ricompilata.
+Novità 2.0.4 (traguardo 125, 19 dicembre 2026): **il nome del file in cima alla foto ingrandita, nella 2.0.4 ricompilata il 19 dicembre, non ancora pubblicata.**
 Prima né la galleria né il visualizzatore dicevano come si chiama una foto. Ora nel visualizzatore il nome si legge
 in alto, al centro fra il contatore e la colonna dei tag, con un pulsante che lo copia senza estensione; l'estensione
 sta in un riquadrino a parte. Un nome troppo lungo si accorcia e si legge intero passandoci sopra. Nove lingue, 337
