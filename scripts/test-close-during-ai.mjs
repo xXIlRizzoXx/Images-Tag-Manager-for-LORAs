@@ -63,7 +63,7 @@ const codice = [
     await ritaglia('    const handleSaveAndCloseProject = async '),
 ].join('\n');
 const NOMI = ['images', 'imagesRef', 'globalTriggers', 'globalTriggersRef', 'setImages', 't', 'showNotification', 'setSaveCloseDialog', 'setConfirmDialog',
-    'closeProjectNow', 'fotoDaSalvare', 'txtNonLettoInVigore', 'avvisoSalvataggioRef', 'isSavingRef', 'console', 'chiusuraFinestraRef', 'permettiChiusuraRef',
+    'closeProjectNow', 'fotoDaSalvare', 'txtNonLettoInVigore', 'avvisoSalvataggioRef', 'salvataggioInCartellaRef', 'isSavingRef', 'console', 'chiusuraFinestraRef', 'permettiChiusuraRef',
     'window', 'chiudiFinestraSeRichiesto', 'setIsSaving', 'setImportProgress', 'getOrderedTagString', 'soundManager', 'buildTagFileName',
     'sanitizeFileName', 'sidecarTagFileName', 'isUndoRedoAction', 'gemelliDelTxt', 'testoTxtSulDisco', 'txtCambiatoSulDisco', 'TXT_MAX_BYTES', 'confirmDialogRef'];
 const fabbrica = new Function(...NOMI, codice + '\nreturn { handleCloseProject, handleSaveAndCloseProject };');
@@ -74,7 +74,7 @@ const inizioTag = sorgente.indexOf('    const updateImageTags = useCallback(');
 const fineTag = sorgente.indexOf('}, [globalTriggers]);', inizioTag);
 if (inizioTag < 0 || fineTag < 0) { console.log('NO  updateImageTags non trovata in src/App.tsx'); process.exit(1); }
 const codiceTag = (await esbuild.transform(sorgente.slice(inizioTag, fineTag + '}, [globalTriggers]);'.length), { loader: 'ts' })).code;
-const creaUpdateImageTags = new Function('useCallback', 'uniqueTagsIgnoringCase', 'globalTriggers', 'setImages', 'imagesRef', codiceTag + '\nreturn updateImageTags;');
+const creaUpdateImageTags = new Function('useCallback', 'uniqueTagsIgnoringCase', 'globalTriggers', 'globalTriggersRef', 'setImages', 'imagesRef', codiceTag + '\nreturn updateImageTags;');
 const muto = { log() { }, warn() { }, error() { } };
 const pausa = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -102,14 +102,14 @@ const creaApp = (immagini) => {
         (d) => { a.tre = !!(d && d.isOpen); },
         (d) => { a.conferma = d && d.isOpen ? d : null; },
         () => { a.chiusure++; a.buttate = a.stato.filter(i => !i.isTrashed && G.fotoDaSalvare(i, [])).map(i => i.id); a.stato = []; },
-        G.fotoDaSalvare, S.txtNonLettoInVigore, { current: '' }, { current: false }, muto, { current: false }, { current: false },
+        G.fotoDaSalvare, S.txtNonLettoInVigore, { current: '' }, { current: {} }, { current: false }, muto, { current: false }, { current: false },
         {}, () => { }, () => { }, () => { }, (tags) => (tags.length ? tags.join(', ') + ',' : ''), { chime() { } }, P.buildTagFileName,
         P.sanitizeFileName, P.sidecarTagFileName, { current: false }, async () => () => { }, S.testoTxtSulDisco, S.txtCambiatoSulDisco, 1024 * 1024,
         { current: { isOpen: false } });
     a.aiTagga = (id, tags) => a.setImages(p => p.map(i => i.id === id ? { ...i, tags } : i));
     // ITALIANO: come il lotto AI e "Tagga con AI" di una foto: passa dalla updateImageTags VERA.
     // ENGLISH: like the AI batch and single-photo "Tag with AI": goes through the REAL updateImageTags.
-    a.aiTaggaVero = (id, tags) => creaUpdateImageTags((f) => f, TC.uniqueTagsIgnoringCase, [], a.setImages, imagesRef)(id, tags);
+    a.aiTaggaVero = (id, tags) => creaUpdateImageTags((f) => f, TC.uniqueTagsIgnoringCase, [], { current: [] }, a.setImages, imagesRef)(id, tags);
     return a;
 };
 const ultima = (a) => (a.notifiche[a.notifiche.length - 1] || [''])[0];

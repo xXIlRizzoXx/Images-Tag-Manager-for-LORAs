@@ -65,7 +65,7 @@ const codice = (await esbuild.transform(testo, { loader: 'ts' })).code;
 const NOMI = ['importSummary', 'window', 'fotoGiaAperte', 'fileGiaAperti', 'imagesRef', 'setImportSummary', 'folderInputRef', 'showNotification', 't',
     'progettoGenRef', 'importInCorsoRef', 'nuovoIdFoto', 'makeFolderKeyer', 'BACKUP_KEY_SEP',
     'globalTriggersRef', 'setImages', 'setDirHandle', 'setIsImporting', 'setImportProgress', 'folderSignature', 'backupDellImport', 'localStorage',
-    'TXT_MAX_BYTES', 'parseSidecarText', 'generateThumbnail', 'tagDiImport', 'tagDaRipristinare', 'anteprimeProgettoRef', 'soundManager',
+    'TXT_MAX_BYTES', 'parseSidecarText', 'generateThumbnail', 'tagDiImport', 'tagDaRipristinare', 'recuperataConLeTrigger', 'anteprimeProgettoRef', 'soundManager',
     'avvisoImport', 'console', 'URL', 'leggiTestoSidecar', 'importAttiviRef',
     'ripristinoInCorsoRef', 'isUndoRedoAction', 'setHistory', 'recuperoDellImport', 'ripresiSuFotoAperta'];
 const fabbrica = new Function(...NOMI, codice + '\nreturn { confermaImport, processImportData };');
@@ -81,7 +81,7 @@ const creaApp = () => {
         (m, tipo) => app.notifiche.push([m, tipo]), t, refs.progettoGenRef, refs.importInCorsoRef, () => 'lotto' + (++id), S.makeFolderKeyer, B.BACKUP_KEY_SEP,
         { current: [] }, (f) => { app.images = typeof f === 'function' ? f(app.images) : f; refs.imagesRef.current = app.images; }, () => { }, () => { }, () => { },
         B.folderSignature, B.backupDellImport, { getItem: () => null }, 1024 * 1024, S.parseSidecarText,
-        async () => ({ url: '', width: 1, height: 1 }), S.tagDiImport, B.tagDaRipristinare,
+        async () => ({ url: '', width: 1, height: 1 }), S.tagDiImport, B.tagDaRipristinare, B.recuperataConLeTrigger,
         { current: new Set() }, { chime() { } }, N.avvisoImport, { log() { }, warn() { }, error() { } }, { revokeObjectURL() { } }, S.leggiTestoSidecar,
         refs.importAttiviRef, { current: false }, { current: false }, () => { }, B.recuperoDellImport, B.ripresiSuFotoAperta);
     app.refs = refs;

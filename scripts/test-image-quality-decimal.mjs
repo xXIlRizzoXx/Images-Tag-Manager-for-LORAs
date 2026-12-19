@@ -51,7 +51,8 @@ console.log('\n--- le tre schede passano la lingua ---');
     const visore = fs.readFileSync(path.join(radice, 'src/components/Lightbox.tsx'), 'utf8');
     dice('App.tsx: galleria e cestino (quattro chiamate) con la lingua', 4, (app.match(/qualityWarningText\(t, img\.width, img\.height, lang\)/g) || []).length);
     dice('App.tsx: nessuna chiamata senza la lingua', 0, (app.match(/qualityWarningText\(t, img\.width, img\.height\)/g) || []).length);
-    dice('Lightbox.tsx: il visualizzatore (due chiamate) con la lingua', 2, (visore.match(/qualityWarningText\(t, image\.width, image\.height, lang\)/g) || []).length);
+    dice('Lightbox.tsx: il visualizzatore (una chiamata) con la lingua', 1, (visore.match(/qualityWarningText\(t, image\.width, image\.height, lang\)/g) || []).length);
+    dice('Lightbox.tsx: nessuna chiamata senza la lingua', 0, (visore.match(/qualityWarningText\(t, image\.width, image\.height\)/g) || []).length);
 }
 
 console.log('\n--- quello che NON deve cambiare ---');
