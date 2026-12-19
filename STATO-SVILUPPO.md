@@ -1,7 +1,12 @@
 # Stato di sviluppo — Images Tag Manager for LORAs
 
-**Ultimo aggiornamento:** 25 novembre 2026
+**Ultimo aggiornamento:** 19 dicembre 2026
 **Versione attuale:** 2.0.3, pubblicata il 17 novembre 2026 (Latest, con installer, portable .exe e portable .zip), dopo il debug del 14 novembre e le prove dal vivo del 17 novembre sulla versione installata. Le correzioni del 19, del 23 e del 24 novembre e gli strumenti MCP delle trigger del 25 novembre (traguardi 121, 122, 123 e 124) sono nel codice, gia' con il numero 2.0.4, ma non ancora in una versione compilata e pubblicata. Prima c'era la 2.0.2 (26 ottobre 2026). Prima c'era la 2.0.1 (21 ottobre 2026). Prima di quella pubblicazione la storia del repository e' stata riscritta per togliere un indirizzo e-mail personale da 35 commit vecchi: tutti gli hash da febbraio in poi sono cambiati.
+Novità nel codice (traguardo 125, 19 dicembre 2026): **il nome del file in cima alla foto ingrandita, non ancora in una versione compilata.**
+Prima né la galleria né il visualizzatore dicevano come si chiama una foto. Ora nel visualizzatore il nome si legge
+in alto, al centro fra il contatore e la colonna dei tag, con un pulsante che lo copia senza estensione; l'estensione
+sta in un riquadrino a parte. Un nome troppo lungo si accorcia e si legge intero passandoci sopra. Nove lingue, 337
+file di prove automatiche, tutti verdi.
 Novità dopo la 2.0.4 nel codice (traguardo 124, 25 novembre 2026): **l'AI esterna (MCP) può mettere e togliere le Trigger Words Globali, sempre versione 2.0.4, non ancora compilata.**
 Due strumenti nuovi, add_trigger_words e remove_trigger_words, fanno con il riquadro «Trigger Words Globali» quello che
 fa l'utente a mano: la trigger va in testa a tutte le foto, con le foto caricate si annulla con Ctrl+Z (un passo

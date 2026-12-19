@@ -14,14 +14,15 @@
 *******************************************************************************
 *******************************************************************************/
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { X, ChevronLeft, ChevronRight, Save, LayoutDashboard, Tag, Trash2, Tags, AlertTriangle, Wand2, Loader2, Copy, ClipboardPaste } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, Save, LayoutDashboard, Tag, Trash2, Tags, AlertTriangle, Wand2, Loader2, Copy, ClipboardPaste, Check } from 'lucide-react';
 import { soundManager } from '../utils/soundManager';
 import { AppleToggle } from './ui';
 
 import { getTagCategory, getCategoryColor, getActiveCategoryColor } from '../utils/tagCategorization';
 import { translateTag } from '../utils/tagTranslation';
 import { TagSuggestionsPanel } from './TagSuggestionsPanel';
-import { buildTagFileName, sidecarTagFileName } from '../utils/pathUtils';
+import { buildTagFileName, dividiNomeFile, sidecarTagFileName } from '../utils/pathUtils';
+import { copiaNegliAppunti, creaRiscontroCopia, statoPulsanteCopia, testoMotivoCopia, type RiscontroCopia } from '../utils/riscontroCopia';
 import { hasTagIgnoringCase, splitTagInput, countNewTagsIgnoringCase } from '../utils/tagCase';
 import { qualityWarningText } from '../utils/imageQuality';
 import { useChiusuraSfondo } from '../utils/backdropClose';
@@ -86,6 +87,17 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
     // ENGLISH: the backdrop closes only if the press started on it (selecting the field's text and
     //          releasing outside no longer closes the viewer).
     const chiusuraSfondo = useChiusuraSfondo(onClose);
+
+    // ITALIANO: il riscontro sul pulsante che copia il nome del file (verde con la spunta per 2 secondi,
+    //           rosso se non riesce), lo stesso dei pulsanti di copia MCP. La chiave e' la foto: passando
+    //           alla foto dopo, il suo pulsante non risulta gia' premuto.
+    // ENGLISH: the feedback on the button copying the file name (green with the tick for 2 seconds, red
+    //          if it fails), the same as the MCP copy buttons. The key is the photo: moving on to the
+    //          next one, its button does not look already pressed.
+    const [riscontroNome, setRiscontroNome] = useState<RiscontroCopia>(null);
+    const riscontroNomeRef = useRef<ReturnType<typeof creaRiscontroCopia> | null>(null);
+    if (!riscontroNomeRef.current) riscontroNomeRef.current = creaRiscontroCopia(setRiscontroNome);
+    useEffect(() => () => { riscontroNomeRef.current?.ferma(); }, []);
 
     if (!image) return null;
 
@@ -205,6 +217,19 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
         updateTags(image.id, [...new Set([...currentTags, ...copiedTags])]);
         if (showNotification) showNotification(t.tagsPastedNotif, 'success');
         soundManager.pop();
+    };
+
+    // ITALIANO: il nome del file in cima alla foto, con l'estensione a parte: si copia solo il nome.
+    // ENGLISH: the file name above the photo, with the extension apart: only the name is copied.
+    const nomeFile: string = (image.file && image.file.name) || image.name || '';
+    const { base: nomeSenzaEstensione, estensione } = dividiNomeFile(nomeFile);
+    const avvisoQualita = qualityWarningText(t, image.width, image.height, lang);
+    const statoNome = statoPulsanteCopia(riscontroNome, String(image.id));
+    const copiaNomeFile = async () => {
+        const esito = await copiaNegliAppunti(nomeSenzaEstensione);
+        riscontroNomeRef.current?.segna(String(image.id), esito);
+        if (esito.ok) soundManager.pop();
+        if (showNotification) showNotification(esito.ok ? `${t.fileNameCopied}: ${nomeSenzaEstensione}` : testoMotivoCopia(esito, t), esito.ok ? 'success' : 'error');
     };
 
     const handleSaveSingleTxt = async () => {
@@ -344,29 +369,52 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                          (it used to stop at 1920px, leaving empty bands). */}
             <div className="w-full h-full mx-auto flex gap-4 lg:gap-6 relative" onClick={e => e.stopPropagation()}>
                 <div className="flex-1 flex flex-col items-center gap-6 h-full min-w-0 relative">
-                    <div className="absolute top-0 left-0 flex gap-2 z-[110]">
-                        <button className={`p-2.5 ${isDarkMode ? 'bg-gray-800/60 hover:bg-red-500 text-white border-gray-700/50' : 'bg-white hover:bg-red-500 text-gray-800 hover:text-white border-gray-200'} rounded-full transition-all border shadow-md`} onClick={onClose} title={t.close}><X size={24} /></button>
+                    {/* ITALIANO: la fila in cima e' larga quanto la foto: pulsanti e contatore a sinistra, il nome
+                                  del file centrato nello spazio che resta (si accorcia se non ci sta). Con
+                                  l'avviso giallo a destra la fila gli lascia il posto (pr-14). */}
+                    {/* ENGLISH: the top row is as wide as the photo: buttons and counter on the left, the file
+                                 name centred in the space left (shortened if it does not fit). With the yellow
+                                 warning on the right the row leaves room for it (pr-14). */}
+                    <div className={`absolute top-0 left-0 right-0 flex gap-2 z-[110] ${avvisoQualita !== null ? 'pr-14' : ''}`}>
+                        <button className={`shrink-0 p-2.5 ${isDarkMode ? 'bg-gray-800/60 hover:bg-red-500 text-white border-gray-700/50' : 'bg-white hover:bg-red-500 text-gray-800 hover:text-white border-gray-200'} rounded-full transition-all border shadow-md`} onClick={onClose} title={t.close}><X size={24} /></button>
                         {onMoveToTrash && (
-                            <button className={`p-2.5 ${isDarkMode ? 'bg-gray-800/60 hover:bg-red-500 text-white border-gray-700/50' : 'bg-white hover:bg-red-500 text-gray-800 hover:text-white border-gray-200'} rounded-full transition-all border shadow-md`} onClick={(e) => { e.stopPropagation(); onMoveToTrash(image.id); }} title={t.moveToTrash}><Trash2 size={24} /></button>
+                            <button className={`shrink-0 p-2.5 ${isDarkMode ? 'bg-gray-800/60 hover:bg-red-500 text-white border-gray-700/50' : 'bg-white hover:bg-red-500 text-gray-800 hover:text-white border-gray-200'} rounded-full transition-all border shadow-md`} onClick={(e) => { e.stopPropagation(); onMoveToTrash(image.id); }} title={t.moveToTrash}><Trash2 size={24} /></button>
                         )}
                         {/* ITALIANO: Contatore posizione foto (es. "3 / 120") */}
                         {/* ENGLISH: Photo position counter (e.g. "3 / 120") */}
                         {imageCount > 0 && imageIndex >= 0 && (
-                            <div className={`px-3 h-[42px] flex items-center rounded-full border shadow-md text-sm font-bold tabular-nums ${isDarkMode ? 'bg-gray-800/60 text-gray-200 border-gray-700/50' : 'bg-white text-gray-700 border-gray-200'}`}>
+                            <div className={`shrink-0 whitespace-nowrap px-3 h-[42px] flex items-center rounded-full border shadow-md text-sm font-bold tabular-nums ${isDarkMode ? 'bg-gray-800/60 text-gray-200 border-gray-700/50' : 'bg-white text-gray-700 border-gray-200'}`}>
                                 {imageIndex + 1} / {imageCount}
+                            </div>
+                        )}
+                        {/* ITALIANO: il nome del file, con il pulsante che lo copia senza estensione; l'estensione
+                                      sta in un riquadrino suo. Il nome intero si legge passandoci sopra. */}
+                        {/* ENGLISH: the file name, with the button copying it without the extension; the extension
+                                     sits in a small box of its own. The whole name shows on hover. */}
+                        {nomeFile && (
+                            <div className="flex-1 min-w-0 flex items-center justify-center gap-2">
+                                <div className={`min-w-0 h-[42px] flex items-center gap-2 pl-4 pr-1.5 rounded-full border shadow-md text-sm font-bold ${isDarkMode ? 'bg-gray-800/60 text-gray-200 border-gray-700/50' : 'bg-white text-gray-700 border-gray-200'}`}>
+                                    <span className="truncate select-text" title={nomeFile}>{nomeSenzaEstensione}</span>
+                                    <button onClick={(e) => { e.stopPropagation(); copiaNomeFile(); }} title={t.copyFileName} aria-label={t.copyFileName} className={`shrink-0 p-1.5 rounded-full border transition-all ${isDarkMode ? 'bg-gray-700/60 hover:bg-indigo-600 text-gray-200 hover:text-white border-gray-600/50' : 'bg-gray-100 hover:bg-indigo-600 text-gray-700 hover:text-white border-gray-200'}${statoNome.classi}`}>
+                                        {statoNome.aspetto === 'riuscita' ? <Check size={15} /> : statoNome.aspetto === 'fallita' ? <AlertTriangle size={15} /> : <Copy size={15} />}
+                                    </button>
+                                </div>
+                                {estensione && (
+                                    <span className={`shrink-0 px-2 py-1 rounded-md border text-xs font-bold ${isDarkMode ? 'bg-gray-800/60 text-gray-400 border-gray-700/50' : 'bg-white text-gray-500 border-gray-200'}`}>{estensione}</span>
+                                )}
                             </div>
                         )}
                     </div>
                     <div className="absolute top-0 right-0 flex gap-2 z-[110]">
                         {/* ITALIANO: foto piccola, o che il programma non sa mostrare (0x0): vedi qualityWarningText. */}
                         {/* ENGLISH: a small photo, or one the program cannot display (0x0): see qualityWarningText. */}
-                        {qualityWarningText(t, image.width, image.height, lang) !== null && (
+                        {avvisoQualita !== null && (
                             <div className="relative group/alert">
                                 <div className="p-2.5 bg-yellow-500 text-white rounded-full transition-all border border-yellow-600 shadow-md flex items-center justify-center cursor-help">
                                     <AlertTriangle size={24} strokeWidth={2.5} />
                                 </div>
                                 <div className="absolute right-0 top-full mt-2 w-64 p-2.5 bg-gray-900 text-white text-xs rounded-lg shadow-xl opacity-0 invisible group-hover/alert:opacity-100 group-hover/alert:visible transition-all duration-200 pointer-events-none whitespace-pre-line border border-gray-700">
-                                    {qualityWarningText(t, image.width, image.height, lang)}
+                                    {avvisoQualita}
                                 </div>
                             </div>
                         )}
