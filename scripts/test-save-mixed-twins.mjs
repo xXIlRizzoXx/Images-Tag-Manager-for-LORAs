@@ -110,11 +110,11 @@ const salva = async (d, foto) => {
     const r = { notifiche: [] };
     let stato = foto.map(f => ({ ...f }));
     const f = new Function('setIsSaving', 'setImportProgress', 'showNotification', 't', 'getOrderedTagString', 'window', 'setImages', 'soundManager', 'console',
-        'buildTagFileName', 'sanitizeFileName', 'sidecarTagFileName', 'document', 'URL', 'Blob', 'setTimeout', 'isUndoRedoAction', 'avvisoSalvataggioRef', 'gemelliDelTxt',
+        'buildTagFileName', 'sanitizeFileName', 'sidecarTagFileName', 'document', 'URL', 'Blob', 'setTimeout', 'isUndoRedoAction', 'avvisoSalvataggioRef', 'salvataggioInCartellaRef', 'gemelliDelTxt',
         jsSalva + '\nreturn performSave;')(() => { }, () => { }, (m, tipo) => r.notifiche.push([m, tipo]), t, (tags) => (tags.length ? tags.join(', ') + ',' : ''),
         { electronAPI: d.api }, (agg) => { stato = typeof agg === 'function' ? agg(stato) : agg; }, { chime() { } }, muto, P.buildTagFileName, P.sanitizeFileName,
         P.sidecarTagFileName, { createElement: () => ({ click() { } }), body: { appendChild() { }, removeChild() { } } },
-        { createObjectURL: () => 'blob:finto', revokeObjectURL() { } }, Blob, (fn) => { fn(); return 0; }, { current: false }, { current: '' }, async () => () => { });
+        { createObjectURL: () => 'blob:finto', revokeObjectURL() { } }, Blob, (fn) => { fn(); return 0; }, { current: false }, { current: '' }, { current: {} }, async () => () => { });
     r.ok = await f(stato);
     r.salvate = stato.filter(i => JSON.stringify(i.tags) === JSON.stringify(i.originalTags)).map(i => i.id);
     r.ultimo = r.notifiche[r.notifiche.length - 1] || null;

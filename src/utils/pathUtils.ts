@@ -75,6 +75,17 @@ export const stripExtension = (name: string): string => {
     return dot > 0 ? sanitized.slice(0, dot) : sanitized;
 };
 
+// ITALIANO: il nome di una foto diviso in nome ed estensione ("IMG_01.v2.png" -> "IMG_01.v2" e ".png"),
+//           ESATTAMENTE come sono sul disco: serve a mostrarlo e a copiarlo, quindi niente pulizia
+//           (stripExtension ripulisce). Senza punto, o col punto solo all'inizio, tutto e' nome.
+// ENGLISH: a photo's name split into name and extension ("IMG_01.v2.png" -> "IMG_01.v2" and ".png"),
+//          EXACTLY as on disk: it is for showing and copying it, so no cleaning (stripExtension
+//          cleans). With no dot, or only a leading one, everything is name.
+export const dividiNomeFile = (nome: string): { base: string; estensione: string } => {
+    const punto = nome.lastIndexOf('.');
+    return punto > 0 ? { base: nome.slice(0, punto), estensione: nome.slice(punto) } : { base: nome, estensione: '' };
+};
+
 export const buildTagFileName = (imageFileName: string): string => {
     const base = stripExtension(imageFileName);
     return `${base || 'image'}.txt`;

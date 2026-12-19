@@ -64,10 +64,10 @@ const cartella = (voci) => {
 const salva = async (foto) => {
     const r = { notifiche: [] };
     const f = new Function('setIsSaving', 'setImportProgress', 'showNotification', 't', 'getOrderedTagString', 'window', 'setImages', 'soundManager', 'console',
-        'buildTagFileName', 'sanitizeFileName', 'sidecarTagFileName', 'document', 'URL', 'Blob', 'setTimeout', 'isUndoRedoAction', 'avvisoSalvataggioRef', 'gemelliDelTxt',
+        'buildTagFileName', 'sanitizeFileName', 'sidecarTagFileName', 'document', 'URL', 'Blob', 'setTimeout', 'isUndoRedoAction', 'avvisoSalvataggioRef', 'salvataggioInCartellaRef', 'gemelliDelTxt',
         jsSalva + '\nreturn performSave;')(() => { }, () => { }, (m, tipo) => r.notifiche.push([m, tipo]), t, (tags) => (tags.length ? tags.join(', ') + ',' : ''),
         {}, () => { }, { chime() { } }, muto, P.buildTagFileName, P.sanitizeFileName, P.sidecarTagFileName, documento, url, Blob, (fn) => { fn(); return 0; },
-        { current: false }, { current: '' }, async () => () => { });
+        { current: false }, { current: '' }, { current: {} }, async () => () => { });
     r.ok = await f(foto);
     r.ultimo = r.notifiche[r.notifiche.length - 1] || null;
     return r;

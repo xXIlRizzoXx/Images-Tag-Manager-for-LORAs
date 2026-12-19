@@ -109,6 +109,8 @@ const CITAZIONI = [
     ['dropFolderNoAccess', 'loadFolder'],
     ['crashReloadNotice', 'loadFolder'],
     ['crashReloadNotice', 'loadImages'],
+    ['closeAllUnsavedMsg', 'closeWithoutSaving'],
+    ['closeAppUnsavedMsg', 'closeWithoutSaving'],
     ['closeNewChangesMeanwhile', 'saveAndClose'],
     ['closeNewChangesMeanwhile', 'closeWithoutSaving'],
     ['backupTooBig', 'saveChanges'],

@@ -54,7 +54,7 @@ const NOTI = ['globalTriggersRef', 'anteprimeProgettoRef', 'folderInputRef'];
 const altriRef = [...new Set(testo.match(/\b\w+Ref\b/g) || [])].filter(n => !NOTI.includes(n));
 const NOMI = ['globalTriggersRef', 'setImages', 'setImportSummary', 'setDirHandle', 'setIsImporting', 'setImportProgress',
     'folderSignature', 'nuovoIdFoto', 'backupDellImport', 'localStorage', 'makeFolderKeyer', 'makeBackupKeyer', 'TXT_MAX_BYTES',
-    'parseSidecarText', 'generateThumbnail', 'tagDiImport', 'tagDaRipristinare', 'asDirHandle', 'anteprimeProgettoRef',
+    'parseSidecarText', 'generateThumbnail', 'tagDiImport', 'tagDaRipristinare', 'recuperataConLeTrigger', 'asDirHandle', 'anteprimeProgettoRef',
     'soundManager', 'avvisoImport', 't', 'showNotification', 'folderInputRef', 'console', 'URL', 'leggiTestoSidecar', ...altriRef];
 const fabbrica = new Function(...NOMI, codice + '\nreturn processImportData;');
 
@@ -68,7 +68,7 @@ const creaApp = () => {
         (v) => { a.striscia.push(v); }, (v) => { a.barra.push(v); }, B.folderSignature, () => 'id' + (++id), B.backupDellImport,
         { getItem: () => null }, S.makeFolderKeyer, () => (f) => 'dataset\x1f' + f.name, 1024 * 1024, S.parseSidecarText,
         async (f) => { await a.cancelli.get(f.name); return { url: 'blob:finto', width: 1, height: 1 }; }, S.tagDiImport,
-        B.tagDaRipristinare, () => null, { current: a.anteprime }, { chime() { a.suoni++; } }, N.avvisoImport, t, (m, tipo) => { a.notifiche.push([m, tipo]); },
+        B.tagDaRipristinare, B.recuperataConLeTrigger, () => null, { current: a.anteprime }, { chime() { a.suoni++; } }, N.avvisoImport, t, (m, tipo) => { a.notifiche.push([m, tipo]); },
         { current: null }, { log() { }, warn() { }, error() { } }, { revokeObjectURL: (u) => { a.revocati.push(u); } }, S.leggiTestoSidecar, ...altriRef.map(n => refs[n]));
     a.refs = refs;
     // ITALIANO: un cancello per foto: la sua miniatura finisce solo quando lo si apre.

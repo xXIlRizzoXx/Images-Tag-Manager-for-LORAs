@@ -54,11 +54,15 @@ export const avvisoImport = (
         : t.successImport.replace('{n}', String(n.caricate))];
     if (n.ripristinate > 0) parti.push(t.importRestoredFromBackup.replace('{n}', String(n.ripristinate)));
     // ITALIANO: `annunciate` = le foto che il riepilogo aveva promesso di recuperare (casella spuntata). Quelle che non
-    //   tornano (il .txt e' cambiato dopo il backup, o contiene gia' quella lista: vedi tagDaRipristinare) restano come
-    //   nel loro file di tag: si dice quante, e l'avviso non e' piu' verde. Prima non si diceva niente.
+    //   tornano si dicono, con i tre motivi possibili, e l'avviso non e' piu' verde: il .txt e' cambiato dopo il backup,
+    //   contiene gia' quella lista, o la modifica era aver tolto una trigger che il riquadro rimette (vedi
+    //   tagDaRipristinare e recuperataConLeTrigger). La frase non dice «come nel loro file»: nel terzo caso la
+    //   trigger puo' essere stata portata davanti, e la foto e' da salvare.
     // ENGLISH: `annunciate` = the photos the summary promised to recover (box ticked). Those that do not come back
-    //   (the .txt changed after the backup, or already holds that list: see tagDaRipristinare) stay as in their tag
-    //   file: the notice says how many, and it is no longer green. Nothing used to be said.
+    //   are told, with the three possible reasons, and the notice is no longer green: the .txt changed after the
+    //   backup, already holds that list, or the edit was having removed a trigger that the box puts back (see
+    //   tagDaRipristinare and recuperataConLeTrigger). The sentence does not say "as in their file": in the third
+    //   case the trigger may have been moved to the front, and the photo is still to be saved.
     const nonApplicate = Math.max(0, (n.annunciate || 0) - n.ripristinate);
     if (nonApplicate > 0 && t.importBackupNotApplied) parti.push(t.importBackupNotApplied.replace('{n}', String(nonApplicate)));
     if (n.saltati > 0) parti.push(t.importTxtSkipped.replace('{n}', String(n.saltati)));

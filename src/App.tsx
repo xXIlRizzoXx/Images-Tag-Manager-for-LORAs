@@ -43,7 +43,7 @@ import { Lightbox } from './components/Lightbox';
 import { TagSuggestionsPanel } from './components/TagSuggestionsPanel';
 import { sanitizeFileName, buildTagFileName, sidecarTagFileName } from './utils/pathUtils';
 import { makeFolderKeyer, cartellaImmagine, cartellaTesto, fileDaSidecar, leggiTestoSidecar, parseSidecarText, tagDiImport, tagDopoEditor, pulisciTagProgetto, txtNonLettoInVigore, txtCambiatoSulDisco, testoTxtSulDisco } from './utils/sidecarTags';
-import { BACKUP_KEY_SEP, folderSignature, backupDellImport, recuperoDellImport, tagDaRipristinare, ripresiSuFotoAperta, senzaSorgenteDellImport, type FotoChiusa } from './utils/tagBackup';
+import { BACKUP_KEY_SEP, folderSignature, backupDellImport, recuperoDellImport, tagDaRipristinare, recuperataConLeTrigger, ripresiSuFotoAperta, senzaSorgenteDellImport, type FotoChiusa } from './utils/tagBackup';
 import { modificheNonSalvate, fotoDaSalvare, scriviBackupSubito, backupDopoChiusura } from './utils/closeGuard';
 import { isLetterShortcut, isTextEditingWithText } from './utils/shortcuts';
 import { qualityWarningText } from './utils/imageQuality';
@@ -834,6 +834,28 @@ export default function App() {
         }
     };
     const isUndoRedoAction = useRef(false);
+    // ITALIANO: l'ultima modifica e' gia' un passo della cronologia, e quella che Ctrl+Z vede lo contiene? Una
+    //           modifica che non nasce da un clic (l'AI via MCP, «Tagga tutte con AI») si registra in un compito DOPO
+    //           il disegno, e la cronologia nuova si disegna dopo ancora: un Ctrl+Z premuto in mezzo toglieva due
+    //           passi insieme, e il passo dell'AI non si registrava piu' (trovava accesa la bandierina di Annulla),
+    //           quindi Ctrl+Shift+Z non riportava niente. Il gestore dei tasti qui sotto aspetta questo si'.
+    //           fotoRegistrateRef = le foto viste dall'effetto della cronologia; passoInArrivoRef = il passo e'
+    //           registrato ma non ancora disegnato. I due effetti stanno PRIMA di quello della cronologia: il
+    //           secondo legge la bandierina prima che lui la spenga.
+    // ENGLISH: is the last change already a history step, and does the history Ctrl+Z sees hold it? A change that does
+    //          not come from a click (the AI through MCP, "Auto-tag all with AI") is recorded in a task AFTER the
+    //          redraw, and the new history is drawn even later: a Ctrl+Z pressed in between removed two steps
+    //          together, and the AI's step was never recorded (it found the undo flag on), so Ctrl+Shift+Z brought
+    //          nothing back. The key handler below waits for this to be true.
+    //          fotoRegistrateRef = the photos seen by the history effect; passoInArrivoRef = the step is recorded but
+    //          not drawn yet. The two effects sit BEFORE the history one: the second reads the flag before that one
+    //          turns it off.
+    const fotoRegistrateRef = useRef<any[]>(images);
+    const passoInArrivoRef = useRef(false);
+    useEffect(() => { passoInArrivoRef.current = false; }, [history, historyIndex]);
+    useEffect(() => { fotoRegistrateRef.current = images; passoInArrivoRef.current = !isUndoRedoAction.current; }, [images]);
+    const cronologiaPronta = () => !passoInArrivoRef.current && !passoElencoChiestoRef.current && !isUndoRedoAction.current
+        && fotoRegistrateRef.current === imagesRef.current;
 
     useEffect(() => {
         // ITALIANO: questo disegno porta il passo chiesto dall'effetto dell'elenco, se c'era (anche quando e' un Ctrl+Z).
@@ -1185,6 +1207,15 @@ export default function App() {
     //          empty dataset.zip stayed in the chosen folder.
     const esportazioneSuDiscoRef = useRef(false);
     const interruzioneEsportazioneRef = useRef<{ timer: any } | null>(null);
+    // ITALIANO: lo stesso per «Salva Modifiche» mentre scrive i .txt di una cartella (`attivo`): la seconda X mette
+    //           in `chiudi` la chiusura, performSave finisce il file in corso, non ne comincia altri e la chiama.
+    //           Prima la pagina moriva fra la nascita del .txt (subito, da 0 byte) e il suo testo, e una foto che
+    //           non ne aveva restava con un .txt vuoto, che ferma Kohya.
+    // ENGLISH: the same for "Save Changes" while it writes a folder's .txt files (`attivo`): the second X puts the
+    //          close in `chiudi`, performSave finishes the file in progress, starts no other and calls it. The page
+    //          used to die between the birth of the .txt (at once, 0 bytes) and its text, and a photo that had none
+    //          was left with an empty .txt, which stops Kohya.
+    const salvataggioInCartellaRef = useRef<{ attivo: boolean; chiudi: (() => void) | null }>({ attivo: false, chiudi: null });
     // ITALIANO: lo stesso per "Annulla lo svuotamento" (ripristinoInCorsoRef): riprende prima le
     //           immagini e poi, con una seconda chiamata, i loro .txt. Chiudendo la finestra in mezzo
     //           le immagini tornavano nella cartella e i .txt restavano nel Cestino di Windows, senza
@@ -1212,6 +1243,20 @@ export default function App() {
             // ITALIANO: l'utente ha gia' deciso (salvato, o chiuso senza salvare): si chiude e basta.
             // ENGLISH: the user already decided (saved, or closed without saving): just close.
             if (permettiChiusuraRef.current) return;
+            // ITALIANO: un tag o una trigger scritti senza Invio stanno solo nella casella (TagInput): la X non le toglie
+            //           il fuoco, e se non c'era altro da salvare il programma si chiudeva senza chiedere niente e la
+            //           parola si perdeva. Entrano adesso, come premendo Invio (non con blur(), che a finestra non
+            //           attiva non fa niente): foto e trigger cambiano subito in imagesRef e globalTriggersRef, quindi
+            //           il backup e il controllo qui sotto li vedono gia'.
+            // ENGLISH: a tag or a trigger typed without Enter lives only in the box (TagInput): the X does not take the
+            //          focus from it, and when there was nothing else to save the program closed asking nothing and the
+            //          word was lost. They go in now, as if pressing Enter (not with blur(), which does nothing when the
+            //          window is not active): photos and triggers change at once in imagesRef and globalTriggersRef, so
+            //          the backup and the check below already see them.
+            const casella: any = (window as any).electronAPI && typeof document !== 'undefined' ? document.activeElement : null;
+            if (casella && typeof casella.matches === 'function' && casella.matches('input[data-tag-input]') && casella.value.trim()) {
+                casella.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+            }
             const lista = imagesRef.current;
             const editorSporco = tagEditorDirtyRef.current;
             // ITALIANO: con l'elenco vuoto il backup si riscrive lo stesso se nella sessione c'erano
@@ -1289,6 +1334,18 @@ export default function App() {
                 e.preventDefault();
                 e.returnValue = false;
                 interruzioneEsportazioneRef.current = { timer: setTimeout(() => { if (!interruzioneEsportazioneRef.current) return; interruzioneEsportazioneRef.current = null; permettiChiusuraRef.current = true; window.close(); }, 3000) };
+                return;
+            }
+            // ITALIANO: lo stesso durante «Salva Modifiche» su una cartella (vedi salvataggioInCartellaRef).
+            // ENGLISH: the same during "Save Changes" on a folder (see salvataggioInCartellaRef).
+            const salvataggio = salvataggioInCartellaRef.current;
+            if (isSavingRef.current && salvataggio.attivo && !salvataggio.chiudi) {
+                e.preventDefault();
+                e.returnValue = false;
+                let fatto = false;
+                const chiudi = () => { if (fatto) return; fatto = true; clearTimeout(timer); permettiChiusuraRef.current = true; window.close(); };
+                const timer = setTimeout(chiudi, 3000);
+                salvataggio.chiudi = chiudi;
                 return;
             }
             if (isSavingRef.current || ripristinoInCorsoRef.current || svuotamentoInCorsoRef.current) return;
@@ -1402,6 +1459,12 @@ export default function App() {
     // ENGLISH: the Settings "?" help window (see tastoAiuto): here because the Ctrl+Z handler below
     //          reads it.
     const [aiuto, setAiuto] = useState<AiutoImpostazioni | null>(null);
+    // ITALIANO: i Ctrl+Z e Ctrl+Shift+Z che aspettano la cronologia (vedi cronologiaPronta) e il gestore dell'ultimo
+    //           disegno, quello che li esegue: ricontrolla anche se intanto si e' aperta una finestra.
+    // ENGLISH: the Ctrl+Z and Ctrl+Shift+Z waiting for the history (see cronologiaPronta) and the last redraw's
+    //          handler, which runs them: it also checks again whether a dialog has opened meanwhile.
+    const tastiAnnullaRef = useRef<KeyboardEvent[]>([]);
+    const gestoreAnnullaRef = useRef<(e: KeyboardEvent) => void>(() => { });
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -1441,8 +1504,32 @@ export default function App() {
                 handleUndo();
             }
         };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
+        gestoreAnnullaRef.current = handleKeyDown;
+        // ITALIANO: se l'ultima modifica non e' ancora un passo, il tasto si mette in fila e si riprova fra un compito
+        //           e l'altro, uno alla volta e nell'ordine in cui sono stati premuti. Dopo 2 secondi parte lo
+        //           stesso, per non lasciare il tasto muto.
+        // ENGLISH: when the last change is not a step yet, the key queues up and is tried again between one task and
+        //          the next, one at a time and in the order they were pressed. After 2 seconds it runs anyway, so
+        //          the key does not stay silent.
+        const ascolta = (e: KeyboardEvent) => {
+            const fila = tastiAnnullaRef.current;
+            if (!e.ctrlKey || !isLetterShortcut(e, 'z') || isTextEditingWithText(document.activeElement as any)
+                || (fila.length === 0 && cronologiaPronta())) { handleKeyDown(e); return; }
+            e.preventDefault();
+            fila.push(e);
+            if (fila.length > 1) return;
+            let limite = Date.now() + 2000;
+            const prova = () => {
+                while (fila.length > 0) {
+                    if (!cronologiaPronta() && Date.now() < limite) { setTimeout(prova, 0); return; }
+                    gestoreAnnullaRef.current(fila.shift()!);
+                    limite = Date.now() + 2000;
+                }
+            };
+            setTimeout(prova, 0);
+        };
+        window.addEventListener('keydown', ascolta);
+        return () => window.removeEventListener('keydown', ascolta);
     }, [handleUndo, handleRedo, isTagEditorOpen, confirmDialog.isOpen, saveCloseDialog.isOpen, importSummary.isOpen,
         isApiKeyDialogOpen, isStatsOpen, exportChoice, updateAskOpen, updateFound, aiuto]);
 
@@ -2558,7 +2645,12 @@ export default function App() {
                 // ENGLISH: with an empty gallery the photo list stays the same (prev): a new list, even an
                 //          empty one, became an empty step that cut the steps to redo, and after one Ctrl+Z
                 //          too many the photos and their unsaved edits never came back.
-                setImages(prev => prev.length === 0 ? prev : prev.map(img => ({ ...img, tags: globalTriggers.filter(tg => img.tags.includes(tg)) })));
+                // ITALIANO: il riquadro di adesso, non quello di quando si e' aperta la domanda: intanto un'AI esterna
+                //           puo' averci messo una trigger, che spariva da tutte le foto restando nel riquadro.
+                // ENGLISH: the current box, not the one from when the question opened: meanwhile an external AI may have
+                //          put a trigger there, which vanished from every photo while staying in the box.
+                const triggerAdesso = globalTriggersRef.current;
+                setImages(prev => prev.length === 0 ? prev : prev.map(img => ({ ...img, tags: triggerAdesso.filter(tg => img.tags.includes(tg)) })));
                 setCustomProjectTags([]);
                 setConfirmDialog(prev => ({ ...prev, isOpen: false }));
                 soundManager.pop();
@@ -4502,9 +4594,13 @@ export default function App() {
                         entry = backupMap[imgFiles[i].name];
                     }
                 }
-                const ripristinati = tagDaRipristinare(entry, orderedTags, originalTags, triggerAttive, txtMtime.get(folderKeyOf(imgFiles[i])), backup ? backup.ts : null);
+                const ripristinati = tagDaRipristinare(entry, orderedTags, originalTags, triggerAttive, txtMtime.get(folderKeyOf(imgFiles[i])), backup ? backup.ts : null, txtNonLetti.has(folderKeyOf(imgFiles[i])));
                 if (ripristinati) {
                     finalTags = ripristinati;
+                    restoredCount++;
+                } else if (entry && recuperataConLeTrigger(entry, orderedTags, originalTags, triggerAttive, txtMtime.get(folderKeyOf(imgFiles[i])), backup ? backup.ts : null, txtNonLetti.has(folderKeyOf(imgFiles[i])))) {
+                    // ITALIANO: la modifica e' gia' a schermo grazie alle trigger attive: niente da cambiare, ma conta.
+                    // ENGLISH: the edit is already on screen thanks to the active triggers: nothing to change, but it counts.
                     restoredCount++;
                 }
                 const discoImport = [...originalTags];
@@ -5832,7 +5928,12 @@ export default function App() {
                     if (a.dirHandle === b.dirHandle) return true;
                     try { return typeof a.dirHandle.isSameEntry === 'function' && await a.dirHandle.isSameEntry(b.dirHandle); } catch { return false; }
                 });
+                const salvataggio = salvataggioInCartellaRef.current;
+                salvataggio.attivo = true;
                 for (const img of withFolder) {
+                    // ITALIANO: seconda X della finestra (vedi salvataggioInCartellaRef): non si comincia un altro file.
+                    // ENGLISH: second X of the window (see salvataggioInCartellaRef): no other file is started.
+                    if (salvataggio.chiudi) break;
                     if (doppieCartella.has(img.id) || doppieMiste.has(img.id)) { doppie.push(img.file.name); bump(); continue; }
                     try {
                         const tagString = getOrderedTagString(img.tags);
@@ -5855,13 +5956,27 @@ export default function App() {
                         // ENGLISH: a photo with no tags does not get a NEW empty .txt: Kohya stops on
                         //          an empty .txt ("caption file is empty"), not on a missing one (as
                         //          in the export). One that was there is really emptied.
-                        const fileHandle = tagString === ''
-                            ? await txtEsistente(img.dirHandle, fileName)
-                            : await img.dirHandle.getFileHandle(fileName, { create: true });
+                        const giaSulDisco = await txtEsistente(img.dirHandle, fileName);
+                        const fileHandle = giaSulDisco || (tagString === '' ? null : await img.dirHandle.getFileHandle(fileName, { create: true }));
                         if (fileHandle) {
-                            const writable = await fileHandle.createWritable();
-                            await writable.write(tagString);
-                            await writable.close();
+                            let writable: any = null;
+                            try {
+                                writable = await fileHandle.createWritable();
+                                await writable.write(tagString);
+                                await writable.close();
+                            } catch (errScrittura) {
+                                // ITALIANO: create: true crea SUBITO il file da 0 byte, e abort() butta solo il file di
+                                //           scambio: il .txt nato adesso restava vuoto accanto alla foto (vedi qui sopra
+                                //           perche' ferma Kohya). Si toglie solo quello, e solo se e' davvero vuoto.
+                                // ENGLISH: create: true creates the 0-byte file AT ONCE, and abort() throws away only the
+                                //          swap file: the .txt just born stayed empty next to the photo (see above why it
+                                //          stops Kohya). Only that one is removed, and only when it really is empty.
+                                if (writable) { try { await writable.abort(); } catch (_) { } }
+                                if (!giaSulDisco) {
+                                    try { if ((await fileHandle.getFile()).size === 0) await fileHandle.remove(); } catch (_) { }
+                                }
+                                throw errScrittura;
+                            }
                             if (tagString === '') svuotate++;
                         }
                         savedIds.add(img.id);
@@ -5870,6 +5985,17 @@ export default function App() {
                         failedNames.push(img.file.name);
                     }
                     bump();
+                }
+                // ITALIANO: la seconda X aspettava la fine del file: ora la finestra si chiude. Le foto restano
+                //           da salvare e le loro modifiche sono gia' nel backup (vedi allaChiusura).
+                // ENGLISH: the second X was waiting for the file to end: the window closes now. The photos stay to be
+                //          saved and their edits are already in the backup (see allaChiusura).
+                salvataggio.attivo = false;
+                if (salvataggio.chiudi) {
+                    const chiudi = salvataggio.chiudi;
+                    salvataggio.chiudi = null;
+                    chiudi();
+                    return false;
                 }
             }
 
@@ -6638,7 +6764,14 @@ export default function App() {
         //           della trigger word (vedi tagCase). Nessun tag viene messo in minuscolo.
         // ENGLISH: "smile" and "Smile" are duplicates too: the spelling already there stays, or the
         //          trigger word's (see tagCase). No tag is lowercased.
-        const uniqueTags = uniqueTagsIgnoringCase(newTags, globalTriggers);
+        // ITALIANO: le trigger di adesso, non quelle di questo render: «Tagga tutte con AI» e il tag AI di una foto
+        //           tengono la funzione del clic per tutta la loro durata, e se intanto «ohwx» diventava «OHWX»
+        //           le foto taggate dopo tornavano alla grafia vecchia: nel .txt la trigger finiva in mezzo.
+        // ENGLISH: the current triggers, not this render's: "Auto-tag all with AI" and a photo's AI tagging keep the
+        //          click's function for their whole duration, and if meanwhile "ohwx" became "OHWX" the photos
+        //          tagged afterwards went back to the old spelling: in the .txt the trigger ended up in the middle.
+        const triggerAdesso = globalTriggersRef.current;
+        const uniqueTags = uniqueTagsIgnoringCase(newTags, triggerAdesso);
         // ITALIANO: Ordine dei tag: prima le trigger word (nell'ordine impostato dall'utente,
         //           convenzione LoRA), poi tutti gli altri in ORDINE ALFABETICO. Vale ovunque,
         //           perche' questo e' l'unico punto in cui i tag di un'immagine vengono scritti.
@@ -6646,8 +6779,8 @@ export default function App() {
         //          convention), then everything else ALPHABETICALLY. Applies everywhere, since
         //          this is the single place an image's tags are written.
         const orderedTags = [
-            ...globalTriggers.filter(tag => uniqueTags.includes(tag)),
-            ...uniqueTags.filter(tag => !globalTriggers.includes(tag)).sort((a, b) => a.localeCompare(b))
+            ...triggerAdesso.filter(tag => uniqueTags.includes(tag)),
+            ...uniqueTags.filter(tag => !triggerAdesso.includes(tag)).sort((a, b) => a.localeCompare(b))
         ];
         setImages(prev => prev.map(img => img.id === id ? { ...img, tags: orderedTags } : img));
         // ITALIANO: imagesRef si aggiorna subito, come nel percorso MCP: "Salva e chiudi" lo legge appena

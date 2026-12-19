@@ -1,19 +1,34 @@
 # Stato di sviluppo — Images Tag Manager for LORAs
 
-**Ultimo aggiornamento:** 25 novembre 2026
-**Versione attuale:** 2.0.3, pubblicata il 17 novembre 2026 (Latest, con installer, portable .exe e portable .zip), dopo il debug del 14 novembre e le prove dal vivo del 17 novembre sulla versione installata. Le correzioni del 19, del 23 e del 24 novembre e gli strumenti MCP delle trigger del 25 novembre (traguardi 121, 122, 123 e 124) sono nel codice, gia' con il numero 2.0.4, ma non ancora in una versione compilata e pubblicata. Prima c'era la 2.0.2 (26 ottobre 2026). Prima c'era la 2.0.1 (21 ottobre 2026). Prima di quella pubblicazione la storia del repository e' stata riscritta per togliere un indirizzo e-mail personale da 35 commit vecchi: tutti gli hash da febbraio in poi sono cambiati.
-Novità dopo la 2.0.4 nel codice (traguardo 124, 25 novembre 2026): **l'AI esterna (MCP) può mettere e togliere le Trigger Words Globali, sempre versione 2.0.4, non ancora compilata.**
+**Ultimo aggiornamento:** 19 dicembre 2026
+**Versione attuale:** 2.0.3, pubblicata il 17 novembre 2026 (Latest, con installer, portable .exe e portable .zip), dopo il debug del 14 novembre e le prove dal vivo del 17 novembre sulla versione installata. Le correzioni del 19, del 23 e del 24 novembre e gli strumenti MCP delle trigger del 25 novembre (traguardi 121, 122, 123 e 124) sono nella 2.0.4, compilata il 25 novembre 2026. Il 19 dicembre 2026 la 2.0.4 è stata ricompilata con il nome del file nel visualizzatore e il quinto giro di debug (traguardi 125 e 126); non è ancora pubblicata. Prima c'era la 2.0.2 (26 ottobre 2026). Prima c'era la 2.0.1 (21 ottobre 2026). Prima di quella pubblicazione la storia del repository e' stata riscritta per togliere un indirizzo e-mail personale da 35 commit vecchi: tutti gli hash da febbraio in poi sono cambiati.
+Novità 2.0.4 (traguardo 126, 19 dicembre 2026): **quinto giro di debug, nella 2.0.4 ricompilata il 19 dicembre, non ancora pubblicata.**
+Una nuova ricerca in tutto il programma ha trovato 17 segnalazioni, unite in 12 difetti minori, tutti confermati da tre
+verificatori e corretti con la loro prova; la revisione delle correzioni ne ha trovato un altro, corretto anche quello.
+13 correzioni in 4 commit. Un tag scritto senza Invio non si perde più chiudendo la finestra; un salvataggio fallito
+o interrotto non lascia un .txt vuoto accanto alla foto; Ctrl+Z premuto mentre l'AI cambia i tag annulla un passo solo;
+una trigger riscritta o aggiunta durante un lavoro dell'AI o una conferma resta com'è; «Aggiungi tutti» non cambia le
+maiuscole dei tag della foto. Il recupero dopo un crash tiene le modifiche di due serie con gli stessi nomi di file e
+delle foto con il .txt non leggibile, e l'avviso dice i motivi veri. Corretti anche i testi della chiusura e del server
+MCP, in nove lingue. 344 file di prove automatiche, tutti verdi. Da fare: prove dal vivo sulla versione ricompilata.
+Novità 2.0.4 (traguardo 125, 19 dicembre 2026): **il nome del file in cima alla foto ingrandita, nella 2.0.4 ricompilata il 19 dicembre, non ancora pubblicata.**
+Prima né la galleria né il visualizzatore dicevano come si chiama una foto. Ora nel visualizzatore il nome si legge
+in alto, al centro fra il contatore e la colonna dei tag, con un pulsante che lo copia senza estensione; l'estensione
+sta in un riquadrino a parte. Un nome troppo lungo si accorcia e si legge intero passandoci sopra. Nove lingue, 337
+file di prove automatiche, tutti verdi.
+Novità 2.0.4 (traguardo 124, 25 novembre 2026): **l'AI esterna (MCP) può mettere e togliere le Trigger Words Globali, nella 2.0.4 compilata il 25 novembre, non ancora pubblicata.**
 Due strumenti nuovi, add_trigger_words e remove_trigger_words, fanno con il riquadro «Trigger Words Globali» quello che
 fa l'utente a mano: la trigger va in testa a tutte le foto, con le foto caricate si annulla con Ctrl+Z (un passo
-per chiamata), togliendola restano i tag uguali scritti a mano o già nel .txt, e sul disco non si scrive niente
-finché non si preme Salva. Chiamate in fila o in parallelo non perdono modifiche, anche se l'utente scrive nel
-riquadro nello stesso momento. La risposta all'AI dice cosa è cambiato, quante foto aperte e nel cestino, quali
-.txt non letti non verranno scritti, e se c'è o no un passo da annullare. La guida per l'AI dice di concordare la
+per chiamata). Con le foto caricate toglierla la leva da tutte le foto, anche dove era scritta a mano o già nel .txt
+(Ctrl+Z la rimette); solo a galleria vuota, nei passi della cronologia restano i tag uguali scritti a mano o già nel
+file. Sul disco non si scrive niente finché non si preme Salva. Chiamate in fila o in parallelo non perdono
+modifiche, anche se l'utente scrive nel riquadro nello stesso momento. La risposta all'AI dice cosa è cambiato,
+quante foto aperte e nel cestino, quali .txt non letti non verranno scritti, e se c'è o no un passo da annullare. La guida per l'AI dice di concordare la
 trigger con l'utente e di metterla con add_trigger_words. Un commit nuovo e tre di correzioni, ricontrollati da
 quattro revisioni indipendenti (5, 3, 4 e 1 rilievi minori, nessuno grave), anche sul React vero; resta come
 limite noto una gara di pochi millisecondi con l'elenco dei tag del progetto. 336 file di prove automatiche,
-tutti verdi. Da fare: build nuova e prova dal vivo degli strumenti delle trigger.
-Novità dopo la 2.0.4 nel codice (traguardo 123, 24 novembre 2026): **quarto giro di debug, sempre versione 2.0.4, non ancora compilata.**
+tutti verdi. Da fare: prova dal vivo degli strumenti delle trigger.
+Novità 2.0.4 (traguardo 123, 24 novembre 2026): **quarto giro di debug, nella 2.0.4 compilata il 25 novembre, non ancora pubblicata.**
 Una nuova ricerca in tutto il programma ha trovato 12 segnalazioni, unite in 11 difetti, tutti confermati da tre
 verificatori e corretti con la loro prova; poi due passate sui 7 difetti che i revisori hanno trovato nelle
 correzioni stesse. 18 correzioni in 6 commit. Il recupero dopo un crash funziona anche quando le foto della
@@ -23,7 +38,7 @@ modifiche. Una seconda X durante l'esportazione non lascia un dataset.zip vuoto;
 galleria rimette trigger ed elenco dei tag; i JPEG mandati a Google sono ripuliti anche in fondo ai dati
 compressi; niente falso avviso dell'estensione di Claude per le fine riga; la memoria del browser piena non
 manda più in errore; la barra del titolo mostra la versione. 335 file di prove automatiche, tutti verdi.
-Novità 2.0.4 (traguardo 122, 23 novembre 2026): **problemi noti corretti, versione 2.0.4 pronta nel codice, non ancora pubblicata.**
+Novità 2.0.4 (traguardo 122, 23 novembre 2026): **problemi noti corretti, versione 2.0.4 compilata il 25 novembre, non ancora pubblicata.**
 Corretti tutti i difetti rimasti aperti dopo il terzo giro di debug, più quelli che i revisori hanno trovato
 nelle correzioni stesse: 28 correzioni in 13 commit, ognuna con la sua prova, ricontrollate da cinque
 revisioni indipendenti. Le foto mandate a Google sono ripulite davvero anche dentro i dati compressi di
@@ -33,7 +48,7 @@ togliere una trigger toglie solo i tag messi dalla trigger, non quelli uguali sc
 .txt, con cronologie corte o lunghe e anche dopo ricarica, cestino e salvataggio. Se Claude Desktop usa
 ancora la vecchia estensione il programma lo dice con un avviso, senza falsi allarmi con altri client; i
 pulsanti di copia della guida MCP mostrano «Copiato!». 326 file di prove automatiche, tutti verdi. Da fare:
-build 2.0.4 e prove dal vivo.
+prove dal vivo.
 Novità dopo la 2.0.3 (traguardo 121, 19 novembre 2026): **terzo giro di debug, non ancora pubblicato.**
 Una nuova ricerca dei problemi in tutto il programma ha trovato 17 difetti, tutti confermati da tre
 controllori e corretti con la loro prova; poi una passata sui 7 difetti che il revisore ha trovato nelle

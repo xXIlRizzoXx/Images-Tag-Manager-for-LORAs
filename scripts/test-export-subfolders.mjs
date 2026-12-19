@@ -112,7 +112,7 @@ console.log('\n--- processImportData mette la sottocartella sulla foto ---');
     const NOMI = ['globalTriggers', 'globalTriggersRef', 'images', 'setImages', 'setGlobalTriggers', 'uniqueTagsIgnoringCase',
         'setImportSummary', 'setDirHandle', 'setIsImporting', 'setImportProgress', 'folderSignature', 'nuovoIdFoto', 'backupDellImport',
         'localStorage', 'makeFolderKeyer', 'makeBackupKeyer', 'TXT_MAX_BYTES', 'parseSidecarText', 'generateThumbnail', 'tagDiImport',
-        'tagDaRipristinare', 'asDirHandle', 'anteprimeProgettoRef', 'soundManager', 'avvisoImport', 't', 'showNotification',
+        'tagDaRipristinare', 'recuperataConLeTrigger', 'asDirHandle', 'anteprimeProgettoRef', 'soundManager', 'avvisoImport', 't', 'showNotification',
         'folderInputRef', 'console', 'importAttiviRef', 'progettoGenRef', 'leggiTestoSidecar'];
     const fabbrica = new Function(...NOMI, (await ritaglia('    const processImportData = async (')) + '\nreturn processImportData;');
     let immagini = [];
@@ -120,7 +120,7 @@ console.log('\n--- processImportData mette la sottocartella sulla foto ---');
     const fn = fabbrica([], { current: [] }, [], (f) => { immagini = typeof f === 'function' ? f(immagini) : f; }, () => { }, (x) => x,
         () => { }, () => { }, () => { }, () => { }, B.folderSignature, () => 'id' + (++id), B.backupDellImport,
         { getItem: () => null }, S.makeFolderKeyer, () => (f) => 'dataset\x1f' + f.name, 1024 * 1024, S.parseSidecarText,
-        async () => ({ url: 'blob:finto', width: 1, height: 1 }), S.tagDiImport, B.tagDaRipristinare, () => null,
+        async () => ({ url: 'blob:finto', width: 1, height: 1 }), S.tagDiImport, B.tagDaRipristinare, B.recuperataConLeTrigger, () => null,
         { current: new Set() }, { chime() { } }, N.avvisoImport, t, () => { }, { current: null }, { log() { }, warn() { }, error() { } }, { current: 0 }, { current: 0 }, S.leggiTestoSidecar);
     const a = { name: 'a.png' }, r = { name: 'r.png' };
     await fn([a, r], [], { name: 'dataset' }, new Map(), null, null, new Map([[a, '10_face'], [r, '']]));
