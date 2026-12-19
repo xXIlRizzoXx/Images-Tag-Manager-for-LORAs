@@ -54,10 +54,10 @@ export const avvisoImport = (
         : t.successImport.replace('{n}', String(n.caricate))];
     if (n.ripristinate > 0) parti.push(t.importRestoredFromBackup.replace('{n}', String(n.ripristinate)));
     // ITALIANO: `annunciate` = le foto che il riepilogo aveva promesso di recuperare (casella spuntata). Quelle che non
-    //   tornano (il .txt e' cambiato dopo il backup, o contiene gia' quella lista: vedi tagDaRipristinare) restano come
+    //   tornano (il .txt e' cambiato dopo il backup, o contiene gia' quella lista: vedi tagDaRipristinare e recuperataConLeTrigger) restano come
     //   nel loro file di tag: si dice quante, e l'avviso non e' piu' verde. Prima non si diceva niente.
     // ENGLISH: `annunciate` = the photos the summary promised to recover (box ticked). Those that do not come back
-    //   (the .txt changed after the backup, or already holds that list: see tagDaRipristinare) stay as in their tag
+    //   (the .txt changed after the backup, or already holds that list: see tagDaRipristinare and recuperataConLeTrigger) stay as in their tag
     //   file: the notice says how many, and it is no longer green. Nothing used to be said.
     const nonApplicate = Math.max(0, (n.annunciate || 0) - n.ripristinate);
     if (nonApplicate > 0 && t.importBackupNotApplied) parti.push(t.importBackupNotApplied.replace('{n}', String(nonApplicate)));

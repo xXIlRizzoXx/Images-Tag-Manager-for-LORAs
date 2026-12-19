@@ -43,7 +43,7 @@ import { Lightbox } from './components/Lightbox';
 import { TagSuggestionsPanel } from './components/TagSuggestionsPanel';
 import { sanitizeFileName, buildTagFileName, sidecarTagFileName } from './utils/pathUtils';
 import { makeFolderKeyer, cartellaImmagine, cartellaTesto, fileDaSidecar, leggiTestoSidecar, parseSidecarText, tagDiImport, tagDopoEditor, pulisciTagProgetto, txtNonLettoInVigore, txtCambiatoSulDisco, testoTxtSulDisco } from './utils/sidecarTags';
-import { BACKUP_KEY_SEP, folderSignature, backupDellImport, recuperoDellImport, tagDaRipristinare, ripresiSuFotoAperta, senzaSorgenteDellImport, type FotoChiusa } from './utils/tagBackup';
+import { BACKUP_KEY_SEP, folderSignature, backupDellImport, recuperoDellImport, tagDaRipristinare, recuperataConLeTrigger, ripresiSuFotoAperta, senzaSorgenteDellImport, type FotoChiusa } from './utils/tagBackup';
 import { modificheNonSalvate, fotoDaSalvare, scriviBackupSubito, backupDopoChiusura } from './utils/closeGuard';
 import { isLetterShortcut, isTextEditingWithText } from './utils/shortcuts';
 import { qualityWarningText } from './utils/imageQuality';
@@ -4597,6 +4597,10 @@ export default function App() {
                 const ripristinati = tagDaRipristinare(entry, orderedTags, originalTags, triggerAttive, txtMtime.get(folderKeyOf(imgFiles[i])), backup ? backup.ts : null, txtNonLetti.has(folderKeyOf(imgFiles[i])));
                 if (ripristinati) {
                     finalTags = ripristinati;
+                    restoredCount++;
+                } else if (entry && recuperataConLeTrigger(entry, orderedTags, originalTags, triggerAttive, txtMtime.get(folderKeyOf(imgFiles[i])), backup ? backup.ts : null, txtNonLetti.has(folderKeyOf(imgFiles[i])))) {
+                    // ITALIANO: la modifica e' gia' a schermo grazie alle trigger attive: niente da cambiare, ma conta.
+                    // ENGLISH: the edit is already on screen thanks to the active triggers: nothing to change, but it counts.
                     restoredCount++;
                 }
                 const discoImport = [...originalTags];

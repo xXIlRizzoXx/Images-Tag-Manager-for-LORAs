@@ -632,6 +632,30 @@ export const tagDaRipristinare = (entry: any, orderedTags: string[], originalTag
     return unite;
 };
 
+// ITALIANO: tagDaRipristinare ha detto null: la modifica della voce e' comunque gia' a schermo, portata dalle
+//   trigger attive, e non e' nel .txt? Dopo un crash si riscrive la trigger nel riquadro e poi si riapre la
+//   cartella: le foto hanno gia' i tag del backup e restano da salvare, quindi contano come recuperate. Prima
+//   l'avviso le diceva «come nel loro file di tag, che contiene gia' quelle modifiche», e chi si fidava non
+//   salvava. Vale se la voce ha un tag che il .txt non ha, o gli stessi tag con la trigger portata davanti.
+//   No se il .txt e' cambiato dopo il backup, o se la modifica era aver TOLTO la trigger (il riquadro la rimette).
+//   La lista dell'import vuota passata a tagDaRipristinare da' i tag della voce valida, con le sue regole.
+// ENGLISH: tagDaRipristinare said null: is the entry's edit on screen all the same, brought by the active
+//   triggers, and not in the .txt? After a crash the trigger is typed in the box again and then the folder is
+//   reopened: the photos already have the backup's tags and are still to be saved, so they count as recovered.
+//   The notice used to call them "as in their tag file, which already holds those changes", and whoever trusted
+//   it did not save. True when the entry has a tag the .txt lacks, or the same tags with the trigger moved to the
+//   front. Not when the .txt changed after the backup, or the edit was having REMOVED the trigger (the box puts
+//   it back). The empty import list handed to tagDaRipristinare gives the valid entry's tags, with its rules.
+export const recuperataConLeTrigger = (entry: any, orderedTags: string[], originalTags: string[], globalTriggers: string[], sidecarMtime?: number, backupTs?: number | null, txtNonLetto = false): boolean => {
+    const disco = tagDiImport([], originalTags).tags;
+    if (JSON.stringify(orderedTags) === JSON.stringify(disco)) return false;
+    const voce = tagDaRipristinare(entry, [], originalTags, [], sidecarMtime, backupTs, txtNonLetto);
+    if (!voce) return false;
+    if (voce.some(x => !disco.includes(x))) return true;
+    const unite = tagDaRipristinare(entry, [], originalTags, globalTriggers, sidecarMtime, backupTs, txtNonLetto);
+    return voce.length === disco.length && JSON.stringify(voce) !== JSON.stringify(disco) && JSON.stringify(unite) === JSON.stringify(orderedTags);
+};
+
 // ITALIANO: I tag da rimettere su una foto GIA' APERTA in un altro lotto quando si apre la cartella che la
 //   contiene (vedi aperteImpronta in App.tsx), o null = la foto resta com'e'. La voce torna solo se la foto
 //   non e' nel cestino, il suo .txt e' stato letto (niente baseTxtNonLetto), non ha modifiche sue (i suoi tag
