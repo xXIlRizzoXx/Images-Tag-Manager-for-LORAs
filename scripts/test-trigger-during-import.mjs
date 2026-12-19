@@ -56,7 +56,7 @@ const ritaglia = async (intestazione) => {
 const NOMI = ['globalTriggers', 'globalTriggersRef', 'images', 'setImages', 'setGlobalTriggers', 'uniqueTagsIgnoringCase',
     'setImportSummary', 'setDirHandle', 'setIsImporting', 'setImportProgress', 'folderSignature', 'nuovoIdFoto', 'backupDellImport',
     'localStorage', 'makeFolderKeyer', 'makeBackupKeyer', 'TXT_MAX_BYTES', 'parseSidecarText', 'generateThumbnail', 'tagDiImport',
-    'tagDaRipristinare', 'asDirHandle', 'anteprimeProgettoRef', 'soundManager', 'avvisoImport', 't', 'showNotification',
+    'tagDaRipristinare', 'recuperataConLeTrigger', 'asDirHandle', 'anteprimeProgettoRef', 'soundManager', 'avvisoImport', 't', 'showNotification',
     'folderInputRef', 'console', 'importAttiviRef', 'progettoGenRef', 'leggiTestoSidecar', 'imagesRef'];
 const fabbrica = new Function(...NOMI,
     (await ritaglia('    const processImportData = async (')) + '\n' + (await ritaglia('    const handleGlobalTagsChange = (')) +
@@ -84,7 +84,7 @@ const importaCambiando = async (prima, dopo) => {
             () => { }, () => { }, () => { }, () => { }, B.folderSignature, () => 'id' + (++id), B.backupDellImport,
             { getItem: () => null }, S.makeFolderKeyer, () => (f) => 'dataset\x1f' + f.name, 1024 * 1024, S.parseSidecarText,
             async () => { await cancello; return { url: 'blob:finto', width: 1, height: 1 }; }, S.tagDiImport,
-            B.tagDaRipristinare, () => null, { current: new Set() }, { chime() { } }, N.avvisoImport, t, () => { },
+            B.tagDaRipristinare, B.recuperataConLeTrigger, () => null, { current: new Set() }, { chime() { } }, N.avvisoImport, t, () => { },
             { current: null }, { log() { }, warn() { }, error() { } }, { current: 0 }, { current: 0 }, S.leggiTestoSidecar, { current: stato.images });
     };
     const txt = (name, testo) => ({ name, size: testo.length, lastModified: 0, text: async () => testo });

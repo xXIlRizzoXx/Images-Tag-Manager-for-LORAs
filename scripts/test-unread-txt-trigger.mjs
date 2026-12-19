@@ -59,7 +59,7 @@ const ritaglia = async (intestazione) => {
 const NOMI = ['globalTriggers', 'globalTriggersRef', 'images', 'setImages', 'setGlobalTriggers', 'uniqueTagsIgnoringCase',
     'setImportSummary', 'setDirHandle', 'setIsImporting', 'setImportProgress', 'folderSignature', 'nuovoIdFoto', 'backupDellImport',
     'localStorage', 'makeFolderKeyer', 'makeBackupKeyer', 'TXT_MAX_BYTES', 'parseSidecarText', 'generateThumbnail', 'tagDiImport',
-    'tagDaRipristinare', 'asDirHandle', 'anteprimeProgettoRef', 'soundManager', 'avvisoImport', 't', 'showNotification',
+    'tagDaRipristinare', 'recuperataConLeTrigger', 'asDirHandle', 'anteprimeProgettoRef', 'soundManager', 'avvisoImport', 't', 'showNotification',
     'folderInputRef', 'console', 'performSave', 'fotoDaSalvare', 'setSaveCloseDialog', 'setConfirmDialog', 'closeProjectNow', 'importAttiviRef', 'txtNonLettoInVigore', 'progettoGenRef', 'leggiTestoSidecar', 'avvisoSalvataggioRef',
     'setIsSaving', 'confermaSovrascrittura', 'imagesRef'];
 const fabbrica = new Function(...NOMI,
@@ -88,7 +88,7 @@ const creaApp = async (prima, txtB = bloccato('b.txt')) => {
             () => { }, () => { }, () => { }, () => { }, B.folderSignature, () => 'id' + (++id), B.backupDellImport,
             { getItem: () => null }, S.makeFolderKeyer, () => (f) => 'dataset\x1f' + f.name, TXT_MAX_BYTES, S.parseSidecarText,
             async () => ({ url: 'blob:finto', width: 1, height: 1 }), S.tagDiImport,
-            B.tagDaRipristinare, () => null, { current: new Set() }, { chime() { } }, N.avvisoImport, t,
+            B.tagDaRipristinare, B.recuperataConLeTrigger, () => null, { current: new Set() }, { chime() { } }, N.avvisoImport, t,
             (m) => stato.notifiche.push(m), { current: null }, { log() { }, warn() { }, error() { } },
             async (lista, frase = '', blocca) => { stato.scritte = lista.map(i => i.file.name); stato.frase = frase; stato.blocca = blocca; return true; }, G.fotoDaSalvare,
             (d) => { if (d && d.isOpen) stato.finestra = 'tre scelte'; }, (d) => { if (d && d.isOpen) stato.finestra = 'conferma semplice'; }, () => { }, { current: 0 }, S.txtNonLettoInVigore, { current: 0 }, S.leggiTestoSidecar, { current: '' },

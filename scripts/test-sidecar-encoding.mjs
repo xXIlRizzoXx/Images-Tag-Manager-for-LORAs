@@ -109,7 +109,7 @@ const NOTI = ['globalTriggersRef', 'anteprimeProgettoRef', 'folderInputRef'];
 const altriRef = [...new Set(testo.match(/\b\w+Ref\b/g) || [])].filter(n => !NOTI.includes(n));
 const NOMI = ['globalTriggersRef', 'setImages', 'setImportSummary', 'setDirHandle', 'setIsImporting', 'setImportProgress',
     'folderSignature', 'nuovoIdFoto', 'backupDellImport', 'localStorage', 'makeFolderKeyer', 'makeBackupKeyer', 'TXT_MAX_BYTES',
-    'parseSidecarText', 'generateThumbnail', 'tagDiImport', 'tagDaRipristinare', 'asDirHandle', 'anteprimeProgettoRef',
+    'parseSidecarText', 'generateThumbnail', 'tagDiImport', 'tagDaRipristinare', 'recuperataConLeTrigger', 'asDirHandle', 'anteprimeProgettoRef',
     'soundManager', 'avvisoImport', 't', 'showNotification', 'folderInputRef', 'console', 'URL', 'leggiTestoSidecar', ...altriRef];
 const processImportData = new Function(...NOMI, codice + '\nreturn processImportData;');
 {
@@ -119,7 +119,7 @@ const processImportData = new Function(...NOMI, codice + '\nreturn processImport
     const importa = processImportData({ current: ['ohwx'] }, (f) => { immagini = typeof f === 'function' ? f(immagini) : f; }, () => { }, () => { },
         () => { }, () => { }, B.folderSignature, () => 'id' + (++id), B.backupDellImport, { getItem: () => null }, S.makeFolderKeyer,
         () => (f) => 'dataset\x1f' + f.name, 1024 * 1024, S.parseSidecarText, async () => ({ url: '', width: 1, height: 1 }), S.tagDiImport,
-        B.tagDaRipristinare, () => null, { current: new Set() }, { chime() { } }, N.avvisoImport, t, (m, tipo) => notifiche.push([m, tipo]),
+        B.tagDaRipristinare, B.recuperataConLeTrigger, () => null, { current: new Set() }, { chime() { } }, N.avvisoImport, t, (m, tipo) => notifiche.push([m, tipo]),
         { current: null }, { log() { }, warn() { }, error() { } }, { revokeObjectURL() { } }, S.leggiTestoSidecar, ...altriRef.map(() => ({ current: 0 })));
     const nomi = Object.keys(FILE);
     await importa(nomi.map(n => ({ name: n.replace('.txt', '.png') })), nomi.map(n => new File([FILE[n]], n, { type: 'text/plain' })));
