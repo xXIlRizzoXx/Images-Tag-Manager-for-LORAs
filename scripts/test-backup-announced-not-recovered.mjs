@@ -13,7 +13,8 @@
       le foto hanno gia' a schermo la modifica del backup, il .txt no. L'avviso diceva «rimaste come nel
       loro file, che contiene gia' quelle modifiche»: ora contano come recuperate. Vale anche se la
       trigger era gia' nel .txt ma non in testa. Restano fra le non applicate i .txt cambiati o gia'
-      scritti, e una trigger tolta prima del crash che il riquadro rimette.
+      scritti, e una trigger tolta prima del crash che il riquadro rimette: per questa la frase dava due
+      motivi falsi («il file e' cambiato o contiene gia' quelle modifiche»), ora dice anche il terzo.
    Si eseguono i testi VERI di confermaImport e processImportData (scripts/import-harness.mjs), le
    regole vere di src/utils/tagBackup.ts, src/utils/closeGuard.ts e src/utils/importNotice.ts.
    Uso:  node scripts/test-backup-announced-not-recovered.mjs   (esce con codice 1 se qualcosa non torna)
@@ -32,7 +33,8 @@
    photos already show the backup's edit, the .txt does not hold it. The notice said "left as in their
    file, which already holds those changes": now they count as recovered. Also when the trigger was in
    the .txt but not first. Still not applied: .txt files changed or already written, and a trigger
-   removed before the crash that the box puts back. */
+   removed before the crash that the box puts back: for this one the sentence gave two false reasons
+   ("the file changed or already holds those changes"), now it gives the third one too. */
 
 import * as esbuild from 'esbuild';
 import path from 'node:path';
@@ -48,6 +50,7 @@ const B = await carica('src/utils/tagBackup.ts');
 const C = await carica('src/utils/closeGuard.ts');
 const N = await carica('src/utils/importNotice.ts');
 const S = await carica('src/utils/sidecarTags.ts');
+const { translations: T } = await carica('src/constants.ts');
 const { dice, esito } = creaControlli();
 
 const BS = '\\';
@@ -167,7 +170,20 @@ console.log('\n--- caso 4: la trigger del backup riscritta nel riquadro prima di
     const rimessa = await riapri(davanti, ['ohwx'], await crash(davanti, tolta));
     dice('trigger tolta prima del crash e di nuovo nel riquadro: non recuperate', [0, caricate(3) + ' · ' + nonApplicate(3), 'info'], [daSalvare(rimessa), ...rimessa.ultimo()]);
     const rimessaInMezzo = await riapri(inMezzo, ['ohwx'], await crash(inMezzo, tolta));
-    dice('lo stesso con la trigger non in testa nel .txt: non recuperate', [caricate(3) + ' · ' + nonApplicate(3), 'info'], rimessaInMezzo.ultimo());
+    dice('lo stesso con la trigger non in testa nel .txt: non recuperate, e le foto sono da salvare (trigger portata davanti)',
+        [3, caricate(3) + ' · ' + nonApplicate(3), 'info'], [daSalvare(rimessaInMezzo), ...rimessaInMezzo.ultimo()]);
+    // ITALIANO: qui il .txt non e' cambiato, non contiene la modifica e la foto non e' nemmeno «come nel suo file»:
+    //           la frase deve dire anche il terzo motivo, in ogni lingua, e non promettere piu' quello stato.
+    // ENGLISH: here the .txt did not change, does not hold the edit, and the photo is not even "as in its file":
+    //          the sentence must also give the third reason, in every language, and no longer promise that state.
+    const trigger = { it: /trigger word/i, en: /trigger word/i, fr: /trigger word/i, es: /trigger word/i, de: /Trigger-Wörter/, zh: /触发词/, ja: /トリガーワード/, pt: /palavras-gatilho/i, ru: /триггер/i };
+    const comeNelFile = /come nel loro file|as in their tag file|comme dans leur fichier|como en su archivo|wie in ihrer Tag-Datei|保持标签文件内容|タグファイルのまま|como no seu arquivo|как в их файле/i;
+    dice('le lingue controllate sono tutte quelle del programma', Object.keys(T).sort(), Object.keys(trigger).sort());
+    for (const [lingua, parola] of Object.entries(trigger)) {
+        const frase = T[lingua].importBackupNotApplied;
+        dice(lingua + ': la frase nomina le trigger word, non dice «come nel loro file» e ha {n} una volta', [true, false, 2],
+            [parola.test(frase), comeNelFile.test(frase), frase.split('{n}').length]);
+    }
 
     // ITALIANO: due grafie dello stesso tag nel .txt non sono una modifica, nemmeno con una trigger nuova.
     // ENGLISH: two spellings of the same tag in the .txt are not an edit, not even with a new trigger.
