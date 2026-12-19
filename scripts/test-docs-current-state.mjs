@@ -4,6 +4,8 @@
    - STATO-SVILUPPO.md: niente "non ancora costruita" per la 2.0.3, niente velo del trascinamento
      fra i traguardi da fare (chiuso, vedi test-drop-overlay-esc.mjs), e i file finali sono tre
      (package.json fa installer, portable .exe e portable .zip).
+   - STATO-SVILUPPO.md, traguardi 124 e 123: con le foto caricate la trigger tolta esce da tutte, anche
+     dove era scritta a mano; e la 2.0.4 e' compilata, non "non ancora compilata".
    Uso: node scripts/test-docs-current-state.mjs
 
    ENGLISH: TEST THAT TWO DOCUMENTS TELL THE CURRENT STATE
@@ -12,6 +14,8 @@
    - STATO-SVILUPPO.md: no "not built yet" for 2.0.3, no drop-overlay item among the to-do
      milestones (closed, see test-drop-overlay-esc.mjs), and three final files (package.json
      builds installer, portable .exe and portable .zip).
+   - STATO-SVILUPPO.md, milestones 124 and 123: removing a trigger word with photos loaded takes it off
+     every photo, also where it was typed by hand; and 2.0.4 is compiled, not "not compiled yet".
    Usage: node scripts/test-docs-current-state.mjs */
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -54,6 +58,26 @@ if (existsSync(statoPath)) {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   const targets = (pkg.build?.win?.target ?? []).map((t) => (typeof t === 'string' ? t : t.target));
   check(targets.length === 3 ? /tre file finali/.test(stato) : true, `STATO: i file finali sono ${targets.length} (${targets.join(', ')})`);
+
+  // ITALIANO: si guarda solo il blocco di ogni traguardo: per una novita' piu' recente «non ancora in una
+  //           versione compilata» puo' essere vero, e cercarlo in tutto il file la boccerebbe.
+  // ENGLISH: only the block of each milestone is checked: for a newer item "not in a compiled version yet"
+  //          can be true, and looking for it in the whole file would reject it.
+  const traguardo = (n) => {
+    const da = stato.indexOf(`(traguardo ${n},`);
+    const a = stato.indexOf('(traguardo ', da + 1);
+    return da < 0 ? '' : stato.slice(da, a < 0 ? undefined : a).replace(/\s+/g, ' ');
+  };
+  const t124 = traguardo(124);
+  check(/add_trigger_words/.test(t124), 'STATO: non trovo il traguardo 124 (strumenti delle trigger)');
+  check(!/togliendola restano i tag uguali/.test(t124), 'STATO, 124: dice che togliendo la trigger restano i tag scritti a mano, ma con le foto caricate escono');
+  check(/[Cc]on le foto caricate toglierla la leva da tutte le foto, anche dove era scritta a mano/.test(t124), 'STATO, 124: non dice che con le foto caricate la trigger tolta esce da tutte le foto');
+  check(/a galleria vuota[^.;]*restano i tag uguali scritti a mano/.test(t124), 'STATO, 124: i tag scritti a mano restano solo a galleria vuota, e non lo dice');
+  for (const n of [124, 123, 122]) {
+    const blocco = traguardo(n);
+    check(blocco !== '' && !/non ancora compilata|build nuova|build 2\.0\.4/.test(blocco), `STATO, ${n}: dice che la 2.0.4 e' ancora da compilare`);
+  }
+  check(!/non ancora in una versione compilata e pubblicata/.test(versionLine), 'STATO: la riga della versione dice che la 2.0.4 non e\' compilata');
 }
 
 // ITALIANO: il modulo delle segnalazioni di bug su GitHub: alla domanda «Which build?» c'e' una scelta per
