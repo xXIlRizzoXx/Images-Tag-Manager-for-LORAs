@@ -47,7 +47,7 @@ const ritaglia = async (intestazione) => {
     }
     return (await esbuild.transform(sorgente.slice(inizio, fine.index + fine[0].length), { loader: 'ts' })).code;
 };
-const fabbrica = new Function('globalTriggers', 'setConfirmDialog', 'setImages', 'setCustomProjectTags', 'soundManager', 'showNotification', 't',
+const fabbrica = new Function('globalTriggers', 'globalTriggersRef', 'setConfirmDialog', 'setImages', 'setCustomProjectTags', 'soundManager', 'showNotification', 't',
     (await ritaglia('    const handleDeleteAllTags = () => {')) + '\n' + (await ritaglia('    const getOrderedTagString = ')) +
     '\nreturn { handleDeleteAllTags, getOrderedTagString };');
 
@@ -55,7 +55,7 @@ const fabbrica = new Function('globalTriggers', 'setConfirmDialog', 'setImages',
 // ENGLISH: presses "Delete all tags" and confirms; returns the photos and what the confirmation showed.
 const eliminaTutti = (foto, trigger) => {
     let immagini = foto, dialogo = null, palette = ['x'];
-    const f = fabbrica(trigger,
+    const f = fabbrica(trigger, { current: trigger },
         (d) => { dialogo = typeof d === 'function' ? d(dialogo) : d; },
         (fn) => { immagini = fn(immagini); },
         (fn) => { palette = typeof fn === 'function' ? fn(palette) : fn; },

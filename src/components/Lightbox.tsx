@@ -189,7 +189,11 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
         }
     };
 
-    const handleAddAll = () => { updateTags(image.id, [...allTags]); soundManager.chime(); };
+    // ITALIANO: prima i tag della foto: di due grafie resta la prima (vedi updateImageTags), e l'elenco del
+    //           progetto da solo riscriveva "Red Hair" della foto con "red hair" di un'altra.
+    // ENGLISH: the photo's tags first: of two spellings the first one stays (see updateImageTags), and the
+    //          project list alone rewrote the photo's "Red Hair" as another photo's "red hair".
+    const handleAddAll = () => { updateTags(image.id, [...currentTags, ...allTags]); soundManager.chime(); };
     // ITALIANO: le trigger word che la foto aveva restano, come in "Elimina tutti i tag" di App.tsx.
     //           Prima se ne andavano anche loro mentre il riquadro delle trigger le mostrava attive,
     //           e niente le rimetteva: il .txt salvato dopo usciva senza la parola chiave. Una trigger
@@ -279,16 +283,27 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                 try { await dirHandle.getFileHandle(image.file.name); }
                 catch (e: any) { if (e && e.name === 'NotFoundError') throw e; }
                 let fileHandle: any = null;
-                if (vuoto) {
-                    try { fileHandle = await dirHandle.getFileHandle(nomeTxt); }
-                    catch (e: any) { if (!e || e.name !== 'NotFoundError') throw e; }
-                } else {
-                    fileHandle = await dirHandle.getFileHandle(nomeTxt, { create: true });
-                }
+                try { fileHandle = await dirHandle.getFileHandle(nomeTxt); }
+                catch (e: any) { if (!e || e.name !== 'NotFoundError') throw e; }
+                const giaSulDisco = !!fileHandle;
+                if (!giaSulDisco && !vuoto) fileHandle = await dirHandle.getFileHandle(nomeTxt, { create: true });
                 if (fileHandle) {
-                    const writable = await fileHandle.createWritable();
-                    await writable.write(tagString);
-                    await writable.close();
+                    let writable: any = null;
+                    try {
+                        writable = await fileHandle.createWritable();
+                        await writable.write(tagString);
+                        await writable.close();
+                    } catch (errScrittura) {
+                        // ITALIANO: il .txt nato adesso e rimasto da 0 byte si toglie, uno che c'era gia' no
+                        //           (vedi performSave in App.tsx).
+                        // ENGLISH: the .txt just born and left at 0 bytes is removed, one already there is not
+                        //          (see performSave in App.tsx).
+                        if (writable) { try { await writable.abort(); } catch (_) { } }
+                        if (!giaSulDisco) {
+                            try { if ((await fileHandle.getFile()).size === 0) await fileHandle.remove(); } catch (_) { }
+                        }
+                        throw errScrittura;
+                    }
                 }
                 salvato(vuoto && !!fileHandle, vuoto && !fileHandle);
                 return;

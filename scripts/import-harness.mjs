@@ -59,11 +59,11 @@ const fabbrica = new Function(...NOMI, codice + '\nreturn { confermaImport, proc
 
 /* ITALIANO: l'app finta, con le foto `iniziali` gia' aperte. `percorsi` = Electron con i percorsi
    su disco (getPathForFile da' file.percorso). render(d) = le funzioni vere con il riepilogo `d`
-   aperto; `riepilogoAperto` dice se "Importa" l'ha chiuso.
+   aperto; `riepilogoAperto` dice se "Importa" l'ha chiuso. `trigger` = il riquadro delle trigger durante l'import.
    ENGLISH: the fake app, with the `iniziali` photos already open. `percorsi` = Electron with paths on
    disk (getPathForFile gives file.percorso). render(d) = the real functions with summary `d` open;
-   `riepilogoAperto` tells whether "Import" closed it. */
-export const creaApp = ({ iniziali = [], percorsi = true, backup = null } = {}) => {
+   `riepilogoAperto` tells whether "Import" closed it. `trigger` = the trigger box during the import. */
+export const creaApp = ({ iniziali = [], percorsi = true, backup = null, trigger = [] } = {}) => {
     // ITALIANO: cambiStoria = gli aggiornamenti passati a setHistory, da applicare a una cronologia (vedi trash-harness).
     // ENGLISH: cambiStoria = the updates handed to setHistory, to apply to a history (see trash-harness).
     const app = { images: [...iniziali], notifiche: [], riepilogoAperto: true, passiSaltati: 0, cambiStoria: [] };
@@ -92,7 +92,7 @@ export const creaApp = ({ iniziali = [], percorsi = true, backup = null } = {}) 
     app.render = (d, riepilogo = null) => fabbrica({ isOpen: true, pendingData: d, summary: riepilogo }, finestra, A.fotoGiaAperte, A.fileGiaAperti, refs.imagesRef,
         (v) => { if (v && v.isOpen === false) app.riepilogoAperto = false; if (v && v.isOpen === true) app.riepilogoRiaperto = v; }, { current: null },
         (m, tipo) => app.notifiche.push([m, tipo]), t, refs.progettoGenRef, refs.importInCorsoRef, () => 'lotto' + (++id), S.makeFolderKeyer, B.BACKUP_KEY_SEP,
-        { current: [] }, setImages, () => { }, () => { }, () => { },
+        { current: trigger }, setImages, () => { }, () => { }, () => { },
         B.folderSignature, B.backupDellImport, memoria, 1024 * 1024, S.parseSidecarText,
         async () => ({ url: '', width: 1, height: 1 }), S.tagDiImport, B.tagDaRipristinare,
         { current: new Set() }, { chime() { } }, N.avvisoImport, { log() { }, warn() { }, error() { } }, { revokeObjectURL() { } }, S.leggiTestoSidecar,

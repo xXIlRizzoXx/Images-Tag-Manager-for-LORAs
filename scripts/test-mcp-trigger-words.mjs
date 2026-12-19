@@ -111,6 +111,34 @@ const due = async () => {
     return r;
 };
 
+// ITALIANO: la finestra di conferma di «Elimina tutti i tag» resta aperta quanto vuole l'utente, e teneva le trigger
+//           di quando si era aperta: una messa intanto dall'AI spariva da tutte le foto ma restava nel riquadro, i
+//           .txt uscivano senza e l'AI che riprovava riceveva «gia' presente».
+// ENGLISH: the "Delete all tags" confirmation stays open as long as the user likes, and it kept the triggers from when
+//          it had opened: one added meanwhile by the AI vanished from every photo but stayed in the box, the .txt files
+//          came out without it and the AI trying again was told "already present".
+console.log('\n--- «Elimina tutti i tag»: le trigger cambiate dall\'AI con la conferma aperta ---');
+{
+    const r = await due(), m = conMcp(r);
+    r.render().handleDeleteAllTags(); await r.attendi();
+    const conferma = r.stato.confirmDialog.onConfirm;
+    await m.chiama('add_trigger_words', { words: ['ohwx'] });
+    dice('premessa: la trigger e\' arrivata a conferma aperta', [['ohwx'], ['a:ohwx+cat', 'b:ohwx+dog']], [r.stato.globalTriggers, schermo(r)]);
+    conferma(); await r.attendi();
+    dice('confermando, la trigger resta su tutte le foto e nel riquadro', [['ohwx'], ['a:ohwx', 'b:ohwx']], [r.stato.globalTriggers, schermo(r)]);
+    await undo(r);
+    dice('Ctrl+Z riporta i tag tolti, con la trigger', ['a:ohwx+cat', 'b:ohwx+dog'], schermo(r));
+}
+{
+    const r = await due(), m = conMcp(r);
+    await m.chiama('add_trigger_words', { words: ['ohwx', 'sks'] });
+    r.render().handleDeleteAllTags(); await r.attendi();
+    const conferma = r.stato.confirmDialog.onConfirm;
+    await m.chiama('remove_trigger_words', { words: ['ohwx'] });
+    conferma(); await r.attendi();
+    dice('il contrario: una trigger tolta dall\'AI a conferma aperta non torna', [['sks'], ['a:sks', 'b:sks']], [r.stato.globalTriggers, schermo(r)]);
+}
+
 console.log('\n--- eseguiStrumentoMcp da solo: le regole del riquadro ---');
 {
     const ctx = (trigger, fotoAperte = [{ id: 'a', tags: [] }]) => {

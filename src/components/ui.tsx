@@ -207,6 +207,7 @@ export const TagInput = ({ tags, setTags, placeholder = "", isGlobal = false, ma
         {!readOnly && (
             <input 
                 ref={inputRef}
+                data-tag-input=""
                 type="text" 
                 value={inputValue} 
                 onChange={(e) => setInputValue(e.target.value)} 

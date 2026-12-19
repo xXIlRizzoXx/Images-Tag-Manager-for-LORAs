@@ -14,7 +14,7 @@
 *******************************************************************************
 *******************************************************************************/
 
-import { parseSidecarText, fotoDaSalvare, tagDiImport, TXT_MAX_TAGS_PER_FILE, TXT_TAG_MAX_CHARS } from './sidecarTags';
+import { parseSidecarText, fotoDaSalvare, tagDiImport, txtNonLettoInVigore, TXT_MAX_TAGS_PER_FILE, TXT_TAG_MAX_CHARS } from './sidecarTags';
 import { uniqueTagsIgnoringCase } from './tagCase';
 
 // ITALIANO: separatore fra cartella e nome nelle chiavi del backup (vedi makeBackupKeyer in App.tsx).
@@ -55,6 +55,15 @@ export const improntaTag = (tags: string[]): string => {
     }
     return lista.length + ':' + h.toString(36);
 };
+
+// ITALIANO: l'impronta che la voce di una foto si porta dietro. Per un .txt mai letto (txtNonLettoInVigore) gli
+//   originalTags sono solo le trigger attive all'import, che non restano dopo un riavvio: si scrive l'impronta
+//   di nessun tag. Prima, riaprendo la cartella con un riquadro diverso, la modifica veniva scartata e l'avviso
+//   diceva che il file era cambiato.
+// ENGLISH: the fingerprint a photo's entry carries. For a .txt never read (txtNonLettoInVigore) originalTags are
+//   only the triggers active at import, which do not last after a restart: the fingerprint of no tags is written.
+//   Reopening the folder with a different box used to drop the edit, and the notice said the file had changed.
+const baseDellaFoto = (img: any): string => improntaTag(txtNonLettoInVigore(img) ? [] : (img.originalTags || []));
 
 // ITALIANO: una foto CHIUSA con la "x" sulla scheda: tolta dalla vista, ma il file e' ancora su
 //           disco, quindi conta ancora nell'impronta della sua cartella.
@@ -118,10 +127,13 @@ const scaduta = (s: any, ora: number): boolean => typeof s.visto === 'number' &&
 //      browser, dove il percorso non si conosce) resta fuori: la `base` di due serie senza tag e'
 //      la stessa, e i nomi da soli non le distinguono.
 //      Vanno riaperte allo stesso modo e tutte insieme, come erano state caricate.
-//   3) Due lotti con la STESSA impronta (la stessa cartella aperta due volte, o due copie identiche
-//      nei nomi) non si possono distinguere alla riapertura: si lasciano fuori entrambi, perche'
-//      i tag dell'uno potrebbero finire sull'altro. E' il lato sicuro, ed e' quello che succedeva
-//      gia' prima con due cartelle aperte. Un lotto di sole foto chiuse con la "x" (nessuna
+//   3) Due lotti con la STESSA impronta e le stesse chiavi (la stessa cartella aperta due volte, o due
+//      copie identiche nei nomi) non si possono distinguere alla riapertura: si lasciano fuori
+//      entrambi, perche' i tag dell'uno potrebbero finire sull'altro. E' il lato sicuro, ed e' quello
+//      che succedeva gia' prima con due cartelle aperte. Con la stessa impronta ma chiavi tutte diverse
+//      (0001.png... sciolte da due cartelle, o due "img" con 10_anna e 10_bea) la rilettura li
+//      distingue (vedi backupDellImport) e si scrivono tutti e due: prima bastava aprire il secondo per
+//      cancellare in silenzio il backup del primo. Un lotto di sole foto chiuse con la "x" (nessuna
 //      foto in vista) non e' un gemello: non ha niente da scrivere, e la sua cartella riaperta e'
 //      l'unica copia in vista. Prima lo era, e da quel momento nessuna modifica entrava piu' nel
 //      backup.
@@ -154,10 +166,13 @@ const scaduta = (s: any, ora: number): boolean => typeof s.visto === 'number' &&
 //      key has no folder (in the browser, where the path is unknown) stays out: two untagged sets
 //      share the same `base`, and the names alone cannot tell them apart.
 //      They must be reopened the same way and all together, as loaded.
-//   3) Two batches with the SAME fingerprint (the same folder opened twice, or two copies with the
-//      same names) cannot be told apart on reopening: both are left out, since one's tags could
-//      land on the other. That is the safe side, and it is what already happened before with two
-//      folders open. A batch made only of photos closed with the "x" (no photo in view) is not a
+//   3) Two batches with the SAME fingerprint and the same keys (the same folder opened twice, or two
+//      copies with the same names) cannot be told apart on reopening: both are left out, since one's
+//      tags could land on the other. That is the safe side, and it is what already happened before
+//      with two folders open. With the same fingerprint but all different keys (loose 0001.png... from
+//      two folders, or two "img" with 10_anna and 10_bea) reading tells them apart (see
+//      backupDellImport) and both are written: opening the second one used to be enough to silently
+//      delete the first one's backup. A batch made only of photos closed with the "x" (no photo in view) is not a
 //      twin: it has nothing to write, and its reopened folder is the only copy in view. It used to
 //      be one, and from then on no edit reached the backup any more.
 //   4) `precedente` = the backup already stored. Its sources for folders NOT open in memory stay:
@@ -246,7 +261,7 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         //          the same keys and the same `base`, and one's edits would land on the other.
         const chiave = img.backupKey || (BACKUP_KEY_SEP + img.file.name);
         if (chiave.startsWith(BACKUP_KEY_SEP)) continue;
-        l.data[chiave] = { tags: img.tags, base: improntaTag(img.originalTags || []) };
+        l.data[chiave] = { tags: img.tags, base: baseDellaFoto(img) };
         l.voci++;
     }
     // ITALIANO: una foto chiusa e poi riportata con Ctrl+Z e' di nuovo in `images`: si conta una volta.
@@ -285,9 +300,8 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
     // ENGLISH: the folders (the key part before the name) of the photos in memory, open or closed: see
     //          sorgentiDaTenere. The batch in front of the key is removed first.
     const cartelleInMemoria = new Set<string>([...chiaviPresenti].map(k => cartellaDellaChiave(k.slice(k.indexOf(BACKUP_KEY_SEP) + 1))));
-    const firme = new Map<string, number>();
     const aperte = new Set<string>();
-    const conFirma: { firma: string; lotto: string; data: Record<string, VoceBackup>; voci: number }[] = [];
+    const conFirma: { firma: string; lotto: string; data: Record<string, VoceBackup>; voci: number; vivi: number; chiavi: Set<string>; forme: Set<string> }[] = [];
     for (const [lotto, l] of lotti) {
         // ITALIANO: una foto gia' aperta altrove conta finche' quella foto (per id) e' in memoria in un altro
         //   lotto, e non se il lotto ha gia' lo STESSO file (la stessa chiave in questa cartella): una foto
@@ -314,16 +328,23 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         for (const v of altrove) {
             const img = v.id ? fotoDellId.get(v.id) : undefined;
             if (!img || img.isTrashed || v.chiave.startsWith(BACKUP_KEY_SEP) || !fotoDaSalvare(img, triggers)) continue;
-            l.data[v.chiave] = { tags: img.tags, base: improntaTag(img.originalTags || []) };
+            l.data[v.chiave] = { tags: img.tags, base: baseDellaFoto(img) };
             l.voci++;
         }
         const firma = folderSignature(l.cartella, [...l.nomi, ...altrove.map(v => v.nome)]);
         aperte.add(firma);
-        if (l.vivi > 0) firme.set(firma, (firme.get(firma) || 0) + 1);
-        conFirma.push({ firma, lotto, data: l.data, voci: l.voci });
+        const chiavi = new Set([...l.chiavi, ...altrove.map(v => v.chiave)]);
+        // ITALIANO: `forme` = le chiavi con cui la riapertura cerca le sue foto: anche quella col solo nome della
+        //           sottocartella (vedi chiaveFogliaOf in App.tsx).
+        // ENGLISH: `forme` = the keys the reopening looks its photos up with: the one with the subfolder's name
+        //          alone too (see chiaveFogliaOf in App.tsx).
+        const forme = new Set([...chiavi, ...[...chiavi].map(k => k.slice(cartellaDellaChiave(k).lastIndexOf('/') + 1))]);
+        conFirma.push({ firma, lotto, data: l.data, voci: l.voci, vivi: l.vivi, chiavi, forme });
     }
+    const gemelli = (a: { chiavi: Set<string>; forme: Set<string> }, b: { chiavi: Set<string>; forme: Set<string> }) =>
+        [...a.chiavi].some(k => b.forme.has(k)) || [...b.chiavi].some(k => a.forme.has(k));
     const sources: SorgenteBackup[] = conFirma
-        .filter(l => l.voci > 0 && firme.get(l.firma) === 1)
+        .filter(l => l.voci > 0 && l.vivi > 0 && !conFirma.some(x => x !== l && x.vivi > 0 && x.firma === l.firma && gemelli(x, l)))
         .map(l => ({ signature: l.firma, data: l.data, visto: ora, ...(l.lotto ? { lotto: l.lotto } : {}) }));
     sources.unshift(...sorgentiDaTenere(precedente, aperte, new Set([...lotti.keys()].filter(Boolean)), ora, lottiSessione, cartelleInMemoria));
     return sources.length > 0 ? { folder: cartellaCorrente, sources } : null;
@@ -562,11 +583,15 @@ export const senzaSorgenteDellImport = (grezzo: string | null, importSignature: 
 const VECCHIO_MAX_CARATTERI = 100;
 const VECCHIO_MAX_TAG = 200;
 
-export const tagDaRipristinare = (entry: any, orderedTags: string[], originalTags: string[], globalTriggers: string[], sidecarMtime?: number, backupTs?: number | null): string[] | null => {
+// ITALIANO: `txtNonLetto` = il .txt c'e' ma non si e' potuto leggere: originalTags sono le trigger attive adesso, e
+//   vale l'impronta di nessun tag (vedi baseDellaFoto). Vale anche quella delle trigger: la scriveva la 2.0.4.
+// ENGLISH: `txtNonLetto` = the .txt exists but could not be read: originalTags are the triggers active now, and
+//   the fingerprint of no tags counts (see baseDellaFoto). The triggers' one counts too: 2.0.4 wrote it.
+export const tagDaRipristinare = (entry: any, orderedTags: string[], originalTags: string[], globalTriggers: string[], sidecarMtime?: number, backupTs?: number | null, txtNonLetto = false): string[] | null => {
     if (!entry || !Array.isArray(entry.tags)) return null;
     const vecchiaVersione = typeof entry.base !== 'string';
     if (!vecchiaVersione) {
-        if (entry.base !== improntaTag(originalTags)) return null;
+        if (entry.base !== improntaTag(originalTags) && !(txtNonLetto && entry.base === improntaTag([]))) return null;
     } else if (typeof backupTs === 'number' && typeof sidecarMtime === 'number' && sidecarMtime > backupTs + 2000) {
         return null;
     } else if (originalTags.length > VECCHIO_MAX_TAG) {

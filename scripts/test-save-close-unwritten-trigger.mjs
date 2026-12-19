@@ -57,7 +57,7 @@ const codice = [
     await ritaglia('    const handleSaveAndCloseProject = async '),
 ].join('\n');
 const NOMI = ['setIsSaving', 'setImportProgress', 'showNotification', 't', 'getOrderedTagString', 'window', 'setImages', 'soundManager', 'console',
-    'buildTagFileName', 'sanitizeFileName', 'sidecarTagFileName', 'isUndoRedoAction', 'avvisoSalvataggioRef', 'gemelliDelTxt',
+    'buildTagFileName', 'sanitizeFileName', 'sidecarTagFileName', 'isUndoRedoAction', 'avvisoSalvataggioRef', 'salvataggioInCartellaRef', 'gemelliDelTxt',
     'images', 'fotoDaSalvare', 'globalTriggers', 'txtNonLettoInVigore',
     'isSavingRef', 'setSaveCloseDialog', 'closeProjectNow', 'chiusuraFinestraRef', 'permettiChiusuraRef', 'imagesRef', 'globalTriggersRef',
     'testoTxtSulDisco', 'txtCambiatoSulDisco', 'TXT_MAX_BYTES', 'confirmDialogRef'];
@@ -87,7 +87,7 @@ const app = (images, trigger, { dalla = 'progetto' } = {}) => {
     const showNotification = (m, tipo) => a.notifiche.push([m, tipo]);
     const nulla = () => { };
     a.salvaEChiudi = fabbrica(nulla, nulla, showNotification, t, (tags) => (tags.length ? tags.join(', ') + ',' : ''), { close: () => { a.chiusi++; } },
-        nulla, { chime() { } }, muto, P.buildTagFileName, P.sanitizeFileName, P.sidecarTagFileName, { current: false }, { current: '' }, async () => () => { },
+        nulla, { chime() { } }, muto, P.buildTagFileName, P.sanitizeFileName, P.sidecarTagFileName, { current: false }, { current: '' }, { current: {} }, async () => () => { },
         images, S.fotoDaSalvare, trigger, S.txtNonLettoInVigore,
         { current: false }, (d) => { a.finestra = d; }, () => { a.progettiChiusi++; showNotification(t.closeAllDone, 'success'); },
         { current: dalla === 'finestra' }, { current: false }, { current: images }, { current: trigger },

@@ -74,7 +74,7 @@ const apri = (tags, globalTriggers, allTags = []) => {
     let images = [{ id: 'a', tags: [...tags], originalTags: [...tags] }];
     const setImages = (f) => { images = typeof f === 'function' ? f(images) : f; };
     const a = new Function('useCallback', 'globalTriggers', 'setImages', 'uniqueTagsIgnoringCase',
-        'const imagesRef = { current: [] };\n' + codiceApp + '\nreturn { updateImageTags, getOrderedTagString };')((f) => f, globalTriggers, setImages, C.uniqueTagsIgnoringCase);
+        'const imagesRef = { current: [] }, globalTriggersRef = { current: globalTriggers };\n' + codiceApp + '\nreturn { updateImageTags, getOrderedTagString };')((f) => f, globalTriggers, setImages, C.uniqueTagsIgnoringCase);
     const visore = () => {
         const image = images[0];
         return new Function('updateTags', 'image', 'currentTags', 'allTags', 'globalTriggers', 'soundManager',
@@ -135,6 +135,26 @@ console.log('\n--- casi vicini che non cambiano ---');
     const w = apri(['smile'], ['ohwx'], ['ohwx', 'smile', 'red hair']);
     w.visore().handleAddAll();
     dice('"Aggiungi tutti" mette ancora tutti i tag del progetto, trigger prima', ['ohwx', 'red hair', 'smile'], w.tags());
+}
+
+// ITALIANO: l'elenco del progetto tiene tutte le grafie (allUniqueTags) e mette prima quella minuscola:
+//           "Aggiungi tutti" passava solo quello, e i tag che la foto aveva gia' prendevano la grafia di
+//           un'altra foto, che poi finiva nel .txt. Deve solo aggiungere.
+// ENGLISH: the project list keeps every spelling (allUniqueTags) and puts the lowercase one first: "Add all"
+//          passed only that, and the tags the photo already had took another photo's spelling, which then
+//          reached the .txt. It must only add.
+console.log('\n--- "Aggiungi tutti" non riscrive i tag che la foto ha gia\' ---');
+{
+    const progetto = ['red hair', 'Red Hair', 'smile', 'solo', 'Solo', 'zebra'];
+    const v = apri(['Red Hair', 'Solo', 'zebra'], [], progetto);
+    v.visore().handleAddAll();
+    dice('la foto tiene "Red Hair" e "Solo", e riceve solo "smile"', ['Red Hair', 'smile', 'Solo', 'zebra'], v.tags());
+    const w = apri(['red hair'], [], progetto);
+    w.visore().handleAddAll();
+    dice('una foto con "red hair" minuscolo lo tiene minuscolo', ['red hair', 'smile', 'solo', 'zebra'], w.tags());
+    const x = apri(['ohwx', 'Red Hair'], ['OHWX'], ['OHWX', ...progetto]);
+    x.visore().handleAddAll();
+    dice('la trigger resta davanti con la grafia del riquadro', ['OHWX', 'Red Hair', 'smile', 'solo', 'zebra'], x.tags());
 }
 
 process.exit(esito());
