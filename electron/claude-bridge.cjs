@@ -3,16 +3,18 @@
    programma salva (src/utils/claudeExtension.ts) e lo avvia Claude Desktop col suo Node.js.
    Claude parla con le estensioni su stdin/stdout, il server MCP del programma parla HTTP: il ponte
    porta ogni messaggio di qua e di la'. Niente dipendenze: deve stare in un solo file.
-   Se il programma e' chiuso non esce, come fa mcp-remote: resta vivo, offre uno strumento che
-   spiega cosa manca e avvisa Claude appena il programma risponde.
+   Se il programma e' chiuso non esce, come fa mcp-remote: resta vivo e offre gli stessi strumenti del
+   programma, che chiamati spiegano cosa manca. Cosi' l'elenco che Claude legge all'avvio e' sempre
+   quello giusto, per tutte le chat, e appena il programma si apre funzionano senza aprirne di nuove.
 
    ENGLISH: THE BRIDGE OF THE CLAUDE DESKTOP EXTENSION
    This file does not run inside the program: it ends up as server/index.js in the .mcpb file the
    program saves (src/utils/claudeExtension.ts), and Claude Desktop starts it with its own Node.js.
    Claude talks to extensions over stdin/stdout, the program's MCP server talks HTTP: the bridge
    carries each message across. No dependencies: it has to fit in one file.
-   If the program is closed it does not exit, as mcp-remote does: it stays alive, offers a tool that
-   explains what is missing and tells Claude as soon as the program answers. */
+   If the program is closed it does not exit, as mcp-remote does: it stays alive and offers the program's
+   own tools, which explain what is missing when called. So the list Claude reads at start-up is always
+   the right one, for every chat, and once the program opens they work with no need for a new chat. */
 'use strict';
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -25,7 +27,29 @@ const INDIRIZZO = new URL(process.env.ITM_URL || 'http://127.0.0.1:37620/images-
 const CODICE = String(process.env.ITM_TOKEN || '').trim().replace(/^Bearer\s+/i, '');
 const ATTESA_RISPOSTA_MS = 120000;
 const GIRO_CONTROLLO_MS = Number(process.env.ITM_CHECK_MS) || 5000;
+// ITALIANO: lo strumento che i ponti fino alla 2.0.4 offrivano da solo a programma chiuso. Non si offre piu' (le
+//           chat che tengono l'elenco preso all'avvio di Claude restavano con quello e basta), ma una chat
+//           vecchia puo' ancora chiamarlo: vedi gestisci.
+// ENGLISH: the tool that bridges up to 2.0.4 offered alone with the program closed. It is no longer offered
+//          (the chats keeping the list read when Claude started were left with only that one), but an old
+//          chat may still call it: see gestisci.
 const STRUMENTO_STATO = 'images_tag_manager_status';
+// ITALIANO: gli strumenti del programma, offerti quando non risponde. Non si scrivono a mano: li mette
+//           node scripts/update-bridge-tools.mjs, e scripts/test-claude-extension.mjs controlla che siano uguali.
+// ENGLISH: the program's tools, offered when it does not answer. Not written by hand: they are put here by
+//          node scripts/update-bridge-tools.mjs, and scripts/test-claude-extension.mjs checks that they match.
+// <tools>
+const STRUMENTI = [
+    {"name":"list_photos","title":"List photos","description":"Lists the photos open in Images Tag Manager (trashed ones excluded) with their id, file name, folder, current tags and whether they have unsaved changes. A photo marked txt_unreadable has a .txt that could not be read when it was opened: \"Save Changes\" does not write it. Optional filters: tags that must all be present, or only photos without tags. With tags or untagged_only the list is computed again at every call from the current tags: a photo whose tags you change leaves it only if it no longer matches the filter, so changing tags while you page through it makes you skip or repeat photos. To work through a long list, first read all its pages without changing anything (advance offset by the number of photos returned, and stop when a page comes back empty or offset reaches total), note the ids, and only then change the tags of those ids.","inputSchema":{"type":"object","properties":{"tags":{"type":"array","items":{"type":"string","minLength":1,"maxLength":4000},"maxItems":20,"description":"Only photos that have ALL these tags (case-insensitive)."},"untagged_only":{"type":"boolean","description":"Only photos with no tags. Photos you tag leave this list, photos you leave untagged stay in it: read all its pages and note the ids before you start tagging."},"offset":{"type":"integer","minimum":0,"description":"Skip this many photos of the list. To read the next page, advance it by the number of photos returned; stop when a page comes back empty. With tags or untagged_only read all the pages before you change any tags, because the list is computed again at every call."},"limit":{"type":"integer","minimum":1,"maximum":500,"description":"Default 100."}},"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"},"annotations":{"readOnlyHint":true},"execution":{"taskSupport":"forbidden"}},
+    {"name":"get_photo","title":"Get photo","description":"Returns one photo as an image (resized to at most 1024 px, JPEG, with its hidden metadata such as GPS removed) together with its current tags.","inputSchema":{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":500}},"required":["id"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"},"annotations":{"readOnlyHint":true},"execution":{"taskSupport":"forbidden"}},
+    {"name":"list_project_tags","title":"List project tags","description":"Lists every tag used by the open photos with how many photos use it, plus the trigger words that the program always keeps first (change them with add_trigger_words and remove_trigger_words).","inputSchema":{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{}},"annotations":{"readOnlyHint":true},"execution":{"taskSupport":"forbidden"}},
+    {"name":"set_tags","title":"Set tags","description":"Replaces all the tags of one photo. Trigger words are kept and put first automatically; duplicates differing only in case are merged. A comma inside a tag splits it into separate tags (in the .txt files the comma separates tags), so write a sentence caption without commas. Changes stay in the program only: nothing is written to disk until the user presses \"Save Changes\".","inputSchema":{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":500},"tags":{"type":"array","items":{"type":"string","minLength":1,"maxLength":4000},"maxItems":300}},"required":["id","tags"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"},"annotations":{"readOnlyHint":false,"destructiveHint":false,"idempotentHint":true},"execution":{"taskSupport":"forbidden"}},
+    {"name":"add_tags","title":"Add tags","description":"Adds tags to one or more photos, keeping the tags they already have. A comma inside a tag splits it into separate tags (in the .txt files the comma separates tags), so write a sentence caption without commas. Changes stay in the program only: nothing is written to disk until the user presses \"Save Changes\".","inputSchema":{"type":"object","properties":{"ids":{"type":"array","items":{"type":"string","minLength":1,"maxLength":500},"minItems":1,"maxItems":5000},"tags":{"type":"array","items":{"type":"string","minLength":1,"maxLength":4000},"minItems":1,"maxItems":100}},"required":["ids","tags"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"},"annotations":{"readOnlyHint":false,"destructiveHint":false,"idempotentHint":true},"execution":{"taskSupport":"forbidden"}},
+    {"name":"remove_tags","title":"Remove tags","description":"Removes tags (case-insensitive) from one or more photos. Trigger words cannot be removed this way: use remove_trigger_words. A comma inside a tag splits it here too: each piece is removed on its own. Changes stay in the program only: nothing is written to disk until the user presses \"Save Changes\".","inputSchema":{"type":"object","properties":{"ids":{"type":"array","items":{"type":"string","minLength":1,"maxLength":500},"minItems":1,"maxItems":5000},"tags":{"type":"array","items":{"type":"string","minLength":1,"maxLength":4000},"minItems":1,"maxItems":100}},"required":["ids","tags"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"},"annotations":{"readOnlyHint":false,"destructiveHint":false,"idempotentHint":true},"execution":{"taskSupport":"forbidden"}},
+    {"name":"add_trigger_words","title":"Add trigger words","description":"Adds trigger words to the \"Global Trigger Words\" box of the program, exactly as if the user typed them there: each one is put first in the tags of every loaded photo (the ones in the trash too) and of the photos opened later, and goes first in their .txt files when the user saves (not in a .txt that could not be read when the photo was opened). A photo that already has the word, in any case, keeps a single copy spelled as in the box. Words already in the box (case-insensitive) are skipped. Answers with the trigger words after the change, how many open photos changed (txt_unreadable lists those whose .txt could not be read) and, if any, how many photos in the trash changed. With photos loaded (even only in the trash) the user can undo it with Ctrl+Z; with no photo loaded at all only the box changes, it is not an undo step and Ctrl+Z does not take it back. A comma inside a word splits it into separate trigger words, as when the user pastes them. Changes stay in the program only: nothing is written to disk until the user presses \"Save Changes\".","inputSchema":{"type":"object","properties":{"words":{"type":"array","items":{"type":"string","minLength":1,"maxLength":4000},"minItems":1,"maxItems":100,"description":"The trigger words to add, for example [\"ohwx\"]."}},"required":["words"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"},"annotations":{"readOnlyHint":false,"destructiveHint":false,"idempotentHint":true},"execution":{"taskSupport":"forbidden"}},
+    {"name":"remove_trigger_words","title":"Remove trigger words","description":"Removes trigger words (case-insensitive) from the \"Global Trigger Words\" box of the program, exactly as if the user removed them there. With photos loaded, the word also leaves the tags of every photo that has it, the ones in the trash too, even where the user had typed it by hand. With no photo loaded at all only the box changes. Answers with the trigger words after the change, how many open photos changed (txt_unreadable lists those whose .txt could not be read) and, if any, how many photos in the trash changed. With photos loaded (even only in the trash) the user can undo it with Ctrl+Z; with no photo loaded at all only the box changes, it is not an undo step and Ctrl+Z does not take it back. A comma inside a word splits it into separate trigger words, as when the user pastes them. Changes stay in the program only: nothing is written to disk until the user presses \"Save Changes\".","inputSchema":{"type":"object","properties":{"words":{"type":"array","items":{"type":"string","minLength":1,"maxLength":4000},"minItems":1,"maxItems":100,"description":"The trigger words to remove."}},"required":["words"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"},"annotations":{"readOnlyHint":false,"destructiveHint":false,"idempotentHint":true},"execution":{"taskSupport":"forbidden"}},
+];
+// </tools>
 // ITALIANO: l'impronta di questo file (i primi 16 caratteri dello SHA-256), mandata a ogni richiesta
 //           in X-ITM-Bridge. L'estensione non si aggiorna con il programma: il programma confronta
 //           l'impronta con quella del ponte che salverebbe oggi (src/utils/claudeExtension.ts) e, se
@@ -97,10 +121,12 @@ const riuscita = (esito) => esito.guasto === undefined && esito.stato >= 200 && 
 //          The other errors (400, 403, 404...) are real answers and reach Claude as they are.
 const assente = (esito) => esito.guasto !== undefined || esito.stato === 401 || esito.stato >= 500;
 
-// ITALIANO: dopo un guasto si riprova ogni pochi secondi; quando il programma risponde, Claude rilegge
-//           gli strumenti e lo strumento di stato lascia il posto a quelli veri.
-// ENGLISH: after a failure it tries again every few seconds; when the program answers, Claude reads the
-//          tools again and the status tool makes way for the real ones.
+// ITALIANO: dopo un guasto si riprova ogni pochi secondi; quando il programma risponde, Claude rilegge gli
+//           strumenti. Serve se il programma e' piu' nuovo dell'estensione e ne ha di piu': gli altri
+//           funzionano gia', anche nelle chat che non rileggono l'elenco.
+// ENGLISH: after a failure it tries again every few seconds; when the program answers, Claude reads the tools
+//          again. It matters when the program is newer than the extension and has more of them: the others
+//          already work, also in the chats that do not read the list again.
 let controllo = null;
 const tieniDOcchio = () => {
     if (controllo) return;
@@ -125,13 +151,7 @@ const rispostaSenzaProgramma = (messaggio, esito) => {
         } };
     }
     if (method === 'ping') return { jsonrpc: '2.0', id, result: {} };
-    if (method === 'tools/list') {
-        return { jsonrpc: '2.0', id, result: { tools: [{
-            name: STRUMENTO_STATO,
-            description: 'Images Tag Manager for LORAs is not connected. Call this tool to find out why, and tell the user what to do.',
-            inputSchema: { type: 'object', properties: {} },
-        }] } };
-    }
+    if (method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools: STRUMENTI } };
     if (method === 'tools/call') {
         return { jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: spiegazione(esito) }] } };
     }
