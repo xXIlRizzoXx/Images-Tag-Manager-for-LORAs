@@ -7278,7 +7278,14 @@ export default function App() {
         //           oltre il limite al minuto (vedi sotto).
         // ENGLISH: photos in a row that, even after the retries, found Google overloaded or past
         //          the per-minute limit (see below).
-        let occupatoConsecutivi = 0;
+        // ITALIANO: il conto tiene anche le attese scadute fra una risposta «sovraccarico» e l'altra: contate a parte
+        //           si azzeravano a vicenda, e con gli errori misti il lotto non si fermava mai.
+        // ENGLISH: the count also keeps the timeouts between one "overloaded" answer and another: counted apart they
+        //          reset each other, and with mixed errors the run never stopped.
+        let googleConsecutivi = 0;
+        // ITALIANO: foto non riuscite per colpa di Google (sovraccarico, troppe richieste, nessuna risposta): il riepilogo lo dice.
+        // ENGLISH: photos that failed because of Google (overloaded, too many requests, no answer): the summary says so.
+        let googleCount = 0;
         // ITALIANO: la chiave salvata durante il lotto non e' piu' quella con cui e' partito (o e'
         //           stata tolta): ci si ferma come un annullamento, come il controllo del modello e la
         //           prova dei modelli. Prima le foto rimaste partivano con la chiave VECCHIA.
@@ -7441,7 +7448,7 @@ export default function App() {
                 if (fatalAbort || cancelled) break;
                 if (removedMidRequest) skippedCount++;
                 else if (success) okCount++;
-                else errorCount++;
+                else { errorCount++; if (erroreRete || erroreOccupato) googleCount++; }
                 setGlobalAIProgress({ done: i + 1, total: daTaggare.length, ok: okCount, errors: errorCount, skipped: skippedCount });
                 // ITALIANO: senza rete ogni foto falliva lo stesso, una dopo l'altra (con una
                 //           connessione bloccata 90 secondi l'una, per ore), e alla fine il riepilogo
@@ -7465,8 +7472,8 @@ export default function App() {
                 //          many requests" (per-minute 429): every photo cost three requests and a
                 //          minute of waits, for hours, and the summary only said "Failed: 300". After
                 //          three such photos in a row the run stops and says to try again later.
-                occupatoConsecutivi = erroreOccupato && !success && !removedMidRequest ? occupatoConsecutivi + 1 : 0;
-                if (occupatoConsecutivi >= 3) {
+                googleConsecutivi = (erroreOccupato || erroreRete) && !success && !removedMidRequest ? googleConsecutivi + 1 : 0;
+                if (googleConsecutivi >= 3) {
                     showNotification(`${t.aiError || 'AI Error'}: ${t.aiBusyStopped}`, 'error');
                     fatalAbort = true;
                     break;
@@ -7518,8 +7525,10 @@ export default function App() {
             const base = modello.replace('{ok}', String(okCount)).replace('{err}', String(errorCount)).replace('{skip}', String(skippedCount)).replace('{n}', String(totalTagsAdded));
             // ITALIANO: dopo un punto a larghezza piena (cinese, giapponese) niente spazio fra le due frasi.
             // ENGLISH: after a full-width full stop (Chinese, Japanese) no space between the two sentences.
-            const summary = base + (nonPulibiliCount > 0
-                ? (/[。！？]$/.test(base) ? '' : ' ') + (nonPulibiliCount === 1 ? t.aiBatchHiddenDataOne : t.aiBatchHiddenData.replace('{n}', String(nonPulibiliCount))) : '');
+            const spazio = /[。！？]$/.test(base) ? '' : ' ';
+            const summary = base
+                + (googleCount > 0 ? spazio + t.aiBatchGoogle.replace('{n}', String(googleCount)) : '')
+                + (nonPulibiliCount > 0 ? spazio + (nonPulibiliCount === 1 ? t.aiBatchHiddenDataOne : t.aiBatchHiddenData.replace('{n}', String(nonPulibiliCount))) : '');
             // ITALIANO: fermato da una chiave CAMBIATA: il riepilogo arriva 3 secondi dopo, per lasciar leggere
             //           "chiave salvata", e non copre un errore ancora a schermo (per esempio "la chiave vale
             //           solo per questa sessione"), come fa gia' l'avviso delle modifiche via MCP.
