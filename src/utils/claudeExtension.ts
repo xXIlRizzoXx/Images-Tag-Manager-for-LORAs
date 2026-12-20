@@ -1,4 +1,5 @@
 import ponte from '../../electron/claude-bridge.cjs?raw';
+import { ICONA_MCP_PNG_BASE64 } from './mcpIcon';
 
 // ITALIANO: il testo del ponte sempre con le fine riga LF. «?raw» porta dentro il file cosi' come sta nella
 //           cartella da cui si costruisce il programma, e con core.autocrlf lo stesso commit puo' avere LF in
@@ -25,6 +26,7 @@ export const manifestEstensione = (versione: string, indirizzo: string) => ({
     author: { name: 'xXIlRizzoXx', url: 'https://github.com/xXIlRizzoXx' },
     repository: { type: 'git', url: 'https://github.com/xXIlRizzoXx/Images-Tag-Manager-for-LORAs' },
     license: 'MIT',
+    icon: 'icon.png',
     server: {
         type: 'node',
         entry_point: 'server/index.js',
@@ -78,6 +80,7 @@ export const creaEstensioneClaude = async (versione: string, indirizzo: string):
     const { default: JSZip } = await import('jszip');
     const zip = new JSZip();
     zip.file('manifest.json', JSON.stringify(manifestEstensione(versione, indirizzo), null, 2));
+    zip.file('icon.png', ICONA_MCP_PNG_BASE64, { base64: true });
     zip.file('server/index.js', ponteLF);
     return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 };

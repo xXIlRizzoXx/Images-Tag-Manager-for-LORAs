@@ -43,10 +43,10 @@ const fineRiga = sorgente.indexOf('\n', mostra);
 const codice = (await esbuild.transform(sorgente.slice(inizio, fineRiga), { loader: 'ts' })).code;
 // ITALIANO: chiaveCambiata dice "no": il caso della chiave cambiata ha la sua prova (test-ai-batch-key-changed).
 // ENGLISH: chiaveCambiata says "no": the changed-key case has its own test (test-ai-batch-key-changed).
-const riepilogo = new Function('t', 'cancelled', 'fatalAbort', 'okCount', 'errorCount', 'skippedCount', 'totalTagsAdded', 'showNotification', 'nonPulibiliCount', 'chiaveCambiata', codice);
+const riepilogo = new Function('t', 'cancelled', 'fatalAbort', 'okCount', 'errorCount', 'skippedCount', 'totalTagsAdded', 'showNotification', 'nonPulibiliCount', 'chiaveCambiata', 'googleCount', codice);
 const prova = (t, cancelled, n, fatalAbort = false) => {
     const notifiche = [];
-    riepilogo(t, cancelled, fatalAbort, n.ok, n.err, n.skip, n.tag, (m, tipo) => notifiche.push([m, tipo]), n.nonPulibili || 0, () => false);
+    riepilogo(t, cancelled, fatalAbort, n.ok, n.err, n.skip, n.tag, (m, tipo) => notifiche.push([m, tipo]), n.nonPulibili || 0, () => false, n.google || 0);
     return notifiche;
 };
 const riempi = (s, n) => String(s || '').replace('{ok}', String(n.ok)).replace('{err}', String(n.err)).replace('{skip}', String(n.skip)).replace('{n}', String(n.tag));
@@ -80,6 +80,14 @@ dice('fermato da una chiave sbagliata: nessun riepilogo sopra l\'errore', [], pr
 //           piena (cinese, giapponese) senza spazio, altrove con uno spazio.
 // ENGLISH: the hidden-data sentence is appended: after a full-width full stop (Chinese, Japanese)
 //          with no space, elsewhere with one space.
+console.log('\n--- il motivo delle foto non riuscite per colpa di Google ---');
+for (const l of ['en', 'ja']) {
+    const t = lingue[l];
+    const [[m, tipo]] = await prova(t, false, { ...DUE, err: 3, google: 3, nonPulibili: 1 });
+    const sp = l === 'en' ? ' ' : '';
+    dice(`${l}: prima il riepilogo, poi Google, poi i dati nascosti`, [riempi(t.aiBatchDone, { ...DUE, err: 3 }) + sp + t.aiBatchGoogle.replace('{n}', '3') + sp + t.aiBatchHiddenDataOne, 'info'], [m, tipo]);
+}
+
 console.log('\n--- foto non mandate per i dati nascosti, in coda al riepilogo ---');
 for (const l of ['zh', 'ja', 'en']) {
     const t = lingue[l];

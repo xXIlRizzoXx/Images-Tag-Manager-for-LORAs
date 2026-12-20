@@ -23,6 +23,7 @@ import crypto from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
+import { ICONA_MCP_LATO, ICONA_MCP_PNG_BASE64 } from '../src/utils/mcpIcon.ts';
 
 const CORPO_MAX = 1024 * 1024;
 export const PERCORSO_MCP = '/images-tag-manager';
@@ -62,7 +63,14 @@ const errore = (messaggio) => ({ content: [{ type: 'text', text: String(messaggi
 // ENGLISH: the tools. `chiedi(tool, args)` forwards the question to the program (the window),
 //          which holds photos and tags in memory, and returns its answer.
 export const creaServerMcp = (chiedi, versione) => {
-    const server = new McpServer({ name: 'images-tag-manager', version: String(versione || '0.0.0') });
+    // ITALIANO: il nome per le persone e l'icona: ogni AI decide da se' se mostrarli.
+    // ENGLISH: the name for people and the icon: each AI decides for itself whether to show them.
+    const server = new McpServer({
+        name: 'images-tag-manager',
+        title: 'Images Tag Manager for LORAs',
+        version: String(versione || '0.0.0'),
+        icons: [{ src: 'data:image/png;base64,' + ICONA_MCP_PNG_BASE64, mimeType: 'image/png', sizes: [`${ICONA_MCP_LATO}x${ICONA_MCP_LATO}`] }],
+    });
     const passa = (strumento) => async (argomenti) => {
         try {
             const r = await chiedi(strumento, argomenti || {});
