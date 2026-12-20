@@ -715,6 +715,7 @@ fatto (✅) e cosa manca ancora (⏳). Scritto in italiano semplice.
 
 | Priorità | Traguardo | In parole semplici | Versione |
 |----------|-----------|--------------------|----------|
+| Alta | Server MCP fuori dalla Beta | Deciso il 20/12/2026: dalla prossima versione il server MCP non ha più l'etichetta "Beta" (Impostazioni e schede del README 17, 19 e 20); gli strumenti AI con Gemini restano in Beta. Codice e prova già pronti; mancano la build, gli screenshot e le schede rifatte. | Prossima |
 | Bassa | Tradurre il dizionario dei tag | I ~1050 tag suggeriti (e i 27 nomi di categoria) hanno la traduzione solo in italiano e inglese: nelle altre 7 lingue restano in inglese. In 1.0.4 la **torta delle statistiche** è stata resa coerente (fuori da it/en è tutta in inglese, non più mezza tradotta e mezza no), ma **tradurre davvero tutti i ~1080 testi nelle 7 lingue** resta un lavoro grosso e delicato (va fatto bene, non a macchina): da decidere se e come affrontarlo (traduzione umana/professionale, oppure accettare l'inglese). | 1.0.x |
 
 ---
@@ -728,4 +729,4 @@ fatto (✅) e cosa manca ancora (⏳). Scritto in italiano semplice.
 - **Privacy:** nessuna telemetria, nessun tracciamento. Con l'AI cloud le foto vanno a Google
   solo se l'utente attiva l'AI e mette la chiave.
 - **Chiave API:** sempre cifrata nel sistema, mai in chiaro, mai dentro l'exe.
-- **AI = opzionale e "Beta":** spenta di default, segnalata come sperimentale.
+- **AI (Gemini) = opzionale e "Beta":** spenta di default, segnalata come sperimentale. Il server MCP esce dalla Beta con la versione dopo la 2.0.5.

@@ -8867,7 +8867,6 @@ export default function App() {
                                                 <div className={`flex items-center gap-2 text-sm ${isDarkMode ? 'text-gray-300' : 'text-gray-700'} font-medium`}>
                                                     <Plug size={16} className="text-emerald-500"/>
                                                     {t.mcpTitle}
-                                                    <span title={t.aiBetaHint} className={`px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wider leading-none ${isDarkMode ? 'bg-amber-500/20 text-amber-400 ring-1 ring-amber-500/30' : 'bg-amber-100 text-amber-700 ring-1 ring-amber-200'}`}>{t.aiBeta}</span>
                                                     {tastoAiuto('mcp')}
                                                 </div>
                                                 {window.electronAPI?.mcp && (
