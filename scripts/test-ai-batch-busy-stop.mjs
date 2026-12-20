@@ -57,6 +57,14 @@ console.log('\n--- errori misti: sovraccarico e attesa scaduta si alternano ---'
     dice('sovraccarica, scaduta, sovraccarica: si ferma alla terza foto e dice il perche\'', [7, [fermata]], [app.chiamate(), app.notifiche]);
 }
 {
+    // ITALIANO: la rete cade dopo una foto sovraccarica: la causa che si dice e' quella dell'ultimo errore.
+    // ENGLISH: the network drops after an overloaded photo: the cause given is the last error's.
+    const app = nuovaApp(DIECI, (n) => { if (n <= 3) throw sovraccarico(); throw scaduta(); });
+    await app.tutte();
+    dice('sovraccarica, poi due senza rete: si ferma alla terza e dice che Google non si raggiunge',
+        [5, [[`${t.aiError}: ${t.aiNetworkStopped}`, 'error']]], [app.chiamate(), app.notifiche]);
+}
+{
     const app = nuovaApp(DIECI.slice(0, 3), (n) => { if (n === 1) throw scaduta(); if (n === 2) return BUONA; throw sovraccarico(); });
     await app.tutte();
     dice('scaduta, riuscita, sovraccarica: il riepilogo dice che due non sono riuscite per Google',

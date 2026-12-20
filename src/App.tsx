@@ -7467,14 +7467,16 @@ export default function App() {
                 // ITALIANO: lo stesso quando Google risponde, ma sempre "sovraccarico" (503) o "troppe
                 //           richieste" (429 al minuto): ogni foto costava tre richieste e un minuto
                 //           di attese, per ore, e il riepilogo diceva solo "Non riuscite: 300". Dopo
-                //           tre foto di fila cosi' ci si ferma e si dice di riprovare piu' tardi.
+                //           tre foto di fila cosi' ci si ferma e si dice di riprovare piu' tardi. Con gli
+                //           errori misti la causa detta e' quella dell'ultimo: la rete puo' essere caduta dopo.
                 // ENGLISH: the same when Google does answer, but always "overloaded" (503) or "too
                 //          many requests" (per-minute 429): every photo cost three requests and a
                 //          minute of waits, for hours, and the summary only said "Failed: 300". After
-                //          three such photos in a row the run stops and says to try again later.
+                //          three such photos in a row the run stops and says to try again later. With
+                //          mixed errors the cause given is the last one's: the network may have dropped since.
                 googleConsecutivi = (erroreOccupato || erroreRete) && !success && !removedMidRequest ? googleConsecutivi + 1 : 0;
                 if (googleConsecutivi >= 3) {
-                    showNotification(`${t.aiError || 'AI Error'}: ${t.aiBusyStopped}`, 'error');
+                    showNotification(`${t.aiError || 'AI Error'}: ${erroreRete ? t.aiNetworkStopped : t.aiBusyStopped}`, 'error');
                     fatalAbort = true;
                     break;
                 }
