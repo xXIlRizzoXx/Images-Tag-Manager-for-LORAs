@@ -34,11 +34,42 @@ const quota429 = (quotaId) => apiErrore(429, { code: 429, status: 'RESOURCE_EXHA
 const minuto = () => quota429('GenerateRequestsPerMinutePerProjectPerModel-FreeTier');
 const giorno = () => quota429('GenerateRequestsPerDayPerProjectPerModel-FreeTier');
 const fermata = [`${t.aiError}: ${t.aiBusyStopped}`, 'error'];
-const riepilogo = (n) => t.aiBatchDone.replace('{ok}', String(n.ok)).replace('{err}', String(n.err)).replace('{skip}', '0').replace('{n}', String(n.tag));
+const riepilogo = (n) => t.aiBatchDone.replace('{ok}', String(n.ok)).replace('{err}', String(n.err)).replace('{skip}', '0').replace('{n}', String(n.tag))
+    + (n.google ? ' ' + String(t.aiBatchGoogle).replace('{n}', String(n.google)) : '');
+// ITALIANO: l'attesa scaduta: nessuno stato HTTP e nessuna risposta di Google.
+// ENGLISH: the wait ran out: no HTTP status and no answer from Google.
+const scaduta = () => Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
 
 console.log('\n--- il testo esiste nelle nove lingue ---');
 dice('aiBusyStopped e\' una frase in it/en/fr/es/de/zh/ja/pt/ru', [],
     ['it', 'en', 'fr', 'es', 'de', 'zh', 'ja', 'pt', 'ru'].filter(l => !lingue[l] || typeof lingue[l].aiBusyStopped !== 'string' || lingue[l].aiBusyStopped.length < 20));
+dice('aiBatchGoogle (il motivo nel riepilogo) e\' una frase con {n} nelle nove lingue', [],
+    ['it', 'en', 'fr', 'es', 'de', 'zh', 'ja', 'pt', 'ru'].filter(l => !lingue[l] || String(lingue[l].aiBatchGoogle || '').split('{n}').length !== 2 || lingue[l].aiBatchGoogle.length < 20));
+
+console.log('\n--- errori misti: sovraccarico e attesa scaduta si alternano ---');
+{
+    // ITALIANO: visto dal vivo il 20/12/2026: tre foto di fila non riuscite, ma ogni tipo di errore azzerava il conto
+    //           dell'altro e il riepilogo diceva solo «Non riuscite: 3».
+    // ENGLISH: seen live on 20/12/2026: three photos in a row failed, but each kind of error reset the other's
+    //          count and the summary only said "Failed: 3".
+    const app = nuovaApp(DIECI, (n) => { if (n === 4) throw scaduta(); throw sovraccarico(); });
+    await app.tutte();
+    dice('sovraccarica, scaduta, sovraccarica: si ferma alla terza foto e dice il perche\'', [7, [fermata]], [app.chiamate(), app.notifiche]);
+}
+{
+    // ITALIANO: la rete cade dopo una foto sovraccarica: la causa che si dice e' quella dell'ultimo errore.
+    // ENGLISH: the network drops after an overloaded photo: the cause given is the last error's.
+    const app = nuovaApp(DIECI, (n) => { if (n <= 3) throw sovraccarico(); throw scaduta(); });
+    await app.tutte();
+    dice('sovraccarica, poi due senza rete: si ferma alla terza e dice che Google non si raggiunge',
+        [5, [[`${t.aiError}: ${t.aiNetworkStopped}`, 'error']]], [app.chiamate(), app.notifiche]);
+}
+{
+    const app = nuovaApp(DIECI.slice(0, 3), (n) => { if (n === 1) throw scaduta(); if (n === 2) return BUONA; throw sovraccarico(); });
+    await app.tutte();
+    dice('scaduta, riuscita, sovraccarica: il riepilogo dice che due non sono riuscite per Google',
+        [[riepilogo({ ok: 1, err: 2, tag: 2, google: 2 }), 'info']], app.notifiche);
+}
 
 console.log('\n--- 10 foto, Google risponde 503 sovraccarico a tutto ---');
 {
@@ -62,7 +93,7 @@ console.log('\n--- Google va e viene: una foto riuscita azzera il conto ---');
     const app = nuovaApp(DIECI.slice(0, 6), (n) => { if (n % 7 === 0) return BUONA; throw sovraccarico(); });
     await app.tutte();
     dice('tutte e sei le foto vengono provate, e alla fine c\'e\' il riepilogo, non la fermata',
-        [14, [[riepilogo({ ok: 2, err: 4, tag: 4 }), 'info']]], [app.chiamate(), app.notifiche]);
+        [14, [[riepilogo({ ok: 2, err: 4, tag: 4, google: 4 }), 'info']]], [app.chiamate(), app.notifiche]);
 }
 {
     // ITALIANO: una foto che riesce al secondo tentativo non conta come sovraccarico.
@@ -85,7 +116,7 @@ console.log('\n--- quello che NON deve cambiare ---');
     const app = nuovaApp(DIECI.slice(0, 3), (n) => { if (n === 7) return BUONA; throw sovraccarico(); });
     await app.tutte();
     dice('due sovraccariche e una riuscita: riepilogo "Taggate 1, Non riuscite 2"',
-        [7, [[riepilogo({ ok: 1, err: 2, tag: 2 }), 'info']]], [app.chiamate(), app.notifiche]);
+        [7, [[riepilogo({ ok: 1, err: 2, tag: 2, google: 2 }), 'info']]], [app.chiamate(), app.notifiche]);
 }
 {
     const app = nuovaApp(DIECI.slice(0, 3), () => BUONA);
