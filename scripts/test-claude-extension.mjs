@@ -107,7 +107,7 @@ try {
     const zip = await JSZip.loadAsync(await creaEstensioneClaude('2.0.3', indirizzoProva));
     const nomi = Object.keys(zip.files).filter((n) => !zip.files[n].dir).sort();
     dice('il nome del file finisce in .mcpb', true, NOME_FILE_ESTENSIONE.endsWith('.mcpb'));
-    dice('dentro ci sono solo il manifest (alla radice) e il ponte', ['manifest.json', 'server/index.js'], nomi);
+    dice('dentro ci sono solo il manifest (alla radice), l\'icona e il ponte', ['icon.png', 'manifest.json', 'server/index.js'], nomi);
     const manifest = JSON.parse(await zip.file('manifest.json').async('string'));
     dice('manifest: campi obbligatori della specifica', [true, true, true, true, true, true],
         ['manifest_version', 'name', 'version', 'description', 'author', 'server'].map((k) => k === 'author' ? !!manifest.author?.name : !!manifest[k]));
@@ -118,6 +118,11 @@ try {
     dice('manifest: versione dello schema 0.3', '0.3', manifest.manifest_version);
     dice('manifest: strumenti dati dal server e piattaforme', [true, ['win32', 'darwin', 'linux']], [manifest.tools_generated, manifest.compatibility?.platforms]);
     dice('manifest: versione del programma', '2.0.3', manifest.version);
+    // ITALIANO: l'icona fa riconoscere l'estensione nell'elenco di Claude: un PNG vero, quadrato, nel file.
+    // ENGLISH: the icon makes the extension recognisable in Claude's list: a real, square PNG in the file.
+    const icona = zip.file('icon.png') ? await zip.file('icon.png').async('nodebuffer') : Buffer.alloc(24);
+    dice('manifest: l\'icona e\' un PNG di 128x128 dentro il file', ['icon.png', '89504e470d0a1a0a', 128, 128],
+        [manifest.icon, icona.subarray(0, 8).toString('hex'), icona.readUInt32BE(16), icona.readUInt32BE(20)]);
     dice('manifest: server node con il ponte come punto di partenza', ['node', 'server/index.js', 'node', ['${__dirname}/server/index.js']],
         [manifest.server.type, manifest.server.entry_point, manifest.server.mcp_config.command, manifest.server.mcp_config.args]);
     dice('manifest: indirizzo nel file, codice chiesto da Claude', { ITM_URL: indirizzoProva, ITM_TOKEN: '${user_config.token}' }, manifest.server.mcp_config.env);
@@ -144,6 +149,9 @@ try {
     const inizio = await buono.chiedi('initialize', presentati);
     dice('si presenta col nome e la versione del programma', ['images-tag-manager', '2.0.3'], [inizio?.result?.serverInfo?.name, inizio?.result?.serverInfo?.version]);
     dice('promette di avvisare quando gli strumenti cambiano', true, inizio?.result?.capabilities?.tools?.listChanged);
+    const iconaServer = inizio?.result?.serverInfo?.icons?.[0];
+    dice('il server manda la stessa icona a ogni AI che si collega', ['image/png', ['128x128'], icona.toString('base64')],
+        [iconaServer?.mimeType, iconaServer?.sizes, String(iconaServer?.src || '').replace('data:image/png;base64,', '')]);
     buono.manda(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }));
     const elenco = await buono.chiedi('tools/list', {});
     const strumenti = (elenco?.result?.tools || []).map((s) => s.name);

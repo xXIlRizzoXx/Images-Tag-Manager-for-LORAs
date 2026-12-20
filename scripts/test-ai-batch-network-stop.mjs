@@ -32,7 +32,8 @@ class ApiError extends Error {
 }
 const nonValida = () => new ApiError(JSON.stringify({ error: { code: 400, message: 'Request contains an invalid argument.', status: 'INVALID_ARGUMENT' } }), 400);
 const fermata = [`${t.aiError}: ${t.aiNetworkStopped}`, 'error'];
-const riepilogo = (n) => t.aiBatchDone.replace('{ok}', String(n.ok)).replace('{err}', String(n.err)).replace('{skip}', '0').replace('{n}', String(n.tag));
+const riepilogo = (n) => t.aiBatchDone.replace('{ok}', String(n.ok)).replace('{err}', String(n.err)).replace('{skip}', '0').replace('{n}', String(n.tag))
+    + (n.google ? ' ' + t.aiBatchGoogle.replace('{n}', String(n.google)) : '');
 
 console.log('\n--- il testo esiste ---');
 dice('aiNetworkStopped e\' una frase', 'string', typeof t.aiNetworkStopped);
@@ -59,7 +60,7 @@ console.log('\n--- la rete va e viene: una foto riuscita azzera il conto ---');
     const app = nuovaApp(DIECI.slice(0, 6), (n) => { if (n % 3 === 0) return BUONA; throw rete(); });
     await app.tutte();
     dice('tutte e sei le foto vengono provate', 6, app.chiamate());
-    dice('...e il riepilogo finale c\'e\'', [[riepilogo({ ok: 2, err: 4, tag: 4 }), 'info']], app.notifiche);
+    dice('...e il riepilogo finale c\'e\'', [[riepilogo({ ok: 2, err: 4, tag: 4, google: 4 }), 'info']], app.notifiche);
 }
 {
     const app = nuovaApp(DIECI.slice(0, 4), (n) => { if (n === 1) return BUONA; throw rete(); });
