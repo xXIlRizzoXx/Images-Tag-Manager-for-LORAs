@@ -1,14 +1,15 @@
 # Stato di sviluppo — Images Tag Manager for LORAs
 
 **Ultimo aggiornamento:** 20 dicembre 2026
-**Versione attuale:** 2.0.4, pubblicata il 20 dicembre 2026 (Latest, con installer, portable .exe e portable .zip), dopo il quinto giro di debug e le prove dal vivo del 20 dicembre sulla versione installata. Prima c'era la 2.0.3 (17 novembre 2026), uscita dopo il debug del 14 novembre e le prove dal vivo del 17 novembre sulla versione installata. Le correzioni del 19, del 23 e del 24 novembre e gli strumenti MCP delle trigger del 25 novembre (traguardi 121, 122, 123 e 124) sono nella 2.0.4, compilata il 25 novembre 2026. Il 19 dicembre 2026 la 2.0.4 è stata ricompilata con il nome del file nel visualizzatore e il quinto giro di debug (traguardi 125 e 126), ed è questa quella pubblicata. Prima c'era la 2.0.2 (26 ottobre 2026). Prima c'era la 2.0.1 (21 ottobre 2026). Prima di quella pubblicazione la storia del repository e' stata riscritta per togliere un indirizzo e-mail personale da 35 commit vecchi: tutti gli hash da febbraio in poi sono cambiati.
-Novità 2.0.5 (traguardo 127, 20 dicembre 2026): **più AI e più chat insieme con Claude Desktop, non ancora pubblicata.**
+**Versione attuale:** 2.0.5, pubblicata il 20 dicembre 2026 (Latest, con installer, portable .exe e portable .zip), che corregge l'estensione per Claude Desktop. Prima c'era la 2.0.4 (la mattina dello stesso giorno), uscita dopo il quinto giro di debug e le prove dal vivo del 20 dicembre sulla versione installata. Prima c'era la 2.0.3 (17 novembre 2026), uscita dopo il debug del 14 novembre e le prove dal vivo del 17 novembre sulla versione installata. Le correzioni del 19, del 23 e del 24 novembre e gli strumenti MCP delle trigger del 25 novembre (traguardi 121, 122, 123 e 124) sono nella 2.0.4, compilata il 25 novembre 2026. Il 19 dicembre 2026 la 2.0.4 è stata ricompilata con il nome del file nel visualizzatore e il quinto giro di debug (traguardi 125 e 126), ed è questa quella pubblicata. Prima c'era la 2.0.2 (26 ottobre 2026). Prima c'era la 2.0.1 (21 ottobre 2026). Prima di quella pubblicazione la storia del repository e' stata riscritta per togliere un indirizzo e-mail personale da 35 commit vecchi: tutti gli hash da febbraio in poi sono cambiati.
+Novità 2.0.5 (traguardo 127, 20 dicembre 2026): **più AI e più chat insieme con Claude Desktop, nella 2.0.5 pubblicata il 20 dicembre.**
 Con la 2.0.4, se Claude partiva prima del programma, alcune chat vedevano solo lo strumento di stato e mai quelli per
 lavorare, anche aprendone di nuove. Ora l'estensione offre sempre tutti gli strumenti: a programma chiuso dicono di
 aprirlo, e appena si apre funzionano in tutte le chat. L'estensione ha l'icona del programma, e il server MCP la manda
 anche alle altre AI (ognuna decide se mostrarla). «Tagga tutte con AI» dice quante foto non sono riuscite per colpa di
 Google e si ferma dopo tre di fila anche quando gli errori sono di tipo diverso. 344 file di prove automatiche, tutti
-verdi. Da fare: prova dal vivo con Claude Desktop.
+verdi. Estensione, strumenti e icona provati dal vivo in Claude Desktop il 20 dicembre; il caso «prima Claude, poi il
+programma» è stato provato con l'estensione installata e un programma finto.
 Novità 2.0.4 (traguardo 126, 19 dicembre 2026): **quinto giro di debug, nella 2.0.4 pubblicata il 20 dicembre.**
 Una nuova ricerca in tutto il programma ha trovato 17 segnalazioni, unite in 12 difetti minori, tutti confermati da tre
 verificatori e corretti con la loro prova; la revisione delle correzioni ne ha trovato un altro, corretto anche quello.
