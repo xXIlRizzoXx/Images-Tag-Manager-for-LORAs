@@ -6,8 +6,9 @@
    vuole Node.js, si rompe se il file di Claude viene incollato per intero e, a programma chiuso, esce.
    Si controlla: il file .mcpb ha il manifest giusto e NON contiene il codice segreto; il ponte,
    parlando col server vero, si presenta, elenca gli strumenti veri e li usa (togliendo "Bearer "
-   incollato per errore); con un codice sbagliato o col programma chiuso non esce, offre lo strumento
-   che spiega cosa fare e, quando il programma si riapre, avvisa Claude; i testi della guida ci sono
+   incollato per errore); con un codice sbagliato o col programma chiuso non esce, offre gli stessi
+   strumenti del programma, che chiamati spiegano cosa fare (prima offriva solo uno strumento di stato, e
+   le chat che tengono l'elenco preso all'avvio di Claude non vedevano mai gli altri), e quando il programma si riapre, avvisa Claude; i testi della guida ci sono
    in nove lingue, con i nomi dei menu di Claude, e la finestra li mostra.
    Uso:  node scripts/test-claude-extension.mjs      (esce con codice 1 se qualcosa non torna)
 
@@ -21,7 +22,8 @@
    Checked: the .mcpb file has the right manifest and does NOT contain the secret token; the bridge,
    talking to the real server, introduces itself, lists the real tools and uses them (dropping a
    "Bearer " pasted by mistake); with a wrong token or the program closed it does not exit, offers the
-   tool that explains what to do and, when the program opens again, tells Claude; the guide's texts
+   program's own tools, which explain what to do when called (it used to offer only a status tool, and the
+   chats keeping the list read when Claude started never saw the others), and when the program opens again, tells Claude; the guide's texts
    exist in nine languages, with Claude's menu names, and the window shows them.
    Usage:  node scripts/test-claude-extension.mjs      (exits with code 1 if anything is off) */
 
@@ -145,6 +147,16 @@ try {
     buono.manda(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }));
     const elenco = await buono.chiedi('tools/list', {});
     const strumenti = (elenco?.result?.tools || []).map((s) => s.name);
+    // ITALIANO: l'elenco che il ponte offre a programma chiuso deve essere questo, parola per parola.
+    // ENGLISH: the list the bridge offers with the program closed must be this one, word for word.
+    const elencoVero = elenco?.result?.tools || [];
+    const avviaCliente = async (ponte) => {
+        // ITALIANO: un'app che tiene per tutte le sue chat l'elenco preso all'avvio e non rilegge dopo list_changed.
+        // ENGLISH: an app that keeps the list read at start-up for all its chats and does not read again after list_changed.
+        await ponte.chiedi('initialize', presentati);
+        const preso = (await ponte.chiedi('tools/list', {}))?.result?.tools || [];
+        return (nome, argomenti) => (preso.some((x) => x.name === nome) ? ponte.chiedi('tools/call', { name: nome, arguments: argomenti }) : 'lo strumento non compare nella chat');
+    };
     dice('elenca gli strumenti veri, senza quello di stato', [true, true, false],
         [strumenti.includes('list_photos'), strumenti.includes('add_tags'), strumenti.includes('images_tag_manager_status')]);
     dice('porta le descrizioni vere degli strumenti (la nota sulle virgole)', true, /comma/.test((elenco?.result?.tools || []).find((x) => x.name === 'add_tags')?.description || ''));
@@ -177,7 +189,10 @@ try {
     const inizioSbagliato = await sbagliato.chiedi('initialize', presentati);
     dice('si presenta lo stesso, cosi\' Claude non segna l\'estensione come guasta', true, !!inizioSbagliato?.result?.capabilities);
     const elencoSbagliato = await sbagliato.chiedi('tools/list', {});
-    dice('offre solo lo strumento di stato', ['images_tag_manager_status'], (elencoSbagliato?.result?.tools || []).map((s) => s.name));
+    dice('offre gli strumenti veri, non quello di stato', strumenti, (elencoSbagliato?.result?.tools || []).map((s) => s.name));
+    const fotoSbagliato = await sbagliato.chiedi('tools/call', { name: 'list_photos', arguments: {} });
+    dice('chiamarne uno spiega che il codice e\' sbagliato', [true, true],
+        [fotoSbagliato?.result?.isError, /token is wrong/.test(fotoSbagliato?.result?.content?.[0]?.text || '')]);
     const statoSbagliato = await sbagliato.chiedi('tools/call', { name: 'images_tag_manager_status', arguments: {} });
     dice('lo strumento di stato spiega che il codice e\' sbagliato e dove cambiarlo', [true, true, true],
         [statoSbagliato?.result?.isError, /token is wrong/.test(statoSbagliato?.result?.content?.[0]?.text || ''), /Extensions/.test(statoSbagliato?.result?.content?.[0]?.text || '')]);
@@ -214,7 +229,10 @@ try {
     dice('a programma chiuso si presenta lo stesso, con la stessa versione del protocollo', ['2025-06-18', true],
         [inizioSolo?.result?.protocolVersion, inizioSolo?.result?.capabilities?.tools?.listChanged]);
     const elencoSolo = await solo.chiedi('tools/list', {});
-    dice('a programma chiuso offre lo strumento di stato', ['images_tag_manager_status'], (elencoSolo?.result?.tools || []).map((s) => s.name));
+    dice('a programma chiuso offre gli stessi strumenti del programma, parola per parola (se no: node scripts/update-bridge-tools.mjs)',
+        [true, elencoVero], [elencoVero.length > 0, elencoSolo?.result?.tools]);
+    const chatPrima = await avviaCliente(avviaPonte(indirizzo, CODICE));
+    const chatPrimaDue = await avviaCliente(avviaPonte(indirizzo, CODICE));
     const statoSolo = await solo.chiedi('tools/call', { name: 'list_photos', arguments: {} });
     dice('chiamare uno strumento dice di aprire il programma e accendere il server', [true, true],
         [statoSolo?.result?.isError, /open the program and switch on the MCP server/.test(statoSolo?.result?.content?.[0]?.text || '')]);
@@ -229,6 +247,11 @@ try {
     dice('il controllo del ponte non accende il semaforino da solo', 0, contattiRiaperto);
     const elencoDopo = await solo.chiedi('tools/list', {});
     dice('e da li\' elenca gli strumenti veri', true, (elencoDopo?.result?.tools || []).some((s) => s.name === 'list_photos'));
+    // ITALIANO: Claude partito prima del programma, con due chat insieme: prima vedevano per sempre il solo strumento di stato.
+    // ENGLISH: Claude started before the program, with two chats at once: they used to see only the status tool for ever.
+    const insieme = await Promise.all([chatPrima('list_photos', {}), chatPrimaDue('list_photos', {}), chatPrima('list_project_tags', {}), chatPrimaDue('add_tags', { ids: ['f1'], tags: ['nuovo'] })]);
+    dice('due chat aperte prima del programma lavorano insieme quando si apre, senza rileggere l\'elenco', [true, true, true, true],
+        insieme.map((r) => r !== null && typeof r === 'object' && !!r.result && !r.result.isError));
     const contattiPrimaDelloStato = contattiRiaperto;
     const statoDopo = await solo.chiedi('tools/call', { name: 'images_tag_manager_status', arguments: {} });
     dice('riaperto: lo strumento di stato dice "collegato", senza errore, e nomina la chat nuova', [undefined, true, true],
