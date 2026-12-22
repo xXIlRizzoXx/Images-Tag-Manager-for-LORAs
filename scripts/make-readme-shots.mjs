@@ -242,6 +242,9 @@ const SEED_FILES = `(async () => {
     return files.length;
 })()`;
 
+// le trigger dello scatto 15, usate anche dal suo controllo / the trigger words of shot 15, also used by its check
+const PAROLE_TRIGGER = ['sisu_ratld', 'masterpiece', 'best quality'];
+
 // helper iniettabili / injectable helpers
 const HELPERS = `
 window.__shot = {
@@ -387,6 +390,62 @@ window.__shot = {
             .sort((a, b) => b[1] - a[1]);
         return ordinati.length ? ordinati[0][0] : '';
     },
+    dipinto(el) {
+        // ITALIANO: si vede davvero? Nella finestra nascosta un'animazione puo' restare ferma
+        //   all'inizio: l'elemento c'e' gia', ma e' trasparente, fuori dal bordo o largo zero.
+        // ENGLISH: is it really visible? In the hidden window an animation may stay stuck at its
+        //   start: the element is there already, but transparent, past the edge or zero wide.
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        if (!(r.width > 0 && r.height > 0) || r.left < -1 || r.right > innerWidth + 1) return false;
+        if (el.offsetWidth && Math.abs(r.width - el.offsetWidth) > 1) return false;
+        let opacita = 1;
+        for (let e = el; e; e = e.parentElement) opacita *= Number(getComputedStyle(e).opacity);
+        return opacita > 0.97;
+    },
+    // ITALIANO: cosa manca perche' lo scatto mostri quello che la sua scheda promette ('' = niente).
+    // ENGLISH: what is missing for the shot to show what its card promises ('' = nothing).
+    manca: {
+        '06-statistics'() {
+            const visti = sel => Array.from(document.querySelectorAll(sel)).filter(e => window.__shot.dipinto(e)).length;
+            // le scritte della torta escono solo ad animazione finita, e quella delle barre e' piu' corta
+            // the pie labels only come out once its animation is over, and the bars' one is shorter
+            const voci = document.querySelectorAll('.recharts-pie-labels text').length;
+            const barre = document.querySelectorAll('.recharts-bar-rectangle').length;
+            if (!voci || visti('.recharts-pie-sector path') < voci) return 'la torta non e disegnata tutta';
+            if (!barre || visti('.recharts-bar-rectangle path') < barre) return 'le barre dei 10 tag non sono disegnate';
+            return '';
+        },
+        '12-project-tags'() {
+            const titolo = Array.from(document.querySelectorAll('h2')).find(h => (h.innerText || '').trim() === 'Generic Project Tags');
+            const velo = titolo && titolo.closest('.fixed');
+            if (!velo || !window.__shot.dipinto(velo.firstElementChild)) return 'il pannello dei tag del progetto non e aperto';
+            return velo.querySelectorAll('span.rounded-full').length ? '' : 'il pannello dei tag del progetto e vuoto';
+        },
+        '13-original-view'() {
+            // si guarda lo sfondo dipinto, non la classe: cambia colore con una dissolvenza
+            // the painted background is read, not the class: the colour changes with a transition
+            const acceso = nome => {
+                const b = Array.from(document.querySelectorAll('button')).find(x => (x.innerText || '').trim() === nome);
+                return b ? getComputedStyle(b).backgroundColor !== 'rgba(0, 0, 0, 0)' : null;
+            };
+            return acceso('Original') === true && acceso('Square') === false ? '' : 'acceso non e (solo) il pulsante Original';
+        },
+        '15-trigger-words'() {
+            const casella = document.querySelector('input[placeholder*="Trigger"]');
+            if (!casella) return 'il riquadro delle trigger non si trova';
+            if (casella.value) return 'nel riquadro delle trigger resta del testo non confermato: ' + casella.value;
+            const pillola = (dove, parola) => Array.from(dove.querySelectorAll('span[title]'))
+                .find(s => (s.textContent || '').trim().toLowerCase() === parola.toLowerCase());
+            const foto = Array.from(document.querySelectorAll('div.grid > div')).filter(c => c.querySelector('input[data-tag-input]'));
+            if (!foto.length) return 'la galleria e vuota';
+            for (const parola of ${JSON.stringify(PAROLE_TRIGGER)}) {
+                if (!window.__shot.dipinto(pillola(casella.parentElement, parola))) return 'nel riquadro manca la trigger ' + parola;
+                if (!foto.every(c => pillola(c, parola))) return 'non tutte le foto hanno la trigger ' + parola;
+            }
+            return '';
+        },
+    },
 };
 true`;
 
@@ -473,6 +532,22 @@ async function main() {
         await sleep(400);
         const sfocate = await censuraIndirizzo();
         if (sfocate) console.log('   indirizzo MCP sfocato in', sfocate, 'righe');
+        // ITALIANO: la schermata promessa c'e' davvero (vedi "manca" negli helper)? Si aspetta qualche
+        //   secondo, facendo avanzare le animazioni con un ridisegno; se manca ancora ci si ferma, invece
+        //   di salvare un'immagine sbagliata. Legge la pagina, non l'immagine: gli scatti vanno
+        //   comunque guardati a occhio.
+        // ENGLISH: is the promised screen really there (see "manca" in the helpers)? Wait a few seconds,
+        //   moving the animations on with a redraw; if it is still missing stop, instead of saving a
+        //   wrong picture. It reads the page, not the picture: the shots must be looked at anyway.
+        const cosaManca = () => run(`(window.__shot.manca[${JSON.stringify(name)}] || (() => ''))()`);
+        let manca = await cosaManca();
+        for (let i = 0; manca && i < 12; i++) {
+            wc.invalidate();
+            await wc.capturePage();
+            await sleep(500);
+            manca = await cosaManca();
+        }
+        if (manca) throw new Error('scatto ' + name + ' non fatto: ' + manca);
         // la finestra nascosta puo' dare un fotogramma vecchio (senza la sfocatura): ridisegno,
         // primo scatto scartato / the hidden window may give a stale frame (without the blur):
         // redraw, first capture thrown away
@@ -645,7 +720,7 @@ async function main() {
 
     // --- 15. trigger words su tutte le foto ---------------------------------
     await daCapo();
-    for (const parola of ['sisu_ratld', 'masterpiece', 'best quality']) {
+    for (const parola of PAROLE_TRIGGER) {
         await run(`window.__shot.set('input[placeholder*="Trigger"]', ${JSON.stringify(parola)})`);
         await sleep(500);
         await run(`window.__shot.invio('input[placeholder*="Trigger"]')`);

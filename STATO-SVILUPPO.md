@@ -57,8 +57,8 @@ partono identici. A galleria vuota la cronologia rimette bene l'elenco dei tag, 
 togliere una trigger toglie solo i tag messi dalla trigger, non quelli uguali scritti a mano o già nel
 .txt, con cronologie corte o lunghe e anche dopo ricarica, cestino e salvataggio. Se Claude Desktop usa
 ancora la vecchia estensione il programma lo dice con un avviso, senza falsi allarmi con altri client; i
-pulsanti di copia della guida MCP mostrano «Copiato!». 326 file di prove automatiche, tutti verdi. Da fare:
-prove dal vivo.
+pulsanti di copia della guida MCP mostrano «Copiato!». 326 file di prove automatiche, tutti verdi. Prove
+dal vivo fatte il 20 dicembre sulla 2.0.4 installata.
 Novità dopo la 2.0.3 (traguardo 121, 19 novembre 2026): **terzo giro di debug, pubblicato con la 2.0.4.**
 Una nuova ricerca dei problemi in tutto il programma ha trovato 17 difetti, tutti confermati da tre
 controllori e corretti con la loro prova; poi una passata sui 7 difetti che il revisore ha trovato nelle
@@ -70,8 +70,9 @@ annuncia più foto di quelle che recupera; un'esportazione fallita non lascia pi
 posto di quello buono; aggiornando con l'installer il collegamento sul desktop resta (anche cambiando
 cartella e venendo dalla 2.0.2); Backspace tenuto premuto non cancella più i tag; Ctrl+Z funziona subito
 dopo Invio; niente più triangolo giallo sulle misure SDXL (896x1152, 832x1216...); le foto JPEG, PNG e
-WebP mandate a Google sono ripulite meglio (pixel intatti). 322 file di prove automatiche verdi. Restano
-5 difetti minori annotati, nessun bloccante o grave; da fare a mano le prove dal vivo con una build nuova.
+WebP mandate a Google sono ripulite meglio (pixel intatti). 322 file di prove automatiche verdi. Restavano
+5 difetti minori, nessun bloccante o grave, corretti poi con il traguardo 122; prove dal vivo fatte il 20 dicembre
+sulla 2.0.4 installata.
 Novità 2.0.3 (traguardo 120, 14 novembre 2026): **debug completo prima della pubblicazione.**
 Due giri di ricerca dei problemi in tutto il programma, ogni segnalazione verificata da tre controllori,
 ogni correzione con la sua prova automatica e poi fatta rivedere; poi due passate sui difetti trovati
@@ -717,7 +718,7 @@ fatto (✅) e cosa manca ancora (⏳). Scritto in italiano semplice.
 
 | Priorità | Traguardo | In parole semplici | Versione |
 |----------|-----------|--------------------|----------|
-| Alta | Server MCP fuori dalla Beta | Deciso il 20/12/2026: dalla prossima versione il server MCP non ha più l'etichetta "Beta" (Impostazioni e schede del README 17, 19 e 20); gli strumenti AI con Gemini restano in Beta. Codice e prova già pronti; mancano la build, gli screenshot e le schede rifatte. | Prossima |
+| Alta | Server MCP fuori dalla Beta | Deciso il 20/12/2026: dalla prossima versione il server MCP non ha più l'etichetta "Beta" (Impostazioni e schede del README 17, 19 e 20); gli strumenti AI con Gemini restano in Beta. Codice e prova già pronti; mancano la build, gli screenshot e le schede rifatte. Con la stessa build si rifanno anche le altre schede rimaste indietro: scheda 12 (scatto 07-ai-settings: mostra ancora il server MCP in Beta e la 2.0.2); scheda 18 (scatto 18-help: dice che serve Node.js, senza la frase sull'estensione); scheda 16 (scatto 16-ai-models: solo il semaforino di prima); scheda 08 (scatto 04-lightbox: manca il nome del file); scheda 10 (scatto 06-statistics: grafici vuoti); scheda 07 (scatto 12-project-tags: manca il pannello dei tag); scheda 11 (scatto 13-original-view: acceso «Square» invece di «Original»); scheda 06 (scatto 15-trigger-words: terza trigger non confermata). Le schede 12 e 16 tengono l'etichetta "Beta" nel titolo, perché è quella di Gemini. Le immagini nuove vanno guardate una per una. | Prossima |
 | Bassa | Tradurre il dizionario dei tag | I ~1050 tag suggeriti (e i 27 nomi di categoria) hanno la traduzione solo in italiano e inglese: nelle altre 7 lingue restano in inglese. In 1.0.4 la **torta delle statistiche** è stata resa coerente (fuori da it/en è tutta in inglese, non più mezza tradotta e mezza no), ma **tradurre davvero tutti i ~1080 testi nelle 7 lingue** resta un lavoro grosso e delicato (va fatto bene, non a macchina): da decidere se e come affrontarlo (traduzione umana/professionale, oppure accettare l'inglese). | 1.0.x |
 
 ---

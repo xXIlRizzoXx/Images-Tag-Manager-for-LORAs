@@ -6,6 +6,10 @@
      (package.json fa installer, portable .exe e portable .zip).
    - STATO-SVILUPPO.md, traguardi 124 e 123: con le foto caricate la trigger tolta esce da tutte, anche
      dove era scritta a mano; e la 2.0.4 e' compilata, non "non ancora compilata".
+   - STATO-SVILUPPO.md, traguardi dal 121 al 126: le prove dal vivo della 2.0.4 sono fatte, non da fare.
+   - STATO-SVILUPPO.md, traguardo da fare "Server MCP fuori dalla Beta": finche' c'e', nomina tutte le
+     schede del README da rifare con la prossima build (gli script accettano --only: una scheda non
+     nominata resterebbe vecchia).
    Uso: node scripts/test-docs-current-state.mjs
 
    ENGLISH: TEST THAT TWO DOCUMENTS TELL THE CURRENT STATE
@@ -16,6 +20,10 @@
      builds installer, portable .exe and portable .zip).
    - STATO-SVILUPPO.md, milestones 124 and 123: removing a trigger word with photos loaded takes it off
      every photo, also where it was typed by hand; and 2.0.4 is compiled, not "not compiled yet".
+   - STATO-SVILUPPO.md, milestones 121 to 126: the live checks of 2.0.4 are done, not to be done.
+   - STATO-SVILUPPO.md, to-do milestone "Server MCP fuori dalla Beta": as long as it is there, it names
+     every README card to redo with the next build (the scripts take --only: a card left out would
+     stay old).
    Usage: node scripts/test-docs-current-state.mjs */
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -54,6 +62,14 @@ if (existsSync(statoPath)) {
   check(todoStart >= 0, 'STATO: manca la tabella dei traguardi da fare');
   check(!/velo del trascinamento/i.test(todo), 'STATO: il velo del trascinamento e\' ancora fra i traguardi da fare');
   check(/Tradurre il dizionario dei tag/.test(todo), 'STATO: la voce vicina (dizionario) deve restare fra i da fare');
+  // ITALIANO: scheda del README e scatto da cui nasce (make-feature-cards.mjs). Chiuso il traguardo, niente da controllare.
+  // ENGLISH: README card and the shot it comes from (make-feature-cards.mjs). Once the milestone is closed, nothing to check.
+  const rigaBeta = todo.split(/\r?\n/).find((l) => l.includes('Server MCP fuori dalla Beta')) ?? '';
+  const schede = readFileSync(join(root, 'scripts', 'make-feature-cards.mjs'), 'utf8');
+  for (const [scheda, scatto] of [['06', '15-trigger-words'], ['07', '12-project-tags'], ['10', '06-statistics'], ['11', '13-original-view'], ['12', '07-ai-settings'], ['18', '18-help']]) {
+    if (rigaBeta) check(new RegExp(`scheda ${scheda}\\b[^;]*\\b${scatto}\\b`).test(rigaBeta), `STATO: fra le schede del README da rifare manca la ${scheda} (scatto ${scatto})`);
+    check(new RegExp(`file: '${scatto}\\.png', nome: '${scheda}-`).test(schede), `la scheda ${scheda} non nasce piu' dallo scatto ${scatto}`);
+  }
   check(!/due file finali/.test(stato), 'STATO: dice ancora "i due file finali"');
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   const targets = (pkg.build?.win?.target ?? []).map((t) => (typeof t === 'string' ? t : t.target));
@@ -77,6 +93,13 @@ if (existsSync(statoPath)) {
     const blocco = traguardo(n);
     check(blocco !== '' && !/non ancora compilata|build nuova|build 2\.0\.4/.test(blocco), `STATO, ${n}: dice che la 2.0.4 e' ancora da compilare`);
   }
+  // ITALIANO: solo questi traguardi: per una novita' piu' recente «da fare: prove dal vivo» puo' essere vero.
+  // ENGLISH: these milestones only: for a newer item "live checks to be done" can be true.
+  for (const n of [126, 125, 124, 123, 122, 121]) {
+    const blocco = traguardo(n);
+    check(blocco !== '' && !/da fare[^.]*prov[ae] dal vivo/i.test(blocco), `STATO, ${n}: le prove dal vivo della 2.0.4 risultano ancora da fare`);
+  }
+  check(!/Restano 5 difetti/.test(traguardo(121)), 'STATO, 121: i 5 difetti minori risultano ancora aperti, ma li ha corretti il traguardo 122');
   check(!/non ancora in una versione compilata e pubblicata/.test(versionLine), 'STATO: la riga della versione dice che la 2.0.4 non e\' compilata');
 }
 
