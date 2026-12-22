@@ -262,8 +262,8 @@ const codiceRiepilogo = (await esbuild.transform(ritagliaApp('const makeBackupKe
     ritagliaApp('    const calculateImportSummary = (', /\r?\n    \};\r?\n/g), { loader: 'ts' })).code;
 const riepilogoVero = (app, grezzo, d) => {
     let stato = null;
-    new Function('makeFolderKeyer', 'setImportSummary', 'recuperoDellImport', 'localStorage', 'BACKUP_KEY_SEP', 'imagesRef', codiceRiepilogo + '\nreturn calculateImportSummary;')(
-        S.makeFolderKeyer, (v) => { stato = v; }, B.recuperoDellImport, { getItem: (k) => (k === 'tagBackup' ? grezzo : null) }, B.BACKUP_KEY_SEP, app.refs.imagesRef,
+    new Function('svuotamentoInCorsoRef', 'makeFolderKeyer', 'setImportSummary', 'recuperoDellImport', 'localStorage', 'BACKUP_KEY_SEP', 'imagesRef', codiceRiepilogo + '\nreturn calculateImportSummary;')(
+        { current: false }, S.makeFolderKeyer, (v) => { stato = v; }, B.recuperoDellImport, { getItem: (k) => (k === 'tagBackup' ? grezzo : null) }, B.BACKUP_KEY_SEP, app.refs.imagesRef,
     )(d.imgFiles, d.txtFiles, d.handle, d.folderOf, d.relPathOf, d.pathOf, d.cartellaRelOf);
     return stato && stato.summary ? stato.summary : null;
 };

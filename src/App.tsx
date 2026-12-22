@@ -17,6 +17,7 @@ import { eseguiStrumentoMcp, fotoPerMcp } from './utils/mcpBridge';
 import type { RispostaMcp } from './utils/mcpBridge';
 import { creaFineLavoroMcp } from './utils/mcpFineLavoro';
 import { creaEstensioneClaude, NOME_FILE_ESTENSIONE, improntaPonte, ponteDaAggiornare } from './utils/claudeExtension';
+import { scriviFileScelto } from './utils/scriviFileScelto';
 import { copiaNegliAppunti, creaRiscontroCopia, statoPulsanteCopia, testoMotivoCopia, type EsitoCopia, type RiscontroCopia } from './utils/riscontroCopia';
 import type { McpStatus, McpRichiesta } from './electron';
 import { getTagCategory, getCategoryColor, getActiveCategoryColor } from './utils/tagCategorization';
@@ -49,7 +50,7 @@ import { isLetterShortcut, isTextEditingWithText } from './utils/shortcuts';
 import { qualityWarningText } from './utils/imageQuality';
 import { useChiusuraSfondo } from './utils/backdropClose';
 import { avvisoImport } from './utils/importNotice';
-import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger, segnaPassoNuovo, portaSegno } from './utils/historyUtils';
+import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger, segnaPassoNuovo, portaSegno, conRiquadroTrigger } from './utils/historyUtils';
 import { hasTagIgnoringCase, uniqueTagsIgnoringCase, countNewTagsIgnoringCase, hasTagsBeyondTriggers, splitTagInput } from './utils/tagCase';
 import { scriviZip, ERRORE_LETTURA_ZIP, type VoceZip } from './utils/zipWriter';
 import { scanDirectoryHandle, fileDiMac } from './utils/folderScan';
@@ -2435,9 +2436,8 @@ export default function App() {
                     suggestedName: NOME_FILE_ESTENSIONE,
                     types: [{ description: 'Claude', accept: { 'application/zip': ['.mcpb'] } }],
                 });
-                const writable = await handle.createWritable();
-                await writable.write(contenuto);
-                await writable.close();
+                const guasto = await scriviFileScelto(handle, contenuto);
+                if (guasto) throw guasto.errore;
             } else {
                 const url = URL.createObjectURL(new Blob([contenuto as BlobPart], { type: 'application/zip' }));
                 const collegamento = document.createElement('a');
@@ -3229,9 +3229,18 @@ export default function App() {
     //          Until this morning this very call ran on its own, silently, whenever the Recycle Bin
     //          was out of reach - that is, always, for folders opened with "Load Folder" - and the
     //          app still announced "Files deleted successfully".
-    const deleteImageFilesForGood = async (img: any, giaTolte?: Set<string>): Promise<boolean> => {
+    // ITALIANO: 'sparita' = il file non c'era gia' piu' (cancellato da Esplora file o da un altro PC): la foto
+    //           esce dal progetto, ma non l'ha cancellata il programma. Prima contava come fallita e la foto
+    //           restava nel cestino dell'app a ogni tentativo. Una cartella di rete scollegata da' lo stesso
+    //           errore: si crede al "non c'e'" solo se la cartella si legge ancora.
+    // ENGLISH: 'sparita' = the file was already gone (deleted in File Explorer or by another PC): the photo
+    //          leaves the project, but the program did not delete it. It used to count as failed and the photo
+    //          stayed in the app's trash on every try. A disconnected network folder gives the same error:
+    //          "not there" is believed only if the folder can still be read.
+    const deleteImageFilesForGood = async (img: any, giaTolte?: Set<string>): Promise<'cancellata' | 'sparita' | 'fallita'> => {
         const folder = img.dirHandle;
-        if (!folder || typeof folder.removeEntry !== 'function') return false;
+        if (!folder || typeof folder.removeEntry !== 'function') return 'fallita';
+        let esito: 'cancellata' | 'sparita' = 'cancellata';
         try {
             // ITALIANO: il nome VERO della foto, com'e' nella cartella, e il .txt che l'import le
             //           abbina (sidecarTagFileName). Col nome "ripulito", "photo..v2.png" diventava
@@ -3239,15 +3248,20 @@ export default function App() {
             // ENGLISH: the photo's REAL name, as it is in the folder, and the .txt the import pairs
             //          with it (sidecarTagFileName). With the "cleaned" name, "photo..v2.png" became
             //          "photo.v2.png": ANOTHER photo, if there was one, deleted for good in its place.
-            await folder.removeEntry(img.file.name);
+            try { await folder.removeEntry(img.file.name); }
+            catch (err: any) {
+                if (!err || err.name !== 'NotFoundError') throw err;
+                await folder.values().next();
+                esito = 'sparita';
+            }
             // ITALIANO: il .txt in comune con un'altra foto del progetto resta (vedi txtUsatoDaAltre).
             // ENGLISH: a .txt shared with another photo of the project stays (see txtUsatoDaAltre).
-            if (await txtUsatoDaAltre(img, giaTolte)) return true;
+            if (await txtUsatoDaAltre(img, giaTolte)) return esito;
             try { await folder.removeEntry(sidecarTagFileName(img.file.name)); } catch (_) { /* il .txt puo' non esserci */ }
-            return true;
+            return esito;
         } catch (err) {
             console.error('[Cestino] Cancellazione definitiva non riuscita:', img.file.name, err);
-            return false;
+            return 'fallita';
         }
     };
 
@@ -3574,41 +3588,64 @@ export default function App() {
                 //          it enters every step without making one, and with no mark a tag equal to the trigger
                 //          typed by hand was taken for the trigger's and removed when the trigger was removed with
                 //          an empty gallery.
-                const rientrate = tornate.map((v: any) => portaSegno(v.img, senzaTesto.has(v.img.id) ? { ...v.img, isTrashed: true, originalTags: [] }
+                const comeAllora = tornate.map((v: any) => portaSegno(v.img, senzaTesto.has(v.img.id) ? { ...v.img, isTrashed: true, originalTags: [] }
                     : dalDisco.has(v.img.id) ? { ...v.img, ...tagDopoEditor(v.img.tags, v.img.originalTags || [], dalDisco.get(v.img.id) || [], globalTriggersRef.current, v.img.baseTxtNonLetto), isTrashed: true }
                     : { ...v.img, isTrashed: true }, tagDelleTriggerRef.current));
+                // ITALIANO: e in galleria entrano con le trigger del riquadro di ADESSO (vedi conRiquadroTrigger):
+                //           `triggerDelleFoto` = il riquadro che quelle foto portano, cioe' quello del momento dello
+                //           svuotamento (salvato nel ricordo). Un ricordo senza riquadro usa quello di adesso.
+                // ENGLISH: and they enter the gallery with the triggers of the CURRENT box (see
+                //          conRiquadroTrigger): `triggerDelleFoto` = the box those photos carry, i.e. the one of the
+                //          moment of the emptying (saved in the record). A record with no box uses the current one.
+                const triggerAdesso: string[] = globalTriggersRef.current;
+                const triggerDelleFoto: string[] = Array.isArray(ultimoSvuotamento.trigger) ? ultimoSvuotamento.trigger : triggerAdesso;
+                const conRiquadro = (riquadro: string[]) => comeAllora.map((f: any) =>
+                    conRiquadroTrigger(f, triggerDelleFoto, riquadro, tagDelleTriggerRef.current, txtAllImportRef.current));
+                const rientrate = conRiquadro(triggerAdesso);
                 isUndoRedoAction.current = true;
                 setImages(prev => {
                     const presenti = new Set(prev.map(i => i.id));
                     return [...prev, ...rientrate.filter((f: any) => !presenti.has(f.id))];
                 });
-                // ITALIANO: un passo rimasto vuoto che ora riceve le foto tornate prende anche il riquadro
-                //           delle trigger che quelle foto portano, cioe' quello del momento dello
-                //           svuotamento (salvato nel ricordo): con il riquadro del passo ([] prima di
-                //           scrivere ohwx) Ctrl+Z svuotava il riquadro lasciando ohwx sulle foto come un
-                //           tag qualsiasi. Non quello di adesso: a galleria vuota il riquadro cambia senza
-                //           toccare le foto, e Ctrl+Z non poteva piu' rimetterlo d'accordo con loro. Un
-                //           ricordo senza riquadro usa quello di adesso. Stesso valore a ogni esecuzione
-                //           dell'aggiornamento (StrictMode).
-                // ENGLISH: a step left empty that now receives the returned photos also takes the trigger
-                //          box those photos carry, i.e. the one of the moment of the emptying (saved in
-                //          the record): with the step's box ([] before typing ohwx) Ctrl+Z emptied the
-                //          box while leaving ohwx on the photos as an ordinary tag. Not the current one:
-                //          with an empty gallery the box changes without touching the photos, and Ctrl+Z
-                //          could no longer bring it back in line with them. A record with no box uses the
-                //          current one. Same value on every run of the update (StrictMode).
-                const triggerDelleFoto: string[] = Array.isArray(ultimoSvuotamento.trigger) ? ultimoSvuotamento.trigger : globalTriggersRef.current;
+                // ITALIANO: in ogni passo riquadro e foto tornate devono dire la stessa cosa. Un passo che ha gia'
+                //           delle foto tiene il suo riquadro, e le foto tornate ci entrano con le trigger di
+                //           quello: prima entravano uguali in tutti, e Ctrl+Z oltre la trigger la toglieva dal
+                //           riquadro e dalle altre foto ma non da loro. Un passo rimasto vuoto che ora le riceve
+                //           prende il riquadro che le foto portavano (triggerDelleFoto), non il suo ([] prima di
+                //           scrivere ohwx): Ctrl+Z svuotava il riquadro lasciando ohwx sulle foto. Il passo a
+                //           schermo prende quello di adesso, con le stesse foto della galleria. Stesso valore a
+                //           ogni esecuzione dell'aggiornamento (StrictMode).
+                // ENGLISH: in every step box and returned photos must say the same thing. A step that already has
+                //          photos keeps its box, and the returned photos enter it with that box's triggers: they
+                //          used to enter all the steps alike, and a Ctrl+Z past the trigger took it off the box
+                //          and the other photos but not off them. A step left empty that now receives them takes
+                //          the box the photos carried (triggerDelleFoto), not its own ([] before typing ohwx):
+                //          Ctrl+Z emptied the box while leaving ohwx on the photos. The step on screen takes the
+                //          current one, with the same photos as the gallery. Same value on every run of the
+                //          update (StrictMode).
                 setHistory(prev => {
                     const nuova = addPhotosToHistory(prev, rientrate, historyIndex);
+                    const riquadri = nuova.map((_, j) => (prev[j].length === 0 ? (j === historyIndex ? triggerAdesso : triggerDelleFoto)
+                        : triggerHistoryRef.current[j] || triggerAdesso));
                     triggerHistoryRef.current = triggerHistoryRef.current.map((delPasso, j) =>
-                        (prev[j] && prev[j].length === 0 && nuova[j] && nuova[j].length > 0 ? triggerDelleFoto : delPasso));
+                        (prev[j] && prev[j].length === 0 && nuova[j] && nuova[j].length > 0 ? riquadri[j] : delPasso));
                     // ITALIANO: quei passi prendono l'elenco dei tag del progetto di adesso: con il loro (magari di
                     //           prima dell'import) un Ctrl+Z fin li' toglierebbe dall'elenco tag che l'utente ha.
                     // ENGLISH: those steps take the current project tag list: with their own (maybe from before
                     //          the import) a Ctrl+Z back there would drop from the list tags the user has.
                     customTagsHistoryRef.current = customTagsHistoryRef.current.map((delPasso, j) =>
                         (prev[j] && prev[j].length === 0 && nuova[j] && nuova[j].length > 0 ? customProjectTagsRef.current : delPasso));
-                    return nuova;
+                    // ITALIANO: i passi con lo stesso riquadro condividono le stesse foto (meno memoria).
+                    // ENGLISH: steps with the same box share the same photos (less memory).
+                    const posto = new Map<any, number>(rientrate.map((f: any, k: number) => [f, k]));
+                    const perRiquadro = new Map<string, any[]>([[triggerAdesso.join('\u0000'), rientrate]]);
+                    return nuova.map((passo, j) => {
+                        if (passo === prev[j]) return passo;
+                        const chiave = riquadri[j].join('\u0000');
+                        if (!perRiquadro.has(chiave)) perRiquadro.set(chiave, conRiquadro(riquadri[j]));
+                        const delPasso = perRiquadro.get(chiave)!;
+                        return passo.map(f => (posto.has(f) ? delPasso[posto.get(f)!] : f));
+                    });
                 });
             }
             // ITALIANO: si tiene solo cio' che NON e' tornato, cosi' il tasto resta a disposizione
@@ -3952,6 +3989,9 @@ export default function App() {
         const removedIds = new Set<string>();
         const tolte: any[] = [];
         let failed = 0;
+        // ITALIANO: quante fra le tolte avevano gia' perso il loro file: non le ha cancellate il programma.
+        // ENGLISH: how many of the removed ones had already lost their file: the program did not delete them.
+        let sparite = 0;
         for (const scelta of imgs) {
             // ITALIANO: come in "Svuota cestino": l'elenco e' quello della finestra, la foto si
             //           guarda com'e' ADESSO. Una foto tornata in galleria nel frattempo (Ctrl+Z
@@ -3963,7 +4003,11 @@ export default function App() {
             //          anyway, and vanished from the gallery.
             const img = imagesRef.current.find(i => i.id === scelta.id);
             if (!img || !img.isTrashed) continue;
-            if (await deleteImageFilesForGood(img, removedIds)) { removedIds.add(img.id); tolte.push(img); } else failed++;
+            const esito = await deleteImageFilesForGood(img, removedIds);
+            if (esito === 'fallita') { failed++; continue; }
+            removedIds.add(img.id);
+            tolte.push(img);
+            if (esito === 'sparita') sparite++;
         }
         // ITALIANO: le copie chiuse dei file appena cancellati (vedi copieChiuseDelloStessoFile).
         // ENGLISH: the closed copies of the files just deleted (see copieChiuseDelloStessoFile).
@@ -4005,9 +4049,14 @@ export default function App() {
         // ENGLISH: one message with both parts, first the Windows Recycle Bin and then this one. If
         //          anything stayed in the app's trash (here or in the first part) it is an error and
         //          the window stays open, with those photos in plain sight.
-        const testo = [fraseCestinoWindows(prima), failed > 0
-            ? t.deleteForGoodPartial.replace('{done}', String(removedIds.size)).replace('{failed}', String(failed))
-            : t.deleteForGoodDone.replace('{done}', String(removedIds.size))].filter(Boolean).join(' · ');
+        // ITALIANO: le sparite di qui si sommano a quelle della prima parte, in una frase sola; "eliminate per
+        //           sempre" conta solo i file cancellati davvero, e a zero non si dice.
+        // ENGLISH: the ones already gone here add up to those of the first part, in one sentence; "deleted for
+        //          good" counts only the files really deleted, and at zero it is not said.
+        const cancellate = removedIds.size - sparite;
+        const testo = [fraseCestinoWindows({ ...prima, done: prima.done + sparite, sparite: (prima.sparite || 0) + sparite }), failed > 0
+            ? t.deleteForGoodPartial.replace('{done}', String(cancellate)).replace('{failed}', String(failed))
+            : cancellate > 0 ? t.deleteForGoodDone.replace('{done}', String(cancellate)) : ''].filter(Boolean).join(' · ');
         if (failed > 0 || prima.failed > 0) {
             showNotification(testo, 'error');
             return;
@@ -4575,7 +4624,19 @@ export default function App() {
                 //           (vedi tagDiImport), cosi' "Salva modifiche" scrive la trigger dove manca.
                 // ENGLISH: tags = active triggers + .txt; originalTags = only what is really in the .txt
                 //          (see tagDiImport), so "Save changes" writes the trigger where it is missing.
-                const { tags: orderedTags, originalTags } = tagDiImport(triggerAttive, textMap.get(folderKeyOf(imgFiles[i])) || [], txtNonLetti.has(folderKeyOf(imgFiles[i])));
+                const { tags: orderedTags, originalTags: delTxt } = tagDiImport(triggerAttive, textMap.get(folderKeyOf(imgFiles[i])) || [], txtNonLetti.has(folderKeyOf(imgFiles[i])));
+                // ITALIANO: .txt trascinato insieme alla foto da un'ALTRA cartella: handleDroppedFiles passa il
+                //           percorso della foto (relPathOf) senza cartelle solo quando accanto a lei non ha trovato
+                //           nessun .txt. Sul disco li' non c'e' niente: la foto e' da salvare. Prima risultava
+                //           salvata, "Salva modifiche" non scriveva e la foto restava senza didascalia. Nel browser
+                //           il percorso non si conosce e relPathOf manca: come prima.
+                // ENGLISH: .txt dropped together with the photo from ANOTHER folder: handleDroppedFiles passes the
+                //          photo's path (relPathOf) with no folders only when it found no .txt next to it. There is
+                //          nothing on disk there: the photo is unsaved. It used to count as saved, "Save changes"
+                //          wrote nothing and the photo stayed with no caption. In the browser the path is unknown
+                //          and relPathOf is missing: as before.
+                const txtDaAltrove = !handle && !folderOf && !!relPathOf && relPathOf.has(imgFiles[i]) && !txtNonLetti.has(folderKeyOf(imgFiles[i]));
+                const originalTags = txtDaAltrove ? [] : delTxt;
                 // ITALIANO: Se il backup anti-crash ha tag diversi dai sidecar, ripristina le modifiche non salvate
                 // ENGLISH: If the crash backup differs from the sidecar tags, restore the unsaved edits
                 let finalTags = orderedTags;
@@ -4744,7 +4805,18 @@ export default function App() {
         }
     };
 
-    const calculateImportSummary = (imgFiles: any[], txtFiles: any[], handle: any = null, folderOf: Map<any, any> | null = null, relPathOf: Map<any, string> | null = null, pathOf: Map<any, string> | null = null, cartellaRelOf: Map<any, string> | null = null) => {
+    const calculateImportSummary = (imgFiles: any[], txtFiles: any[], handle: any = null, folderOf: Map<any, any> | null = null, relPathOf: Map<any, string> | null = null, pathOf: Map<any, string> | null = null, cartellaRelOf: Map<any, string> | null = null): boolean => {
+        // ITALIANO: il programma sta togliendo dalla cartella le foto del cestino ("Svuota Cestino", la X su una
+        //           foto, la cancellazione definitiva): escono dal progetto solo alla fine, quindi un riepilogo
+        //           fatto adesso conterrebbe foto che, premuto "Importa" dopo, entrerebbero come nuove senza il
+        //           loro file. Le aperture lo controllano gia' prima di partire: qui si ferma la scansione
+        //           cominciata prima dello svuotamento. Restituisce false se il riepilogo non si apre.
+        // ENGLISH: the program is removing the trash's photos from their folder ("Empty Trash", the X on a photo,
+        //          the permanent delete): they leave the project only at the end, so a summary made now would
+        //          hold photos that, pressing "Import" later, would come in as new ones without their file. The
+        //          openings already check this before starting: here the scan begun before the emptying is
+        //          stopped. Returns false when the summary does not open.
+        if (svuotamentoInCorsoRef.current) { showNotification(t.openWhileEmptying, 'info'); return false; }
         // ITALIANO: stesso abbinamento cartella+nome del vero import, cosi' il conteggio
         //           "con testo / senza testo" e' esatto anche con nomi ripetuti tra sottocartelle.
         // ENGLISH: same folder+name pairing as the real import, so the "with text / without text"
@@ -4797,6 +4869,7 @@ export default function App() {
             },
             pendingData: { imgFiles, txtFiles, handle, folderOf, relPathOf, pathOf, cartellaRelOf }
         });
+        return true;
     };
 
     // ITALIANO: legge la cartella che l'utente ha dato al programma, scelta con «Carica Cartella» o
@@ -4891,11 +4964,14 @@ export default function App() {
         //          export puts it back in the archive (see exportAllAsZip).
         const cartellaRelOf = new Map<any, string>();
         for (const f of imgFiles) cartellaRelOf.set(f, (relPathOf.get(f) || '').split('/').slice(1).join('/'));
-        calculateImportSummary(imgFiles, txtFiles, handle, folderOf, relPathOf, pathOf, cartellaRelOf);
-        if (skipped > 0) showNotification(t.folderEntriesSkipped.replace('{n}', String(skipped)), 'info');
+        const aperto = calculateImportSummary(imgFiles, txtFiles, handle, folderOf, relPathOf, pathOf, cartellaRelOf);
+        if (skipped > 0 && aperto !== false) showNotification(t.folderEntriesSkipped.replace('{n}', String(skipped)), 'info');
     };
 
     const handleLoadFolderClick = async () => {
+        // ITALIANO: non mentre si svuota il cestino (vedi calculateImportSummary).
+        // ENGLISH: not while the trash is being emptied (see calculateImportSummary).
+        if (svuotamentoInCorsoRef.current) { showNotification(t.openWhileEmptying, 'info'); return; }
         if ('showDirectoryPicker' in window) {
             // ITALIANO: avviso il processo principale che sta per essere scelta una cartella: da
             //           questo momento e' l'unico a poter registrare il percorso che Electron gli
@@ -4953,6 +5029,13 @@ export default function App() {
     };
 
     const handleFolderUploadFallback = async (e: any) => {
+        // ITALIANO: come "Carica Cartella"; il campo si libera, o la stessa scelta non ripartirebbe.
+        // ENGLISH: as "Load Folder"; the field is cleared, or the same choice would not fire again.
+        if (svuotamentoInCorsoRef.current) {
+            showNotification(t.openWhileEmptying, 'info');
+            if (folderInputRef.current) folderInputRef.current.value = '';
+            return;
+        }
         // ITALIANO: senza i file nascosti del Mac (__MACOSX, "._nome"), come "Carica cartella".
         // ENGLISH: without the Mac hidden files (__MACOSX, "._name"), as in "Load folder".
         const files = Array.from(e.target.files as FileList).filter((f: any) => !fileDiMac(f.name, f.webkitRelativePath));
@@ -5056,6 +5139,9 @@ export default function App() {
         // ENGLISH: without the Mac hidden files ("._name"), as in "Load folder".
         const files = Array.from(e.target.files as FileList).filter((f: any) => !fileDiMac(f.name));
         try {
+            // ITALIANO: come "Carica Cartella": non mentre si svuota il cestino.
+            // ENGLISH: as "Load Folder": not while the trash is being emptied.
+            if (svuotamentoInCorsoRef.current) { showNotification(t.openWhileEmptying, 'info'); return; }
             const imgFiles = files.filter(f => eFileImmagine(f));
             if (imgFiles.length === 0) { showNotification(t.noImagesTitle, 'info'); return; }
             // ITALIANO: i .txt non si scelgono a mano: li trovo io accanto alle immagini
@@ -5138,6 +5224,9 @@ export default function App() {
         // ENGLISH: the same with the Settings "?" explanation (z 450, also the MCP server one that
         //          opens by itself) and with "Save before closing?" (z 500).
         if (isTagEditorOpen || isApiKeyDialogOpen || aiuto || saveCloseDialog.isOpen) { showNotification(t.dropCloseWindowFirst, 'info'); return; }
+        // ITALIANO: come "Carica Cartella": non mentre si svuota il cestino.
+        // ENGLISH: as "Load Folder": not while the trash is being emptied.
+        if (svuotamentoInCorsoRef.current) { showNotification(t.openWhileEmptying, 'info'); return; }
         // ITALIANO: una cartella trascinata da sola si apre come con «Carica Cartella»; piu' cartelle,
         //           o una cartella insieme ad altri file, non si indovinano: lo si dice.
         // ENGLISH: a folder dropped on its own opens as with "Load Folder"; several folders, or a
@@ -5394,9 +5483,8 @@ export default function App() {
                     ],
                 });
                 const isTxt = String(handle.name || '').toLowerCase().endsWith('.txt');
-                const writable = await handle.createWritable();
-                await writable.write(isTxt ? txtContent() : jsonContent());
-                await writable.close();
+                const guasto = await scriviFileScelto(handle, isTxt ? txtContent() : jsonContent());
+                if (guasto) throw guasto.errore;
                 soundManager.chime();
                 showNotification(t.projectTagsExported, 'success');
             } catch (err: any) {
@@ -7146,7 +7234,11 @@ export default function App() {
             // ITALIANO: si contano solo i tag che la foto riceve davvero (vedi countNewTagsIgnoringCase).
             // ENGLISH: only the tags the photo really gets are counted (see countNewTagsIgnoringCase).
             const added = countNewTagsIgnoringCase(baseTags, tags);
-            updateImageTags(imageId, merged);
+            // ITALIANO: solo tag gia' presenti: la foto non si tocca (updateImageTags ne cambierebbe l'ordine e
+            //           risulterebbe da salvare).
+            // ENGLISH: only tags already there: the photo is left alone (updateImageTags would change their order
+            //          and it would count as unsaved).
+            if (added > 0) updateImageTags(imageId, merged);
             soundManager.chime();
             showNotification(t.aiTagsGenerated.replace('{n}', String(added)), 'success');
             return added;
@@ -7340,6 +7432,7 @@ export default function App() {
                 let removedMidRequest = false;
                 let erroreRete = false;
                 let erroreOccupato = false;
+                let erroreFoto = false;
                 // ITALIANO: Retry su rate-limit, max 2 tentativi extra con attesa progressiva
                 // ENGLISH: Retry on rate-limit, max 2 extra attempts with progressive wait
                 for (let attempt = 0; attempt < 3; attempt++) {
@@ -7366,8 +7459,11 @@ export default function App() {
                         }
                         const baseTags: string[] = Array.isArray(liveNow.tags) ? liveNow.tags : [];
                         const merged = [...new Set([...baseTags, ...tags])];
-                        totalTagsAdded += countNewTagsIgnoringCase(baseTags, tags);
-                        updateImageTags(current.id, merged);
+                        // ITALIANO: solo tag gia' presenti: la foto non si tocca (come in handleAITagSingle).
+                        // ENGLISH: only tags already there: the photo is left alone (as in handleAITagSingle).
+                        const nuovi = countNewTagsIgnoringCase(baseTags, tags);
+                        totalTagsAdded += nuovi;
+                        if (nuovi > 0) updateImageTags(current.id, merged);
                         success = true;
                         console.log(`[AI] ${i + 1}/${daTaggare.length} ${current.file.name}: ${tags.length} tags`);
                         break;
@@ -7443,6 +7539,7 @@ export default function App() {
                         //          Google was not reached: not a photo that cannot be sent, nor an
                         //          answer from Google.
                         if (kind === 'unknown' && typeof err?.status !== 'number' && err?.geminiKind !== 'photo') erroreRete = true;
+                        if (err?.geminiKind === 'photo') erroreFoto = true;
                         // ITALIANO: anche l'ultimo tentativo ha trovato Google sovraccarico o oltre
                         //           il limite al minuto (la quota del giorno si e' gia' fermata sopra).
                         // ENGLISH: the last attempt too found Google overloaded or past the
@@ -7465,7 +7562,13 @@ export default function App() {
                 //          stalled connection 90 seconds each, for hours), and in the end the summary
                 //          only said "Failed: 300". After three photos in a row that do not reach
                 //          Google the run stops and says so. The photos already tagged stay.
-                reteConsecutivi = erroreRete && !success && !removedMidRequest ? reteConsecutivi + 1 : 0;
+                // ITALIANO: una foto che non si puo' mandare (erroreFoto) si ferma prima di chiamare Google: non
+                //           dice niente su di lui, quindi lascia i due conti come sono. Prima li azzerava, e con
+                //           una foto cosi' ogni tre il lotto senza rete non si fermava mai.
+                // ENGLISH: a photo that cannot be sent (erroreFoto) stops before calling Google: it says nothing
+                //          about it, so it leaves both counts as they are. It used to reset them, and with one
+                //          such photo in three the batch with no network never stopped.
+                if (!erroreFoto) reteConsecutivi = erroreRete && !success && !removedMidRequest ? reteConsecutivi + 1 : 0;
                 if (reteConsecutivi >= 3) {
                     showNotification(`${t.aiError || 'AI Error'}: ${t.aiNetworkStopped}`, 'error');
                     fatalAbort = true;
@@ -7481,7 +7584,7 @@ export default function App() {
                 //          minute of waits, for hours, and the summary only said "Failed: 300". After
                 //          three such photos in a row the run stops and says to try again later. With
                 //          mixed errors the cause given is the last one's: the network may have dropped since.
-                googleConsecutivi = (erroreOccupato || erroreRete) && !success && !removedMidRequest ? googleConsecutivi + 1 : 0;
+                if (!erroreFoto) googleConsecutivi = (erroreOccupato || erroreRete) && !success && !removedMidRequest ? googleConsecutivi + 1 : 0;
                 if (googleConsecutivi >= 3) {
                     showNotification(`${t.aiError || 'AI Error'}: ${erroreRete ? t.aiNetworkStopped : t.aiBusyStopped}`, 'error');
                     fatalAbort = true;

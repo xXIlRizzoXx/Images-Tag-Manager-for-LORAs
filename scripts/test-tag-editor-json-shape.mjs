@@ -57,10 +57,16 @@ const testo = [
     ritaglia('    const salva = async (forzaNuovoFile = false): Promise<boolean> => {', dentro),
 ].join('\n');
 const codice = (await esbuild.transform(testo, { loader: 'ts' })).code;
-const fabbrica = new Function('inputValue', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef',
+// ITALIANO: scrive il file scelto con la finestra "Salva" (il modulo vero).
+// ENGLISH: writes the file picked with the "Save" dialog (the real module).
+const { scriviFileScelto } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
+    entryPoints: [path.join(radice, 'src/utils/scriviFileScelto.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+})).outputFiles[0].text).toString('base64'));
+const fabbricaVera = new Function('scriviFileScelto', 'inputValue', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef',
     'setDirty', 'setFileName', 'setTags', 'setInputValue', 'onImportTagsToProject', 'soundManager', 'showNotification', 't', 'onFileSaved',
     'window', 'document', 'URL', 'Blob', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase',
     codice + '\nreturn { caricaTesto, inAttesa, salva, serializeTagFile };');
+const fabbrica = (...a) => fabbricaVera(scriviFileScelto, ...a);
 
 // ITALIANO: l'editor finto: apre `contenuto` con il nome `nome` (come Apri con il selettore), poi
 //           `aggiungi` aggiunge un tag e `salva` riscrive; `scritture` = cosa finisce nel file.

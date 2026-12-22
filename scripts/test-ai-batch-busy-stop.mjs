@@ -86,6 +86,42 @@ console.log('\n--- 10 foto, ogni richiesta oltre il limite al minuto (429) ---')
     dice('si ferma dopo tre foto di fila, con la stessa frase', [9, [fermata]], [app.chiamate(), app.notifiche]);
 }
 
+// ITALIANO: una foto ogni tre non si puo' mandare (un TIFF): l'errore nasce prima di chiamare Google e non dice
+//           niente su di lui, ma azzerava il conto. Con due errori di Google e un TIFF alternati la fermata non
+//           scattava mai: il lotto percorreva tutta la cartella, un minuto di attese per foto.
+// ENGLISH: one photo in three cannot be sent (a TIFF): the error is born before calling Google and says nothing
+//          about it, but it reset the count. With two Google errors and a TIFF alternating the stop never came:
+//          the batch went through the whole folder, a minute of waits per photo.
+console.log('\n--- foto che non si possono mandare in mezzo agli errori di Google ---');
+const conTiff = (app, quali) => { app.foto.forEach((f, i) => { if (quali(i)) f.file = new File([new Uint8Array([73, 73, 42, 0])], f.id + '.tif', { type: 'image/tiff' }); }); return app; };
+const unaOgniTre = (i) => i % 3 === 2;
+{
+    const app = conTiff(nuovaApp(DIECI, () => { throw sovraccarico(); }), unaOgniTre);
+    await app.tutte();
+    dice('503 a tutto, un TIFF ogni tre: si ferma alla quarta foto (9 richieste) e dice il perche\'', [9, [fermata]], [app.chiamate(), app.notifiche]);
+}
+{
+    const app = conTiff(nuovaApp(DIECI, () => { throw scaduta(); }), unaOgniTre);
+    await app.tutte();
+    dice('rete assente, un TIFF ogni tre: 3 richieste, poi la fermata per la rete', [3, [[`${t.aiError}: ${t.aiNetworkStopped}`, 'error']]], [app.chiamate(), app.notifiche]);
+}
+{
+    const app = conTiff(nuovaApp(DIECI, () => BUONA), unaOgniTre);
+    await app.tutte();
+    dice('Google risponde, un TIFF ogni tre: si arriva in fondo', [7, [[riepilogo({ ok: 7, err: 3, tag: 14 }), 'info']]], [app.chiamate(), app.notifiche]);
+}
+{
+    const app = conTiff(nuovaApp(DIECI, () => { throw sovraccarico(); }), () => true);
+    await app.tutte();
+    dice('solo TIFF: nessuna richiesta e nessuna colpa a Google', [0, [[riepilogo({ ok: 0, err: 10, tag: 0 }), 'error']]], [app.chiamate(), app.notifiche]);
+}
+{
+    const app = conTiff(nuovaApp(DIECI.slice(0, 6), (n) => { if (n === 7) return BUONA; throw sovraccarico(); }), (i) => i === 2);
+    await app.tutte();
+    dice('due sovraccariche, un TIFF, una riuscita: la riuscita azzera ancora il conto',
+        [13, [[riepilogo({ ok: 1, err: 5, tag: 2, google: 4 }), 'info']]], [app.chiamate(), app.notifiche]);
+}
+
 console.log('\n--- Google va e viene: una foto riuscita azzera il conto ---');
 {
     // ITALIANO: per foto: 3 tentativi falliti, 3 falliti, poi riesce al primo; e cosi' via.

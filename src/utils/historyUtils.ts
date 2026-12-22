@@ -12,7 +12,7 @@
 *******************************************************************************
 *******************************************************************************/
 
-import { hasTagIgnoringCase } from './tagCase';
+import { hasTagIgnoringCase, uniqueTagsIgnoringCase } from './tagCase';
 
 // ITALIANO: Toglie da OGNI passo della cronologia le foto con questi id. Si usa quando i loro file
 //   hanno lasciato il disco (Cestino di Windows o cancellazione definitiva): prima la cronologia
@@ -312,5 +312,40 @@ export const portaSegno = <T extends { tags: string[] }>(da: T, copia: T, segnat
     // ITALIANO: lo stesso segno resta lo stesso array (meno memoria).  ENGLISH: the same mark stays the same array (less memory).
     segnati.set(copia, suoi.length === segno.length && suoi.every((t, k) => t === segno[k]) ? segno
         : suoi.length === 0 ? NESSUN_TAG : suoi);
+    return copia;
+};
+
+// ITALIANO: La foto con le trigger del riquadro `a`, partendo da quelle del riquadro `da` con cui i suoi tag
+//   erano d'accordo. Serve ad «Annulla lo svuotamento»: la foto torna con i tag del momento dello
+//   svuotamento, ma intanto il riquadro puo' essere cambiato (tornava senza la trigger nuova, o con la
+//   vecchia come tag qualsiasi, e risultava salvata), e ogni passo della cronologia in cui rientra ha il suo
+//   (Ctrl+Z toglieva la trigger dal riquadro e dalle altre foto ma non da lei). Conta solo la DIFFERENZA fra
+//   i due: una trigger tolta a mano da questa foto non torna. Quelle aggiunte vanno davanti; quelle tolte
+//   escono solo se le ha messe una trigger (il segno di segnaTagDelleTrigger), perche' il ritorno non e' un
+//   passo e Ctrl+Z non ridarebbe un tag scritto a mano o gia' nel .txt: la regola della trigger tolta a
+//   galleria vuota. originalTags non cambia: la foto risulta da salvare. Se i tag non cambiano torna lo
+//   STESSO oggetto; se no la copia ha gia' il suo segno.
+// ENGLISH: The photo with the triggers of the box `a`, starting from those of the box `da` its tags agreed
+//   with. It serves "Undo the emptying": the photo comes back with the tags of the moment of the emptying,
+//   but meanwhile the box may have changed (it came back without the new trigger, or with the old one as an
+//   ordinary tag, and counted as saved), and every history step it re-enters has its own (Ctrl+Z took the
+//   trigger off the box and the other photos but not off this one). Only the DIFFERENCE between the two
+//   counts: a trigger removed from this photo by hand does not come back. The added ones go first; the
+//   removed ones leave only if a trigger put them there (the mark of segnaTagDelleTrigger), because the return
+//   is no step and Ctrl+Z would not give back a tag typed by hand or already in the .txt: the rule of the
+//   trigger removed with an empty gallery. originalTags does not change: the photo counts as unsaved. If the
+//   tags do not change the SAME object comes back; otherwise the copy already has its mark.
+export const conRiquadroTrigger = <T extends { id: string; tags: string[]; originalTags?: unknown }>(
+    foto: T, da: string[], a: string[], segnati: WeakMap<object, string[]>, txtAllImport: Map<string, unknown>): T => {
+    if (stesseTrigger(da, a)) return foto;
+    if (!segnati.has(foto)) segnaTagDelleTrigger([[foto]], [da], da, segnati, txtAllImport);
+    const segno = segnati.get(foto) || NESSUN_TAG;
+    const restano = foto.tags.filter(t => hasTagIgnoringCase(a, t) || !hasTagIgnoringCase(da, t) || !hasTagIgnoringCase(segno, t));
+    const messe = a.filter(t => !hasTagIgnoringCase(da, t) && !hasTagIgnoringCase(restano, t));
+    const uniti = uniqueTagsIgnoringCase([...messe, ...restano], a);
+    const tags = [...a.filter(t => uniti.includes(t)), ...uniti.filter(t => !a.includes(t))];
+    if (stesseTrigger(tags, foto.tags)) return foto;
+    const copia = { ...foto, tags };
+    segnati.set(copia, tags.filter(t => hasTagIgnoringCase(segno, t) || hasTagIgnoringCase(messe, t)));
     return copia;
 };

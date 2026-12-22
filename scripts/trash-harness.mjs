@@ -49,6 +49,7 @@ const P = await carica('src/utils/pathUtils.ts');
 // ENGLISH: the .txt rules: Undo the emptying re-reads the shared .txt (parseSidecarText,
 //          tagDopoEditor); the previous code did not use them.
 const S = await carica('src/utils/sidecarTags.ts');
+const C = await carica('src/utils/tagCase.ts');
 // ITALIANO: il modulo della cronologia puo' non esserci ancora (codice di prima): allora resta vuoto.
 // ENGLISH: the history module may not exist yet (previous code): then it stays empty.
 let H = {};
@@ -76,7 +77,10 @@ const FUNZIONI = ['handleRestore', 'percorsiSuDisco', 'deleteImageFiles', 'delet
     'closeProjectNow', 'handleResetProject'];
 // ITALIANO: funzioni che il codice di prima non aveva: se mancano si va avanti senza.
 // ENGLISH: functions the previous code did not have: when missing, carry on without them.
-const FACOLTATIVE = ['fraseCestinoWindows', 'txtUsatoDaAltre', 'copieChiuseDelloStessoFile'];
+const FACOLTATIVE = ['fraseCestinoWindows', 'txtUsatoDaAltre', 'copieChiuseDelloStessoFile',
+    // ITALIANO: il cambio vero del riquadro delle trigger (render().handleGlobalTagsChange(['ohwx'])).
+    // ENGLISH: the real change of the trigger box (render().handleGlobalTagsChange(['ohwx'])).
+    'handleGlobalTagsChange'];
 const testi = [];
 for (const nome of [...FUNZIONI, ...FACOLTATIVE]) {
     const testo = ritaglia(`    const ${nome} = `);
@@ -161,7 +165,12 @@ const NOMI = ['images', 'trashedImages', 'history', 'historyIndex', 'ultimoSvuot
     'portaSegno',
     // ITALIANO: l'effetto della cronologia spegne il passo chiesto dall'effetto dell'elenco (il codice di prima non l'aveva).
     // ENGLISH: the history effect turns off the step asked by the list effect (the previous code did not have it).
-    'passoElencoChiestoRef'];
+    'passoElencoChiestoRef',
+    // ITALIANO: Annulla lo svuotamento adatta le foto tornate al riquadro delle trigger (il codice di prima non l'aveva);
+    //           gli altri tre servono a handleGlobalTagsChange.
+    // ENGLISH: Undo the emptying fits the returned photos to the trigger box (the previous code did not have it);
+    //          the other three serve handleGlobalTagsChange.
+    'conRiquadroTrigger', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'segnaTagDelleTrigger'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...FUNZIONI, ...nomiFacoltativi, 'handleUndo', ...(redo ? ['handleRedo'] : []), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport'].join(', ') + ' };');
 
@@ -300,7 +309,8 @@ export const creaApp = (immagini, { api = null } = {}) => {
         H.addPhotosToHistory || ((h) => h),
         S.parseSidecarText, S.tagDopoEditor, nulla, nulla, S.txtNonLettoInVigore || (() => false), refs.svuotamentoInCorsoRef, { current: null },
         refs.customTagsHistoryRef, refs.customProjectTagsRef, refs.elencoRegistratoRef,
-        H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef, H.portaSegno || ((da, copia) => copia), refs.passoElencoChiestoRef);
+        H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef, H.portaSegno || ((da, copia) => copia), refs.passoElencoChiestoRef,
+        H.conRiquadroTrigger || ((x) => x), C.uniqueTagsIgnoringCase, C.hasTagIgnoringCase, H.segnaTagDelleTrigger || nulla);
     // ITALIANO: il montaggio: l'effetto della cronologia gira una volta con l'elenco iniziale.
     // ENGLISH: the mount: the history effect runs once with the initial list.
     render().effettoCronologia();

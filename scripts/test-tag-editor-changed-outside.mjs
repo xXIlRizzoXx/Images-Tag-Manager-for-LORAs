@@ -87,11 +87,17 @@ const pezzi = [
 const rigaChiusura = sorgente.split(/\r?\n/).find(r => r.includes('useEffect(() => { if (!isOpen && rispostaSovrascritturaRef.current)'));
 const effettoChiusura = rigaChiusura ? rigaChiusura.trim().replace(/^useEffect\(/, 'const effettoChiusura = (').replace(/, \[isOpen\]\);$/, ');') : 'const effettoChiusura = () => { };';
 const codice = (await esbuild.transform(pezzi.join('\n') + '\n' + effettoChiusura, { loader: 'ts' })).code;
-const fabbrica = new Function('tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef', 'setDirty', 'setFileName',
+// ITALIANO: scrive il file scelto con la finestra "Salva" (il modulo vero).
+// ENGLISH: writes the file picked with the "Save" dialog (the real module).
+const { scriviFileScelto } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
+    entryPoints: [path.join(radice, 'src/utils/scriviFileScelto.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+})).outputFiles[0].text).toString('base64'));
+const fabbricaVera = new Function('scriviFileScelto', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef', 'setDirty', 'setFileName',
     'setChiusuraFile', 'azzera', 'soundManager', 'showNotification', 't', 'onFileSaved', 'window', 'document', 'URL', 'Blob',
     'inAttesa', 'setTags', 'setInputValue', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'leggiTestoSidecar',
     'rispostaSovrascritturaRef', 'setDomandaSovrascrittura', 'isOpen',
     codice + '\nreturn { salva, salvaEChiudiFile, effettoChiusura, parseTagFile };');
+const fabbrica = (...a) => fabbricaVera(scriviFileScelto, ...a);
 
 // ITALIANO: un file sul "disco": `testo` = contenuto di adesso (null = cancellato); senza `conGetFile`
 //           l'handle non si rilegge (come quelli finti delle prove vecchie).

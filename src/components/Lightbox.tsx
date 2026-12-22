@@ -193,7 +193,15 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
     //           progetto da solo riscriveva "Red Hair" della foto con "red hair" di un'altra.
     // ENGLISH: the photo's tags first: of two spellings the first one stays (see updateImageTags), and the
     //          project list alone rewrote the photo's "Red Hair" as another photo's "red hair".
-    const handleAddAll = () => { updateTags(image.id, [...currentTags, ...allTags]); soundManager.chime(); };
+    // ITALIANO: la foto li ha gia' tutti: updateTags li avrebbe solo messi in ordine alfabetico, e la foto
+    //           risultava da salvare senza nessun tag in piu'.
+    // ENGLISH: the photo already has them all: updateTags would only have sorted them alphabetically, and the
+    //          photo counted as unsaved with no tag added.
+    const handleAddAll = () => {
+        if (countNewTagsIgnoringCase(currentTags, allTags) === 0) { if (showNotification) showNotification(t.addAllNothingNew, 'info'); return; }
+        updateTags(image.id, [...currentTags, ...allTags]);
+        soundManager.chime();
+    };
     // ITALIANO: le trigger word che la foto aveva restano, come in "Elimina tutti i tag" di App.tsx.
     //           Prima se ne andavano anche loro mentre il riquadro delle trigger le mostrava attive,
     //           e niente le rimetteva: il .txt salvato dopo usciva senza la parola chiave. Una trigger

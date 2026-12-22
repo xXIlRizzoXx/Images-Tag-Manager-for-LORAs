@@ -17,6 +17,7 @@ import { translateTag } from '../utils/tagTranslation';
 import { soundManager } from '../utils/soundManager';
 import { uniqueTagsIgnoringCase, hasTagIgnoringCase } from '../utils/tagCase';
 import { leggiTestoSidecar } from '../utils/sidecarTags';
+import { scriviFileScelto } from '../utils/scriviFileScelto';
 import type { Strings } from '../constants';
 
 // ITALIANO: Legge i tag da un testo. Il .json accetta sia il formato esportato
@@ -535,8 +536,9 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
             //          "Save and close" does not close. A handle that cannot be read back is not checked.
             const ricordo = savedTagsRef.current;
             if (typeof bersaglio.getFile === 'function' && await fileTagCambiato(bersaglio, nome, ricordo) && !(await chiediSovrascrittura())) return false;
+            let writable: any = null;
             try {
-                const writable = await bersaglio.createWritable();
+                writable = await bersaglio.createWritable();
                 await writable.write(contenuto);
                 await writable.close();
                 concludiSalvataggio();
@@ -556,6 +558,9 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                 return true;
             } catch (err) {
                 console.error('[Editor tag] salvataggio fallito', err);
+                // ITALIANO: si butta il file di scambio; il file aperto ha ancora il contenuto di prima e resta.
+                // ENGLISH: the swap file is thrown away; the open file still has its earlier content and stays.
+                if (writable) { try { await writable.abort(); } catch (_) { } }
                 showNotification(t.tagEditorSaveError, 'error');
                 return false;
             }
@@ -573,9 +578,18 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                 });
                 // ITALIANO: il formato lo decide l'estensione scelta nella finestra di salvataggio
                 // ENGLISH: the format follows the extension chosen in the save dialog
-                const writable = await handle.createWritable();
-                await writable.write(serializeTagFile(istantanea, handle.name, triggersRef.current, formaJsonRef.current));
-                await writable.close();
+                const guasto = await scriviFileScelto(handle, serializeTagFile(istantanea, handle.name, triggersRef.current, formaJsonRef.current));
+                if (guasto) {
+                    // ITALIANO: era il file gia' aperto, svuotato dalla finestra: sul disco i suoi tag non ci sono
+                    //           piu', quindi sono da salvare, e "Salva" chiede di nuovo dove (il file e' stato tolto).
+                    // ENGLISH: it was the already open file, emptied by the dialog: its tags are no longer on disk,
+                    //          so they are unsaved, and "Save" asks again where (the file was removed).
+                    const aperto = handleRef.current;
+                    if (guasto.vuotato && aperto && typeof handle.isSameEntry === 'function' && await handle.isSameEntry(aperto).catch(() => false)) {
+                        if (handleRef.current === aperto) { handleRef.current = null; setDirty(true); }
+                    }
+                    throw guasto.errore;
+                }
                 handleRef.current = handle;
                 setFileName(handle.name);
                 concludiSalvataggio();
