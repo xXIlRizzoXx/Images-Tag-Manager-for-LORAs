@@ -99,7 +99,7 @@ const esitoDi = new Map();
 for (const { chiave, fn } of metodi) {
     const prima = canaliChiamati.length;
     let avuto;
-    try { avuto = fn('a', 'b'); } catch (e) { avuto = { errore: String(e && e.message) }; }
+    try { avuto = fn('a', 'b', 'c'); } catch (e) { avuto = { errore: String(e && e.message) }; }
     esitoDi.set(chiave, { canali: canaliChiamati.slice(prima), argomenti: argomentiChiamati.slice(prima), avuto });
 }
 
@@ -128,12 +128,12 @@ for (const [chiave, { canali, avuto }] of esitoDi) {
 // ITALIANO: il confronto fra insiemi di canali qui sopra non vede due metodi coi canali scambiati
 //           (Svuota cestino che chiama il ripristino) ne' un argomento perso (Salva che manda
 //           undefined). Per questo ogni metodo ha il SUO canale e gli argomenti che deve passare.
-//           I metodi sono chiamati con ('a', 'b'): String('a') resta 'a'. Un metodo nuovo va
+//           I metodi sono chiamati con ('a', 'b', 'c'): String('a') resta 'a'. Un metodo nuovo va
 //           aggiunto a questa tabella, altrimenti la prova diventa rossa (voluto).
 // ENGLISH: the channel-set comparison above cannot see two methods with swapped channels (Empty
 //          Trash calling the restore) nor a dropped argument (Save sending undefined). So every
 //          method has ITS channel and the arguments it must forward. Methods are called with
-//          ('a', 'b'): String('a') stays 'a'. A new method must be added to this table, otherwise
+//          ('a', 'b', 'c'): String('a') stays 'a'. A new method must be added to this table, otherwise
 //          the test turns red (on purpose).
 const ATTESI = {
     getAppVersion: ['app:get-version', []],
@@ -147,7 +147,7 @@ const ATTESI = {
     readSidecarTags: ['images:read-sidecar-tags', ['a']],
     writeSidecarTags: ['images:write-sidecar-tags', ['a']],
     trashFiles: ['shell:trash-files', ['a']],
-    restoreTrashed: ['shell:restore-trashed', ['a', 'b']],
+    restoreTrashed: ['shell:restore-trashed', ['a', 'b', 'c']],
     beginFolderPick: ['folder:begin-pick', []],
     takePickedFolderPath: ['folder:take-picked-dir', ['a']],
     openExternal: ['shell:open-external', ['a']],

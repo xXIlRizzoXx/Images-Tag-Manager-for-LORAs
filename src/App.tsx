@@ -3417,7 +3417,7 @@ export default function App() {
             //          back: it would land beside the different image that has taken its name in the
             //          meantime and silently attach another photo's tags to it. For a dataset that is
             //          a mistake nobody ever catches. The pair comes back together or not at all.
-            const esito = await apiLocale.restoreTrashed(voci.map((v: any) => v.imgPath).filter(Boolean), ultimoSvuotamento.finoA);
+            const esito = await apiLocale.restoreTrashed(voci.map((v: any) => v.imgPath).filter(Boolean), ultimoSvuotamento.finoA, ultimoSvuotamento.daQuando);
             const perPercorso = new Map<string, string>();
             if (esito && Array.isArray(esito.results)) {
                 esito.results.forEach((r: any) => { if (r && r.percorso) perPercorso.set(r.percorso, String(r.esito || '')); });
@@ -3463,7 +3463,7 @@ export default function App() {
             if (testi.length > 0) {
                 let esitoTesti: any = null;
                 try {
-                    esitoTesti = await apiLocale.restoreTrashed(testi, ultimoSvuotamento.finoA);
+                    esitoTesti = await apiLocale.restoreTrashed(testi, ultimoSvuotamento.finoA, ultimoSvuotamento.daQuando);
                 } catch (err) {
                     console.warn('[Cestino] I file di testo non sono tornati:', err);
                 }
@@ -3754,6 +3754,7 @@ export default function App() {
         // ENGLISH: how many of the removed ones had already lost their file (nothing moved): the message
         //          must not say they are in the Windows Recycle Bin.
         let sparite = 0;
+        const daQuando = Date.now();
         for (const scelta of trashedImages) {
             // ITALIANO: l'elenco e' quello del clic su "Svuota"; la foto si guarda com'e' ADESSO.
             //           Una foto tornata in galleria nel frattempo (Ctrl+Z con la conferma aperta,
@@ -3839,11 +3840,15 @@ export default function App() {
             }
             // ITALIANO: finoA = quando lo svuotamento e' finito. Una voce del Cestino di Windows con lo
             //           stesso percorso ma cancellata DOPO (un omonimo buttato via da Esplora file dopo
-            //           l'avviso "c'e' gia' un file") non e' nostra: il canale la salta.
+            //           l'avviso "c'e' gia' un file") non e' nostra: il canale la salta. daQuando = quando e'
+            //           cominciato: un omonimo cancellato PRIMA non e' nostro nemmeno lui, e senza questo
+            //           tornava al posto della foto svuotata se lei nel Cestino non c'era piu'.
             // ENGLISH: finoA = when the emptying ended. A Windows Recycle Bin entry with the same path but
             //          deleted AFTER it (a namesake thrown away from Explorer after the "already a file"
-            //          notice) is not ours: the channel skips it.
-            setUltimoSvuotamento({ voci: ripescabili, trigger: triggerAlloSvuotamento, finoA: Date.now() });
+            //          notice) is not ours: the channel skips it. daQuando = when it started: a namesake
+            //          deleted BEFORE it is not ours either, and without this it came back in the emptied
+            //          photo's place when that one was no longer in the bin.
+            setUltimoSvuotamento({ voci: ripescabili, trigger: triggerAlloSvuotamento, daQuando, finoA: Date.now() });
         }
 
         // ITALIANO: se non e' stata rimossa nemmeno una foto, NON si tocca `images`: `filter` creerebbe

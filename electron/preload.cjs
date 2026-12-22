@@ -55,7 +55,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     trashFiles: (paths) => ipcRenderer.invoke('shell:trash-files', paths),
     // ITALIANO: rimette al loro posto i file finiti nel Cestino di Windows (annulla lo svuotamento)
     // ENGLISH: puts files that reached the Windows Recycle Bin back where they were (undo the empty)
-    restoreTrashed: (paths, finoA) => ipcRenderer.invoke('shell:restore-trashed', paths, finoA),
+    restoreTrashed: (paths, finoA, daQuando) => ipcRenderer.invoke('shell:restore-trashed', paths, finoA, daQuando),
     // ITALIANO: nessun percorso attraversa il ponte in entrata: la pagina dice solo "sto per far
     //           scegliere una cartella" e poi "dammi quello che hai visto". Il percorso lo conosce
     //           e lo valida il processo principale.

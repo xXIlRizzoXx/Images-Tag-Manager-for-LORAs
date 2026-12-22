@@ -19,7 +19,6 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
-const readline = require('node:readline');
 
 const INDIRIZZO = new URL(process.env.ITM_URL || 'http://127.0.0.1:37620/images-tag-manager');
 // ITALIANO: chi incolla il codice puo' portarsi dietro "Bearer " dalla configurazione a mano.
@@ -243,7 +242,7 @@ const smista = async (messaggio) => {
     return turno;
 };
 
-readline.createInterface({ input: process.stdin }).on('line', (riga) => {
+const leggiRiga = (riga) => {
     if (!riga.trim()) return;
     let messaggio;
     try { messaggio = JSON.parse(riga); } catch (_) {
@@ -251,4 +250,18 @@ readline.createInterface({ input: process.stdin }).on('line', (riga) => {
         return;
     }
     smista(messaggio).catch((e) => console.error('[bridge]', e));
-}).on('close', () => process.exit(0));
+};
+// ITALIANO: un messaggio finisce solo con \n. Non usare node:readline: va a capo anche su U+2028 e U+2029,
+//           che JSON.stringify lascia nei testi (una didascalia copiata dal web), e la richiesta spezzata non
+//           riceveva risposta. setEncoding tiene interi i caratteri tagliati fra due pezzi.
+// ENGLISH: a message ends with \n only. Do not use node:readline: it also breaks on U+2028 and U+2029, which
+//          JSON.stringify leaves in texts (a caption copied from the web), and the split request got no
+//          answer. setEncoding keeps whole the characters cut between two chunks.
+let resto = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (pezzo) => {
+    const righe = (resto + pezzo).split('\n');
+    resto = righe.pop();
+    righe.forEach(leggiRiga);
+});
+for (const fine of ['end', 'close']) process.stdin.on(fine, () => process.exit(0));

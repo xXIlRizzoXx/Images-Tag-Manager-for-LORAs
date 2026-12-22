@@ -19,7 +19,7 @@
 //          decides, with the SAME list as the main process (SIDECAR_IMAGE_EXT in electron/main.cjs: a
 //          test checks they match). With a declared type the type decides, as before.
 export const ESTENSIONI_IMMAGINE: readonly string[] = ['.jpg', '.jpeg', '.jfif', '.jpe', '.pjpeg', '.pjp', '.png', '.webp', '.gif', '.bmp', '.avif', '.tif', '.tiff',
-    '.apng', '.ico', '.svg', '.svgz', '.xbm', '.heic', '.heif'];
+    '.apng', '.ico', '.svg', '.svgz', '.xbm', '.jxl', '.heic', '.heif'];
 const estensioni = new Set(ESTENSIONI_IMMAGINE);
 
 export const eFileImmagine = (f: { name?: string; type?: string } | null | undefined): boolean => {

@@ -34,7 +34,10 @@ try {
         'animata.apng', 'icona.ico', 'disegno.svg', 'compresso.svgz', 'bitmap.xbm',
         // ITALIANO: le foto dell'iPhone (2.0.1): la pagina le carica e l'AI le tagga, ma i canali le rifiutavano.
         // ENGLISH: iPhone photos (2.0.1): the page loads them and the AI tags them, but the channels refused them.
-        'iphone.heic', 'seconda.HEIF'];
+        'iphone.heic', 'seconda.HEIF',
+        // ITALIANO: JPEG XL: il motore di Electron lo chiama image/jxl su ogni PC, quindi la pagina lo carica.
+        // ENGLISH: JPEG XL: Electron's engine calls it image/jxl on every PC, so the page loads it.
+        'moderna.jxl'];
     const immagini = nomi.map((n) => path.join(cartella, n));
     for (const img of immagini) {
         fs.writeFileSync(img, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));

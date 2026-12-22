@@ -221,12 +221,16 @@ export const apiFinta = ({ esitoDi = () => 'ok', prima = null, ripristino = null
             .map(([p, v]) => ({ name: p.slice(p.lastIndexOf('\\') + 1), dir: p.slice(0, p.lastIndexOf('\\')), tags: [],
                 ...(v === 'saltato' ? { skipped: true } : typeof v === 'string' ? { content: v } : {}) }));
     }
-    // ITALIANO: ripristiniFinoA: l'ora dello svuotamento passata a ogni chiamata (secondo argomento).
-    // ENGLISH: ripristiniFinoA: the emptying time passed to each call (second argument).
+    // ITALIANO: ripristiniFinoA e ripristiniDaQuando: la fine e l'inizio dello svuotamento passati a ogni
+    //           chiamata (secondo e terzo argomento).
+    // ENGLISH: ripristiniFinoA and ripristiniDaQuando: the emptying's end and start passed to each call
+    //          (second and third argument).
     a.ripristiniFinoA = [];
-    a.restoreTrashed = async (percorsi, finoA) => {
+    a.ripristiniDaQuando = [];
+    a.restoreTrashed = async (percorsi, finoA, daQuando) => {
         a.ripristini.push([...percorsi]);
         a.ripristiniFinoA.push(finoA);
+        a.ripristiniDaQuando.push(daQuando);
         await new Promise(ok => setTimeout(ok, 0));
         if (typeof ripristino === 'function') return ripristino(percorsi);
         return { results: percorsi.map(p => ({ percorso: p, esito: 'ok' })) };
