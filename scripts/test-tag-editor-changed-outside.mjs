@@ -95,7 +95,7 @@ const { scriviFileScelto } = await import('data:text/javascript;base64,' + Buffe
 const fabbricaVera = new Function('scriviFileScelto', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef', 'setDirty', 'setFileName',
     'setChiusuraFile', 'azzera', 'soundManager', 'showNotification', 't', 'onFileSaved', 'window', 'document', 'URL', 'Blob',
     'inAttesa', 'setTags', 'setInputValue', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'leggiTestoSidecar',
-    'rispostaSovrascritturaRef', 'setDomandaSovrascrittura', 'isOpen',
+    'rispostaSovrascritturaRef', 'setDomandaSovrascrittura', 'isOpen', 'foglioRef', 'testoCasellaRef',
     codice + '\nreturn { salva, salvaEChiudiFile, effettoChiusura, parseTagFile };');
 const fabbrica = (...a) => fabbricaVera(scriviFileScelto, ...a);
 
@@ -124,7 +124,7 @@ const editor = (file, letti, tags, { triggers = [], isOpen = true } = {}) => {
         () => { }, () => { }, () => { }, () => { r.chiuso = true; }, { chime() { }, pop() { } }, (m, tipo) => r.notifiche.push([m, tipo]), t,
         (nome, lista) => r.sincronizzati.push([nome, lista]), {}, {}, URL, Blob,
         () => [], () => { }, () => { }, (l) => [...new Set(l)], (l, x) => l.includes(x), S.leggiTestoSidecar,
-        refs.risposta, (v) => { r.domanda = v; if (v) r.domande++; }, isOpen);
+        refs.risposta, (v) => { r.domanda = v; if (v) r.domande++; }, isOpen, { current: 0 }, { current: '' });
     r.rispondi = (si) => { if (refs.risposta.current) refs.risposta.current(si); };
     return r;
 };
@@ -265,7 +265,7 @@ console.log('\n--- l\'editor si chiude con la domanda aperta ---');
     fabbrica(['cat', 'smile'], 'a.txt', false, { current: f }, { current: [] }, { current: null }, { current: ['cat'] }, { current: [] },
         () => { }, () => { }, () => { }, () => { }, { chime() { }, pop() { } }, () => { }, t, () => { }, {}, {}, URL, Blob,
         () => [], () => { }, () => { }, (l) => [...new Set(l)], (l, x) => l.includes(x), S.leggiTestoSidecar,
-        r.refs.risposta, (v) => { r.domanda = v; }, false).effettoChiusura();
+        r.refs.risposta, (v) => { r.domanda = v; }, false, { current: 0 }, { current: '' }).effettoChiusura();
     const esito1 = await Promise.race([p, new Promise(ok => setTimeout(() => ok('APPESO'), 300))]);
     dice('il salvataggio finisce con "no": file intatto, Salva torna false, domanda chiusa', [true, false, ESTERNO, false], [chiesto, esito1, f.testo, r.domanda]);
 }

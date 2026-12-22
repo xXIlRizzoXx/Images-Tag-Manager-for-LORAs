@@ -43,10 +43,10 @@ const fineRiga = sorgente.indexOf('\n', mostra);
 const codice = (await esbuild.transform(sorgente.slice(inizio, fineRiga), { loader: 'ts' })).code;
 // ITALIANO: chiaveCambiata dice "no": il caso della chiave cambiata ha la sua prova (test-ai-batch-key-changed).
 // ENGLISH: chiaveCambiata says "no": the changed-key case has its own test (test-ai-batch-key-changed).
-const riepilogo = new Function('t', 'cancelled', 'fatalAbort', 'okCount', 'errorCount', 'skippedCount', 'totalTagsAdded', 'showNotification', 'nonPulibiliCount', 'chiaveCambiata', 'googleCount', codice);
+const riepilogo = new Function('t', 'cancelled', 'fatalAbort', 'okCount', 'errorCount', 'skippedCount', 'totalTagsAdded', 'showNotification', 'nonPulibiliCount', 'chiaveCambiata', 'googleCount', 'bloccateCount', codice);
 const prova = (t, cancelled, n, fatalAbort = false) => {
     const notifiche = [];
-    riepilogo(t, cancelled, fatalAbort, n.ok, n.err, n.skip, n.tag, (m, tipo) => notifiche.push([m, tipo]), n.nonPulibili || 0, () => false, n.google || 0);
+    riepilogo(t, cancelled, fatalAbort, n.ok, n.err, n.skip, n.tag, (m, tipo) => notifiche.push([m, tipo]), n.nonPulibili || 0, () => false, n.google || 0, n.bloccate || 0);
     return notifiche;
 };
 const riempi = (s, n) => String(s || '').replace('{ok}', String(n.ok)).replace('{err}', String(n.err)).replace('{skip}', String(n.skip)).replace('{n}', String(n.tag));
@@ -86,6 +86,18 @@ for (const l of ['en', 'ja']) {
     const [[m, tipo]] = await prova(t, false, { ...DUE, err: 3, google: 3, nonPulibili: 1 });
     const sp = l === 'en' ? ' ' : '';
     dice(`${l}: prima il riepilogo, poi Google, poi i dati nascosti`, [riempi(t.aiBatchDone, { ...DUE, err: 3 }) + sp + t.aiBatchGoogle.replace('{n}', '3') + sp + t.aiBatchHiddenDataOne, 'info'], [m, tipo]);
+}
+
+// ITALIANO: le foto rifiutate dal filtro di Google (o con una risposta illeggibile) hanno la loro frase, fra le altre due.
+// ENGLISH: the photos refused by Google's filter (or with an unreadable answer) have their own sentence, between the other two.
+console.log('\n--- il motivo delle foto rifiutate dal filtro di Google ---');
+for (const l of Object.keys(lingue)) {
+    const t = lingue[l];
+    const frase = String(t.aiBatchBlocked || '');
+    dice(`${l}: aiBatchBlocked ha {n} una volta, dopo i due punti`, true, frase.split('{n}').length === 2 && /[:：]\s*$/.test(frase.split('{n}')[0]));
+    const [[m]] = prova(t, false, { ...DUE, err: 5, google: 3, bloccate: 1, nonPulibili: 1 });
+    const sp = /[。！？]$/.test(t.aiBatchDone) ? '' : ' ';
+    dice(`${l}: dopo Google e prima dei dati nascosti`, riempi(t.aiBatchDone, { ...DUE, err: 5 }) + sp + t.aiBatchGoogle.replace('{n}', '3') + sp + frase.replace('{n}', '1') + sp + t.aiBatchHiddenDataOne, m);
 }
 
 console.log('\n--- foto non mandate per i dati nascosti, in coda al riepilogo ---');

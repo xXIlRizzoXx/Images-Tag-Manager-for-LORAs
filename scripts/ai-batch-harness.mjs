@@ -37,7 +37,7 @@ const finto = {
                     get models() {
                         const g = globalThis.__GOOGLE__;
                         return {
-                            list: async () => ({ async *[Symbol.asyncIterator]() { } }),
+                            list: async () => (g.list ? g.list() : { async *[Symbol.asyncIterator]() { } }),
                             generateContent: async (richiesta) => { g.chiamate++; return g.generate(g.chiamate, richiesta); },
                         };
                     }
@@ -110,7 +110,7 @@ const PNG_MINIMO = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0, 
    ENGLISH: a fake app with `fotoIniziali` (ids and tags). `generate(n, request)` answers request
    number n. app.tutte() starts "Auto-tag all with AI"; app.interruttore(v) is the click on the AI
    switch; app.annulla() is the Cancel button. */
-export const nuovaApp = (fotoIniziali, generate, { skip = false, trigger = [] } = {}) => {
+export const nuovaApp = (fotoIniziali, generate, { skip = false, trigger = [], modello = 'gemini-3.8-flash', ripara = () => { } } = {}) => {
     globalThis.__GOOGLE__ = { chiamate: 0, generate };
     const foto = fotoIniziali.map(({ id, tags = [] }) => ({
         id, isTrashed: false, tags: [...tags], file: new File([PNG_MINIMO], `${id}.png`, { type: 'image/png' }),
@@ -121,7 +121,7 @@ export const nuovaApp = (fotoIniziali, generate, { skip = false, trigger = [] } 
     let orologio = 1_000_000;
     const chiave = 'AIza' + 'x'.repeat(35);
     const dip = {
-        aiEnabled: true, geminiApiKey: chiave, aiModel: 'gemini-3.8-flash', aiMaxTags: 30, aiCustomPrompt: '',
+        aiEnabled: true, geminiApiKey: chiave, aiModel: modello, aiMaxTags: 30, aiCustomPrompt: '',
         aiRpm: 14, aiSkipTagged: skip, images: foto, imagesRef: { current: foto }, isGlobalAITagging: false, t,
         updateImageTags: (id, tags) => { const f = foto.find(x => x.id === id); if (f) f.tags = tags; },
         getGeminiTags: S.getGeminiTags, classifyGeminiError: S.classifyGeminiError,
@@ -130,7 +130,7 @@ export const nuovaApp = (fotoIniziali, generate, { skip = false, trigger = [] } 
         // ENGLISH: the single notice slot: whoever passes a function can decide to keep what is there.
         setToast: (u) => { const prima = app.toast || { show: false }; const dopo = typeof u === 'function' ? u(prima) : u; if (dopo !== prima) app.notifiche.push([dopo.message, dopo.type]); app.toast = dopo; },
         soundManager: { chime() { app.suoni++; } },
-        setRiparaModello: () => { },
+        setRiparaModello: ripara,
         setIsApiKeyDialogOpen: (v) => { app.finestraChiave = v; },
         aiCancelRequestedRef: { current: false }, setAiCancelRequested: () => { },
         aiAbortControllerRef: { current: null }, setIsGlobalAITagging: () => { }, setGlobalAIProgress: (p) => { app.progressi.push(p); },

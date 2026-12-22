@@ -202,7 +202,7 @@ for (const l of ['en', 'it']) {
     {
         const app = nuovaApp(t, 2, async (n) => (n === 1 ? BLOCCATA : BUONA));
         await app.tutte();
-        dice('in blocco: la rifiutata conta fra le non riuscite, senza riprovarla', [2, [[riepilogo(t, { ok: 1, err: 1, tag: 2 }), 'info']]], [app.chiamate(), app.notifiche]);
+        dice('in blocco: la rifiutata conta fra le non riuscite, con il motivo, senza riprovarla', [2, [[riepilogo(t, { ok: 1, err: 1, tag: 2 }) + ' ' + t.aiBatchBlocked.replace('{n}', '1'), 'info']]], [app.chiamate(), app.notifiche]);
         dice('...e resta senza tag', [], app.foto[0].tags);
     }
     {

@@ -1757,7 +1757,9 @@ export default function App() {
         return Number.isFinite(n) ? n : 0;
     });
     const controlloModelloRef = useRef(false);
-    const [riparaModello, setRiparaModello] = useState(0);
+    // ITALIANO: il modello che ha appena risposto "non esisto" (un oggetto nuovo a ogni errore, vedi l'effetto che ripara).
+    // ENGLISH: the model that has just answered "I do not exist" (a new object for every error, see the repairing effect).
+    const [riparaModello, setRiparaModello] = useState<{ modello: string } | null>(null);
     // ITALIANO: l'interruttore AI com'e' adesso, letto dal controllo dei modelli prima di partire e
     //           dopo ogni attesa: con l'AI spenta non si parla con Google (README), e la riparazione
     //           chiesta da una foto o il controllo di avvio non devono cambiare modello dopo.
@@ -2592,11 +2594,11 @@ export default function App() {
     }, [aiEnabled, geminiApiKey]);
 
     // ITALIANO: il modello di adesso ha appena risposto "non esisto": si cerca subito il
-    //           sostituto, senza aspettare il controllo del giorno dopo. Passa da un contatore
+    //           sostituto, senza aspettare il controllo del giorno dopo. Passa da uno stato
     //           invece che da una chiamata diretta, cosi' la funzione che tagga non si rifa'
     //           a ogni battito di questo controllo.
     // ENGLISH: the current model has just answered "I do not exist": look for the replacement
-    //          right away instead of waiting for tomorrow's check. It goes through a counter
+    //          right away instead of waiting for tomorrow's check. It goes through a state
     //          rather than a direct call, so the tagging function is not rebuilt on every beat
     //          of this check.
     useEffect(() => {
@@ -2604,7 +2606,11 @@ export default function App() {
         //           disponibile' deve sapere se e' stato sostituito o se non c'e' riuscita.
         // ENGLISH: the repair ALWAYS reports how it went: whoever just saw "model unavailable"
         //          needs to know whether it was replaced or whether that failed.
-        if (riparaModello > 0) controllaModello(true, true);
+        // ITALIANO: solo se quel modello e' ancora in uso: se intanto l'utente ne ha scelto un altro a mano,
+        //           prima si sostituiva quello, che funzionava, e l'avviso lo diceva non disponibile.
+        // ENGLISH: only if that model is still in use: if the user picked another one by hand meanwhile, that
+        //          one, which worked, used to be replaced, and the notice called it unavailable.
+        if (riparaModello && riparaModello.modello === aiModel) controllaModello(true, true);
     }, [riparaModello]);
 
     // ITALIANO: quello che si vede nella tendina. Se Google ha gia' risposto una volta, sono i
@@ -7016,6 +7022,12 @@ export default function App() {
         //          Its thumbnails are freed like all the others.
         if (ultimoSvuotamento) releaseThumbnails(ultimoSvuotamento.voci.map((v: any) => v.img));
         setUltimoSvuotamento(null);
+        // ITALIANO: la galleria vuota e' un passo della cronologia: con "Salva e chiudi" il salvataggio ha
+        //           appena acceso questa bandierina, il passo non si registrava e nel progetto dopo Ctrl+Z
+        //           non annullava l'importazione.
+        // ENGLISH: the empty gallery is a history step: with "Save and close" the save has just turned this
+        //          flag on, the step was not recorded and in the next project Ctrl+Z did not undo the import.
+        isUndoRedoAction.current = false;
         setImages([]);
         setGlobalTriggers([]);
         setSelectedForBulk([]);
@@ -7296,7 +7308,7 @@ export default function App() {
             //           qualcuno non va a cambiarla a mano, si cerca subito il sostituto.
             // ENGLISH: the model is gone: rather than leaving the AI broken until someone goes
             //          and changes it by hand, look for the replacement right away.
-            if (kind === 'model_unavailable') setRiparaModello(n => n + 1);
+            if (kind === 'model_unavailable') setRiparaModello({ modello: aiModel });
             return 0;
         } finally {
             if (aiSingolaControllerRef.current === controller) aiSingolaControllerRef.current = null;
@@ -7383,6 +7395,9 @@ export default function App() {
         // ITALIANO: foto non riuscite per colpa di Google (sovraccarico, troppe richieste, nessuna risposta): il riepilogo lo dice.
         // ENGLISH: photos that failed because of Google (overloaded, too many requests, no answer): the summary says so.
         let googleCount = 0;
+        // ITALIANO: foto senza tag perche' il filtro di Google le ha rifiutate o la risposta non si leggeva: il riepilogo lo dice.
+        // ENGLISH: photos with no tags because Google's filter refused them or the answer could not be read: the summary says so.
+        let bloccateCount = 0;
         // ITALIANO: la chiave salvata durante il lotto non e' piu' quella con cui e' partito (o e'
         //           stata tolta): ci si ferma come un annullamento, come il controllo del modello e la
         //           prova dei modelli. Prima le foto rimaste partivano con la chiave VECCHIA.
@@ -7478,6 +7493,7 @@ export default function App() {
                         const { kind, message, quotaGiorno, creditoFinito, progetto } = classifyGeminiError(err);
                         console.warn(`[AI] ${i + 1}/${daTaggare.length} ${current.file.name} (attempt ${attempt + 1}): ${kind} — ${message}`);
                         if (err?.geminiKind === 'photo' && err?.motivoFoto === 'metadati') nonPulibiliCount++;
+                        if (kind === 'blocked') bloccateCount++;
                         if (kind === 'invalid_key') {
                             // ITALIANO: si apre la finestra della chiave, ma senza una riga di
                             //           spiegazione la taggatura in blocco si fermava in silenzio e
@@ -7498,7 +7514,7 @@ export default function App() {
                             //           una foto: qui, nel caso normale, non partiva mai.
                             // ENGLISH: the automatic repair was wired only to single-photo tagging:
                             //          here, in the normal case, it never started.
-                            if (kind === 'model_unavailable') setRiparaModello(n => n + 1);
+                            if (kind === 'model_unavailable') setRiparaModello({ modello: aiModel });
                             fatalAbort = true;
                             break;
                         }
@@ -7640,6 +7656,7 @@ export default function App() {
             const spazio = /[。！？]$/.test(base) ? '' : ' ';
             const summary = base
                 + (googleCount > 0 ? spazio + t.aiBatchGoogle.replace('{n}', String(googleCount)) : '')
+                + (bloccateCount > 0 ? spazio + t.aiBatchBlocked.replace('{n}', String(bloccateCount)) : '')
                 + (nonPulibiliCount > 0 ? spazio + (nonPulibiliCount === 1 ? t.aiBatchHiddenDataOne : t.aiBatchHiddenData.replace('{n}', String(nonPulibiliCount))) : '');
             // ITALIANO: fermato da una chiave CAMBIATA: il riepilogo arriva 3 secondi dopo, per lasciar leggere
             //           "chiave salvata", e non copre un errore ancora a schermo (per esempio "la chiave vale

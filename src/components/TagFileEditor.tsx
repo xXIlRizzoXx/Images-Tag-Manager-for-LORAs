@@ -225,6 +225,16 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
     //          has already touched something while it was reading.
     const dirtyRef = useRef<boolean>(false);
     dirtyRef.current = dirty;
+    // ITALIANO: specchio del testo nella casella e conto dei fogli aperti (cresce a ogni file aperto e a ogni
+    //           foglio bianco): a scrittura finita dicono se si e' scritto altro o cambiato file nel
+    //           frattempo. L'handle non basta: e' null sia prima sia dopo, da un foglio nuovo a un altro.
+    // ENGLISH: mirror of the text in the box and count of the opened sheets (it grows with every file opened
+    //          and every blank sheet): once a write ends they tell whether something was typed or the file
+    //          changed meanwhile. The handle is not enough: it is null both before and after, from one new
+    //          sheet to another.
+    const testoCasellaRef = useRef<string>('');
+    testoCasellaRef.current = inputValue;
+    const foglioRef = useRef(0);
     const triggersRef = useRef<string[]>([]);
     // ITALIANO: nome e forma del .json aperto, per risalvarlo nella sua forma (vedi parseTagShape).
     // ENGLISH: name and shape of the opened .json, to save it back in its own shape (see parseTagShape).
@@ -338,6 +348,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
     // ENGLISH: brings the editor back to a blank sheet: tags, file name, input box, "modified"
     //          flag and above all the target file handle.
     const azzera = () => {
+        foglioRef.current++;
         setTags([]); setFileName(''); setInputValue(''); setDirty(false);
         handleRef.current = null; triggersRef.current = []; formaJsonRef.current = null; savedTagsRef.current = [];
     };
@@ -360,10 +371,17 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
 
     const salvaEChiudiFile = async () => {
         setChiusuraFile(false);
-        // ITALIANO: chiudo SOLO se il salvataggio e' andato a buon fine.
-        // ENGLISH: close ONLY if the save actually succeeded.
+        // ITALIANO: chiudo SOLO se il salvataggio e' andato a buon fine e se intanto non e' cambiato niente:
+        //           con una scrittura lenta (OneDrive, rete) un tag aggiunto, del testo scritto nella casella o
+        //           un altro file aperto sparivano in silenzio. Quello che c'e' di nuovo resta da salvare.
+        // ENGLISH: close ONLY if the save actually succeeded and if nothing changed meanwhile: with a slow
+        //          write (OneDrive, network) a tag added, some text typed in the box or another file opened
+        //          vanished silently. Whatever is new stays there, unsaved.
+        const foglio = foglioRef.current;
         const scritto = await salva(false);
-        if (scritto) { azzera(); soundManager.pop(); }
+        if (!scritto || foglioRef.current !== foglio || testoCasellaRef.current.trim() !== '') return;
+        if (tagsRef.current.join('\x1f') !== savedTagsRef.current.join('\x1f')) return;
+        azzera(); soundManager.pop();
     };
 
     // ITALIANO: fa il parsing PRIMA di toccare qualsiasi stato: se il file e' illeggibile lancia,
@@ -377,6 +395,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
     //          tags on the old one, and "Save" overwrote the new file with the old tags).
     const caricaTesto = (testo: string, nome: string) => {
         const nuoviTag = parseTagFile(testo, nome);       // ITALIANO: puo' lanciare — ENGLISH: may throw
+        foglioRef.current++;
         triggersRef.current = parseTagTriggers(testo, nome);
         const formaLetta = parseTagShape(testo, nome);
         formaJsonRef.current = formaLetta ? { nome, forma: formaLetta } : null;
@@ -495,6 +514,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
             : [...tags, ...uniqueTagsIgnoringCase(pendenti).filter(n => !hasTagIgnoringCase(tags, n))];
         if (pendenti.length > 0) {
             tagsRef.current = istantanea;
+            testoCasellaRef.current = '';
             setTags(istantanea);
             setInputValue('');
             setDirty(true);
@@ -507,9 +527,15 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
         //          green notice, and Kohya stops on an empty .txt.
         if (istantanea.length === 0) return false;
         const contenuto =serializeTagFile(istantanea, nome, triggersRef.current, formaJsonRef.current);
-        // ITALIANO: "modificato" si spegne solo se nel frattempo nulla e' cambiato.
-        // ENGLISH: the "modified" flag clears only if nothing changed meanwhile.
+        // ITALIANO: "modificato" si spegne solo se nel frattempo nulla e' cambiato. Se durante la scrittura si
+        //           e' aperto un altro file (o un foglio nuovo) non lo si tocca: prendeva il ricordo di
+        //           questo, risultava modificato e il Salva dopo lo diceva cambiato da fuori.
+        // ENGLISH: the "modified" flag clears only if nothing changed meanwhile. If another file (or a new
+        //          sheet) was opened during the write it is left alone: it used to take this one's
+        //          remembered tags, look modified, and the next Save said it had changed outside.
+        const foglio = foglioRef.current;
         const concludiSalvataggio = () => {
+            if (foglioRef.current !== foglio) return;
             savedTagsRef.current = [...istantanea];
             setDirty(tagsRef.current !== istantanea);
         };
@@ -590,8 +616,14 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                     }
                     throw guasto.errore;
                 }
-                handleRef.current = handle;
-                setFileName(handle.name);
+                // ITALIANO: con un altro file aperto intanto, il file scritto non diventa il suo: il Salva
+                //           dopo ci metteva dentro i tag dell'altro senza chiedere.
+                // ENGLISH: with another file opened meanwhile, the written file does not become its own: the
+                //          next Save put the other one's tags into it without asking.
+                if (foglioRef.current === foglio) {
+                    handleRef.current = handle;
+                    setFileName(handle.name);
+                }
                 concludiSalvataggio();
                 soundManager.chime();
                 showNotification(`${t.tagEditorSaved}: ${handle.name}`, 'success');

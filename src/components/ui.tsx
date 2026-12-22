@@ -61,8 +61,27 @@ export const TagInput = ({ tags, setTags, placeholder = "", isGlobal = false, ma
 
     const handlePaste = (e: any) => {
         if (readOnly) return;
+        let pasteData = e.clipboardData.getData('text');
+        // ITALIANO: con del testo gia' scritto si incolla nel testo, come in ogni casella: prima «red » piu'
+        //           «dress» dava due tag, «dress» subito e «red» uscendo. Senza virgole ne' a capo lo fa il
+        //           browser (cursore, selezione e Ctrl+Z del campo restano giusti). Un elenco si compone qui,
+        //           perche' il campo toglie gli a capo; se si attaccherebbero due parole («1girl» piu' «solo,
+        //           smile») il testo scritto resta un tag a se': l'elenco entra subito e non si potrebbe correggere.
+        // ENGLISH: with text already typed the paste goes into the text, as in any box: "red " plus "dress"
+        //          used to give two tags, "dress" at once and "red" on leaving. Without commas or line breaks
+        //          the browser does it (the field's caret, selection and Ctrl+Z stay right). A list is composed
+        //          here, because the field drops line breaks; when two words would be glued ("1girl" plus "solo,
+        //          smile") the typed text stays a tag of its own: the list goes in at once, with no chance to fix it.
+        if (inputValue.trim()) {
+            if (!/[,\n\r]/.test(pasteData.trim())) return;
+            const inizio = inputRef.current?.selectionStart ?? inputValue.length;
+            const fine = inputRef.current?.selectionEnd ?? inizio;
+            const prima = inputValue.slice(0, inizio);
+            const attaccate = inizio === inputValue.length && /[\p{L}\p{N}]$/u.test(prima) && /^[\p{L}\p{N}]/u.test(pasteData);
+            pasteData = prima + (attaccate ? ',' : '') + pasteData + inputValue.slice(fine);
+            setInputValue('');
+        }
         e.preventDefault();
-        const pasteData = e.clipboardData.getData('text');
         const newTags = uniqueTagsIgnoringCase(pasteData.split(/[,\n\r]+/)
             .map((t: string) => t.trim())
             .filter((t: string) => t && !hasTagIgnoringCase(tags, t)));

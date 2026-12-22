@@ -45,7 +45,7 @@ const NOMI = ['progettoGenRef', 'aiCancelRequestedRef', 'setAiCancelRequested', 
     'imagesRef', 'fotoChiuseRef', 'releaseThumbnails', 'images', 'liberaAnteprimeProgetto', 'ultimoSvuotamento', 'setUltimoSvuotamento',
     'setImages', 'setGlobalTriggers', 'setSelectedForBulk', 'setStagedBulkTags', 'setCustomProjectTags', 'setDirHandle', 'setSelectedImageId',
     'setCopiedTags', 'setHistory', 'setHistoryIndex', 'discoNotoRef', 'soundManager', 'showNotification', 't', 'setConfirmDialog',
-    'setTagSearch', 'setBulkSearch', 'mcpFineRef'];
+    'setTagSearch', 'setBulkSearch', 'mcpFineRef', 'isUndoRedoAction'];
 const fabbrica = new Function(...NOMI, js + '\nreturn { closeProjectNow, handleResetProject };');
 
 // ITALIANO: l'app finta: ogni setter annota l'ultimo valore; le ricerche partono scritte.
@@ -54,7 +54,7 @@ const app = () => {
     const stato = { tagSearch: 'smile', bulkSearch: 'hair', dialogo: null };
     const nulla = () => { };
     const finti = {
-        progettoGenRef: { current: 0 }, aiCancelRequestedRef: { current: false }, aiAbortControllerRef: { current: null },
+        isUndoRedoAction: { current: false }, progettoGenRef: { current: 0 }, aiCancelRequestedRef: { current: false }, aiAbortControllerRef: { current: null },
         localStorage: { getItem: () => null, setItem: nulla, removeItem: nulla }, backupDopoChiusura: nulla,
         imagesRef: { current: [] }, fotoChiuseRef: { current: new Map() }, releaseThumbnails: nulla, images: [],
         liberaAnteprimeProgetto: nulla, ultimoSvuotamento: null, discoNotoRef: { current: new Map() },
