@@ -213,6 +213,36 @@ const gestisci = async (messaggio) => {
     scrivi(risposta);
 };
 
+// ITALIANO: l'AI puo' mandare piu' chiamate insieme, e ognuna viaggia su una linea sua: set_tags e add_tags
+//           sulla stessa foto arrivavano al programma anche al contrario, e il tag aggiunto si perdeva. Una
+//           modifica parte quindi quando la precedente e' finita, bene o male; una lettura aspetta le modifiche
+//           arrivate prima di lei, ma non ne ferma altre. Uno strumento che questo elenco non conosce (programma
+//           piu' nuovo) vale come modifica. Il resto (presentazione, ping, elenco, stato) non aspetta.
+//           Una chiamata annullata mentre e' in fila non parte piu'.
+// ENGLISH: the AI can send several calls at once, and each travels on a line of its own: set_tags and add_tags
+//          on the same photo also reached the program the other way round, and the added tag was lost. So a
+//          change leaves when the previous one is over, well or badly; a read waits for the changes that came
+//          before it, but holds no other. A tool this list does not know (newer program) counts as a change.
+//          The rest (introduction, ping, list, status) does not wait.
+//          A call cancelled while in the queue never leaves.
+const LETTURE = new Set(STRUMENTI.filter((s) => s.annotations && s.annotations.readOnlyHint).map((s) => s.name));
+const inFila = new Set();
+let ultimaModifica = Promise.resolve();
+const smista = async (messaggio) => {
+    const { method, params } = messaggio;
+    if (method === 'notifications/cancelled' && params) {
+        for (const m of inFila) if (m.id === params.requestId) inFila.delete(m);
+    }
+    const nome = params && params.name;
+    if (method !== 'tools/call' || nome === STRUMENTO_STATO) return gestisci(messaggio);
+    inFila.add(messaggio);
+    // ITALIANO: il posto in fila si prende qui, prima di ogni attesa: e' l'ordine delle righe lette.
+    // ENGLISH: the place in the queue is taken here, before any wait: it is the order of the lines read.
+    const turno = ultimaModifica.then(() => (inFila.delete(messaggio) ? gestisci(messaggio) : undefined));
+    if (!LETTURE.has(nome)) ultimaModifica = turno.catch(() => { });
+    return turno;
+};
+
 readline.createInterface({ input: process.stdin }).on('line', (riga) => {
     if (!riga.trim()) return;
     let messaggio;
@@ -220,5 +250,5 @@ readline.createInterface({ input: process.stdin }).on('line', (riga) => {
         scrivi({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
         return;
     }
-    gestisci(messaggio).catch((e) => console.error('[bridge]', e));
+    smista(messaggio).catch((e) => console.error('[bridge]', e));
 }).on('close', () => process.exit(0));
