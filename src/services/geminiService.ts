@@ -373,7 +373,13 @@ export type GeminiErrorKind = 'invalid_key' | 'billing_required' | 'rate_limit' 
 //          the screens avoid saying "billing required" to someone who only has to enable the API.
 // ITALIANO: `senzaGratuito` = 429 con limite 0: il modello non ha un piano gratuito su questa chiave.
 // ENGLISH: `senzaGratuito` = 429 with limit 0: the model has no free tier on this key.
-export type GeminiErrore = { kind: GeminiErrorKind; message: string; quotaGiorno?: boolean; progetto?: boolean; senzaGratuito?: boolean };
+// ITALIANO: `creditoFinito` = 429 di un progetto che paga: credito prepagato finito o tetto di spesa
+//           raggiunto. Aspettare non serve. Resta 'rate_limit': il modello esiste, e non e' "serve la
+//           fatturazione". Testi di Google non verificati in rete: se cambiano, resta un limite qualunque.
+// ENGLISH: `creditoFinito` = 429 of a paying project: prepaid credit used up or spending cap reached.
+//          Waiting is pointless. It stays 'rate_limit': the model exists, and it is not "billing
+//          required". Google's texts not verified online: if they change, it is a plain limit again.
+export type GeminiErrore = { kind: GeminiErrorKind; message: string; quotaGiorno?: boolean; progetto?: boolean; senzaGratuito?: boolean; creditoFinito?: boolean };
 export const classifyGeminiError = (err: any): GeminiErrore => {
     const msg = String(err?.message || err || '');
     if (err?.geminiKind === 'blocked') return { kind: 'blocked', message: msg };
@@ -407,6 +413,9 @@ export const classifyGeminiError = (err: any): GeminiErrore => {
     const limite = (): GeminiErrore => {
         const senzaGratuito = /limit:\s*0(?![\d.])/i.test(msg) || /quotaValue[^0-9]{0,6}0(?![\d.])/.test(msg);
         if (senzaGratuito) return { kind: 'model_unavailable', message: msg, senzaGratuito: true };
+        // ITALIANO: mai sulle parole 'billing' o 'plan': ci sono anche nel limite al minuto.
+        // ENGLISH: never on the words 'billing' or 'plan': the per-minute limit has them too.
+        if (/prep(aid|ay(ment)?)\s+credits?|spend(ing)?\s+caps?\b/i.test(msg)) return { kind: 'rate_limit', message: msg, creditoFinito: true };
         // ITALIANO: la quota superata e' del giorno (quotaId "...PerDay...") e non del minuto.
         // ENGLISH: the quota hit is the daily one (quotaId "...PerDay...") and not the per-minute one.
         return { kind: 'rate_limit', message: msg, quotaGiorno: /PerDay/i.test(msg) };

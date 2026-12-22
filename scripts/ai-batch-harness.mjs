@@ -54,6 +54,7 @@ const carica = async (rel, plugins = []) => {
     return import('data:text/javascript;base64,' + Buffer.from(uscita.outputFiles[0].text).toString('base64'));
 };
 const S = await carica('src/services/geminiService.ts', [finto]);
+export { S as servizio };
 export const tagCase = await carica('src/utils/tagCase.ts');
 const sidecar = await carica('src/utils/sidecarTags.ts');
 export const lingue = (await carica('src/constants.ts')).translations;

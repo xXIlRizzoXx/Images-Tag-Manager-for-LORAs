@@ -7156,7 +7156,7 @@ export default function App() {
                 return 0;
             }
             console.error('AI tag failed', e);
-            const { kind, quotaGiorno, progetto } = classifyGeminiError(e);
+            const { kind, quotaGiorno, creditoFinito, progetto } = classifyGeminiError(e);
             if (kind === 'invalid_key') setIsApiKeyDialogOpen(true);
             // ITALIANO: `invalid_key` e' il caso piu' frequente di tutti — la chiave sbagliata o
             //           scaduta — ed era l'unico che cadeva sul messaggio grezzo di Google, sempre
@@ -7173,7 +7173,7 @@ export default function App() {
                 : kind === 'billing_required'
                 ? (progetto ? t.aiProjectRefused : (t.aiBillingRequired || 'This model requires billing enabled on your Google Cloud project.'))
                 : kind === 'rate_limit'
-                ? (quotaGiorno ? t.aiDailyQuota : (t.aiRateLimit || 'Rate limit exceeded. Wait a moment or upgrade tier.'))
+                ? (creditoFinito ? t.aiCreditExhausted : quotaGiorno ? t.aiDailyQuota : (t.aiRateLimit || 'Rate limit exceeded. Wait a moment or upgrade tier.'))
                 : kind === 'model_unavailable'
                 ? (t.aiModelUnavailable || 'Model unavailable for your account.')
                 // ITALIANO: Google sovraccarico e foto rifiutata dal filtro: frasi tradotte, non il
@@ -7379,7 +7379,7 @@ export default function App() {
                         // ENGLISH: also with the key changed meanwhile: an "invalid key" from the old one,
                         //          already replaced, does not reopen the key dialog.
                         if (aiCancelRequestedRef.current || chiaveCambiata()) { cancelled = true; break; }
-                        const { kind, message, quotaGiorno, progetto } = classifyGeminiError(err);
+                        const { kind, message, quotaGiorno, creditoFinito, progetto } = classifyGeminiError(err);
                         console.warn(`[AI] ${i + 1}/${daTaggare.length} ${current.file.name} (attempt ${attempt + 1}): ${kind} — ${message}`);
                         if (err?.geminiKind === 'photo' && err?.motivoFoto === 'metadati') nonPulibiliCount++;
                         if (kind === 'invalid_key') {
@@ -7414,8 +7414,10 @@ export default function App() {
                         //          pointless, and every remaining photo cost a minute and three wasted
                         //          requests, for hours, with a summary that never said why. Stop at
                         //          once and say so. The photos already tagged stay tagged.
-                        if (kind === 'rate_limit' && quotaGiorno) {
-                            showNotification(`${t.aiError || 'AI Error'}: ${t.aiDailyQuota}`, 'error');
+                        // ITALIANO: lo stesso con il credito Google finito o il tetto di spesa raggiunto.
+                        // ENGLISH: the same with the Google credit used up or the spending cap reached.
+                        if (kind === 'rate_limit' && (quotaGiorno || creditoFinito)) {
+                            showNotification(`${t.aiError || 'AI Error'}: ${creditoFinito ? t.aiCreditExhausted : t.aiDailyQuota}`, 'error');
                             fatalAbort = true;
                             break;
                         }
