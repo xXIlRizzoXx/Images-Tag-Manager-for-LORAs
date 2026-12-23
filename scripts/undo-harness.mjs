@@ -193,6 +193,10 @@ export const disegnoNelLayout = iDisegnoLayout > iDisegnoPassivo;
 const disegnoEffetto = iGiroDisegno < 0 ? '' : sorgente.slice(Math.max(iDisegnoLayout, iDisegnoPassivo)
     + (disegnoNelLayout ? '    useLayoutEffect(' : '    useEffect(').length, iGiroDisegno);
 if (attesaDisegno) testi.push(attesaDisegno);
+// ITALIANO: il segno di un salvataggio singolo in corso (visualizzatore, editor dei file di tag). Il codice di prima non lo aveva.
+// ENGLISH: the mark of a single save in progress (viewer, tag file editor). The previous code did not have it.
+const scritturaSingola = ['scritturaInCorso', 'iniziaScritturaSingola', 'salvataggioSingoloInCorso'].map(n => [n, ritaglia(`    const ${n} = `)]).filter(([, testo]) => testo);
+testi.push(...scritturaSingola.map(([, testo]) => testo));
 testi.push('const effettoDisegno = ' + (disegnoEffetto || '() => { }') + ';');
 // ITALIANO: gli effetti passivi (useEffect) del banco, nell'ordine in cui stanno in App.tsx (la riga delle loro
 //           dipendenze): React li fa girare in quest'ordine, ognuno solo se una sua dipendenza e' cambiata.
@@ -256,10 +260,12 @@ const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedF
     //           parseSidecarText serve all'editor dei file di tag per le foto senza cartella.
     // ENGLISH: for the photos out of the gallery: the steps at the last redraw and the two rules of historyUtils.
     //          parseSidecarText serves the tag file editor for the photos with no folder.
-    'cronologiaRef', 'fotoNeiPassi', 'seguiTxtNeiPassi', 'parseSidecarText'];
+    'cronologiaRef', 'fotoNeiPassi', 'seguiTxtNeiPassi', 'parseSidecarText',
+    // ITALIANO: i .txt che un salvataggio singolo sta scrivendo.  ENGLISH: the .txt files a single save is writing.
+    'scrittureSingoleRef'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...Object.keys(PEZZI), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport', 'effettoSelezione', 'effettoElenco', 'effettoDomanda',
-    'effettoDisegno', ...(attesaDisegno ? ['aspettaDisegno'] : []), ...(visualizzatore ? ['effettoVisualizzatore'] : []), ...(conferma ? ['confermaSovrascrittura'] : []),
+    'effettoDisegno', ...scritturaSingola.map(([n]) => n), ...(attesaDisegno ? ['aspettaDisegno'] : []), ...(visualizzatore ? ['effettoVisualizzatore'] : []), ...(conferma ? ['confermaSovrascrittura'] : []),
     ...(haTreScelte ? ['handleSaveAndCloseProject', 'handleDiscardAndClose', 'handleCancelClose'] : [])].join(', ') + ' };');
 
 // ITALIANO: la ricarica di una foto ritoccata fuori (l'effetto su [selectedImageId, t] di App.tsx): il
@@ -321,6 +327,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         domandaSovrascritturaRef: { current: null }, confirmDialogRef: { current: stato.confirmDialog }, chiusuraInScritturaRef: { current: false },
         isSavingRef: { current: false }, chiusuraFinestraRef: { current: false },
         txtAllImportRef: { current: new Map() }, tagDelleTriggerRef: { current: new WeakMap() }, attesaDisegnoRef: { current: [] },
+        scrittureSingoleRef: { current: [] },
         passoElencoChiestoRef: { current: false }, cronologiaRef: { current: { passi: [], indice: -1 } } };
     r.refs = refs;
     const coda = [];
@@ -399,7 +406,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         refs.chiusuraFinestraRef, C.hasTagIgnoringCase,
         H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef, H.segnaPassoNuovo, H.portaSegno,
         refs.attesaDisegnoRef, imposta('giroDisegno'), refs.passoElencoChiestoRef,
-        refs.cronologiaRef, H.fotoNeiPassi, H.seguiTxtNeiPassi, S.parseSidecarText));
+        refs.cronologiaRef, H.fotoNeiPassi, H.seguiTxtNeiPassi, S.parseSidecarText, refs.scrittureSingoleRef));
     // ITALIANO: il montaggio (galleria vuota), poi l'import.
     // ENGLISH: the mount (empty gallery), then the import.
     render().effettoCronologia();

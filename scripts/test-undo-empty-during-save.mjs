@@ -57,7 +57,7 @@ const prepara = async (...file) => {
         getPathForFile: (f) => 'E:\\ds\\' + f.name,
         trashFiles: async (ps) => { ps.forEach(p => { if (disco.has(nome(p))) { cestino.set(nome(p), disco.get(nome(p))); disco.delete(nome(p)); } }); return { ok: true, trashed: ps.length, failed: 0, results: ps.map(() => 'ok') }; },
         restoreTrashed: async (ps) => (await attesa.ritorno, { results: ps.map(p => { if (!cestino.has(nome(p))) return { percorso: p, esito: 'nonTrovato' }; disco.set(nome(p), cestino.get(nome(p))); cestino.delete(nome(p)); return { percorso: p, esito: 'ok' }; }) }),
-        readSidecarTags: async (ps) => ps.map(p => P.sidecarTagFileName(nome(p))).filter(n => disco.has(n)).map(n => ({ name: n, dir: 'E:\\ds', content: disco.get(n) })),
+        readSidecarTags: async (ps) => { if (p.senzaLettura) throw new Error('readSidecarTags'); return ps.map(p => P.sidecarTagFileName(nome(p))).filter(n => disco.has(n)).map(n => ({ name: n, dir: 'E:\\ds', content: disco.get(n) })); },
     };
     const app = creaApp(file.map(f => ({ id: f, file: { name: f, size: 1, lastModified: 1 }, thumb: 'x', tags: ['cat'], originalTags: ['cat'], isTrashed: false, dirHandle: ds, width: 1, height: 1 })), { api });
     await app.attendi();
@@ -71,7 +71,7 @@ const prepara = async (...file) => {
             portaSegno: H.portaSegno, withLiveOriginalTags: H.withLiveOriginalTags, fotoNeiPassi: H.fotoNeiPassi, seguiTxtNeiPassi: H.seguiTxtNeiPassi,
             setImages: (v) => app.modifica(v), setHistory: (v) => { app.stato.history = v(app.stato.history); }, setIsSaving: nulla, setImportProgress: nulla,
             showNotification: (m, tipo) => app.notifiche.push([m, tipo]), soundManager: { chime: nulla }, avvisoSalvataggioRef: { current: '' }, salvataggioInCartellaRef: { current: {} },
-            chiusuraInScritturaRef: { current: false }, domandaSovrascritturaRef: { current: null }, confirmDialogRef: dialogo,
+            chiusuraInScritturaRef: { current: false }, domandaSovrascritturaRef: { current: null }, confirmDialogRef: dialogo, salvataggioSingoloInCorso: () => false,
             // ITALIANO: «Sovrascrivere?»: si conta e si risponde di no.  ENGLISH: "Overwrite?": counted, and answered no.
             setConfirmDialog: (d) => { if (d.isOpen) { p.domande++; setTimeout(d.onCancel, 0); } } };
         return new Function(...Object.keys(amb), codice + '\nreturn handleSaveChanges;')(...Object.values(amb))();
@@ -81,7 +81,7 @@ const prepara = async (...file) => {
     // ENGLISH: "Save Changes" held on the write of `n`; returns whoever lets it finish.
     p.salvaFermo = async (n) => { ferma = n; const lavoro = avvia(); for (let i = 0; i < 40; i++) await new Promise(ok => setTimeout(ok, 1)); return async () => { sblocca(); await lavoro; await app.attendi(); }; };
     p.metti = async (id, ...tags) => { app.modifica(x => x.map(i => (i.id === id ? { ...i, tags } : i))); await app.attendi(); };
-    p.svuota = async (id) => { app.cestina(id); await app.attendi(); await app.render().handleEmptyTrash(); await app.attendi(); };
+    p.svuota = async (...ids) => { for (const id of ids) { app.cestina(id); await app.attendi(); } await app.render().handleEmptyTrash(); await app.attendi(); };
     p.annullaSvuotamento = async () => { await app.render().annullaSvuotamento(); await app.attendi(); app.render().handleRestoreAll(); await app.attendi(); };
     // ITALIANO: [i tag a schermo, il ricordo del disco].  ENGLISH: [the tags on screen, the record of the disk].
     p.vedi = (id) => { const f = app.stato.images.find(i => i.id === id); return f ? [f.tags, f.originalTags] : null; };
@@ -160,6 +160,43 @@ for (const durante of [true, false]) {
     await p.metti('a.jpg', 'cat', 'hat'); await p.svuota('a.png'); await finisci();
     const [tag, disco] = p.vedi('a.jpg');
     dice('una modifica di a.jpg fatta intanto resta, sopra i tag scritti', [['cat', 'dog', 'hat'], ['cat', 'dog']], [[...tag].sort(), disco]);
+}
+
+// ITALIANO: svuotate tutte e due (in un colpo o una alla volta) mentre il Salva, che ha gia' scritto a.txt per a.png, va
+//           avanti: l'ultima porta via a.txt con se', e il suo .txt non si riguardava. a.jpg tornava «salvata» con «cat», e
+//           il Salva dopo chiedeva «Sovrascrivere?» (con un si' toglieva «dog» dal .txt).
+// ENGLISH: both emptied (at once or one at a time) while the Save, which already wrote a.txt for a.png, goes on: the last
+//          one takes a.txt along, and its .txt was not looked at again. a.jpg came back "saved" with "cat", and the next
+//          Save asked "Overwrite?" (a yes removed "dog" from the .txt).
+for (const [come, svuota] of [['insieme', (p) => p.svuota('a.png', 'a.jpg')], ['in due svuotamenti', async (p) => { await p.svuota('a.png'); await p.svuota('a.jpg'); }]]) {
+    for (const durante of [true, false]) {
+        console.log(`\n--- gemelle svuotate tutte e due, ${come}, ${durante ? 'DURANTE' : 'dopo'} il Salva ---`);
+        const p = await prepara('a.png', 'a.jpg', 'b.png');
+        await p.metti('a.png', 'cat', 'dog'); await p.metti('b.png', 'cat', 'dog');
+        const finisci = await p.salvaFermo('b.txt');
+        if (durante) { await svuota(p); await finisci(); } else { await finisci(); await svuota(p); }
+        await p.annullaSvuotamento();
+        dice('a.jpg torna con quello che c\'e\' nel .txt', ['cat, dog,', [['cat', 'dog'], ['cat', 'dog']]], [p.disco.get('a.txt'), p.vedi('a.jpg')]);
+        dice('...e non c\'e\' niente da salvare', [t.noChanges, 0], [await p.salva(), p.domande]);
+        await p.metti('a.jpg', 'cat', 'dog', 'hat'); await p.salva();
+        dice('...un tag in piu\' si salva senza domande', [0, 'cat, dog, hat,'], [p.domande, p.disco.get('a.txt')]);
+    }
+}
+{
+    // ITALIANO: una foto senza gemelle: il suo .txt ha gli stessi tag in un altro ordine (Salva li scrive in fila), e
+    //           torna com'era. Una modifica sua non salvata resta sopra.
+    // ENGLISH: a photo with no twin: its .txt has the same tags in another order (Save writes them sorted), and it comes
+    //          back as it was. An unsaved edit of its own stays on top.
+    const p = await prepara('a.png', 'b.png');
+    await p.metti('a.png', 'dog', 'cat'); await p.salva();
+    dice('premessa: nel .txt in ordine, nel programma no', ['cat, dog,', [['dog', 'cat'], ['dog', 'cat']]], [p.disco.get('a.txt'), p.vedi('a.png')]);
+    await p.svuota('a.png'); await p.annullaSvuotamento();
+    dice('una foto senza gemelle torna com\'era', [['dog', 'cat'], ['dog', 'cat']], p.vedi('a.png'));
+    await p.metti('a.png', 'dog', 'cat', 'hat'); await p.svuota('a.png'); await p.annullaSvuotamento();
+    dice('...e con la sua modifica da salvare', [['dog', 'cat', 'hat'], ['dog', 'cat']], p.vedi('a.png'));
+    const n = p.app.notifiche.length;
+    await p.svuota('a.png'); p.senzaLettura = true; await p.annullaSvuotamento();
+    dice('...anche se i .txt non si rileggono, senza avvisi di .txt mancanti', [[['dog', 'cat', 'hat'], ['dog', 'cat']], true], [p.vedi('a.png'), p.app.notifiche.slice(n).some(([m]) => m === t.undoEmptyDone.replace('{n}', '1'))]);
 }
 
 process.exit(esito());

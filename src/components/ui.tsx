@@ -56,6 +56,13 @@ export const TagInput = ({ tags, setTags, placeholder = "", isGlobal = false, ma
             e.preventDefault();
             const newTags = tagScritti();
             if (newTags.length > 0) { setTags([...tags, ...newTags]); setInputValue(''); soundManager.pop(); }
+            // ITALIANO: i tag scritti ci sono gia' tutti: la virgola svuota la casella, come uscendo. Prima il testo
+            //           restava senza la virgola e il tag dopo ci si attaccava («1girl, solo» = «1girl solo»). Con
+            //           Invio resta.
+            // ENGLISH: the typed tags are all there already: the comma empties the box, as leaving does. The text used
+            //          to stay without the comma and the next tag stuck to it ("1girl, solo" = "1girl solo"). With
+            //          Enter it stays.
+            else if (e.key === ',') setInputValue('');
         } else if (e.key === 'Backspace' && !e.repeat && !inputValue && tags.length > 0) {
             // ITALIANO: solo una pressione vera toglie l'ultimo tag: tenendo premuto Backspace per
             //           cancellare una parola, le ripetizioni automatiche (repeat) toglievano un tag

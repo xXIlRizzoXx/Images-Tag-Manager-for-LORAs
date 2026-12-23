@@ -140,6 +140,21 @@ const minuscolo = (s: string) => s.toLowerCase();
 //          in a near duplicate. For comparing only: the spelling there does not change (set_tags evens it out).
 //          Not for haTag, which must tell the spellings apart.
 const chiaveTag = (s: string) => minuscolo(s.replace(/\s+/g, ' ').trim());
+// ITALIANO: i tag chiesti dall'AI a list_photos e a remove_tags, ognuno come domanda «e' questo?». Un tag scritto con
+//           spazi strani («long  hair») vale solo per quella grafia: e' un quasi doppione letto in list_project_tags,
+//           e con chiaveTag toglierlo portava via anche «long hair», pure dalle foto che avevano solo quello. Senza
+//           ripiego, cosi' ripetere la chiamata non fa danni. Con spazi normali vale per tutte le grafie.
+// ENGLISH: the tags the AI asks list_photos and remove_tags for, each as a question "is it this one?". A tag written
+//          with odd spaces ("long  hair") stands for that spelling only: it is a near duplicate read in
+//          list_project_tags, and with chiaveTag removing it took away "long hair" too, even from the photos that had
+//          only that one. No fallback, so repeating the call does no harm. With plain spaces it stands for every spelling.
+const tagChiesti = (tags: unknown): ((tag: string) => boolean)[] => (Array.isArray(tags) ? tags : [])
+    .flatMap(t => String(t ?? '').split(',')).map(p => p.trim()).filter(Boolean)
+    .map(p => {
+        if (p !== p.replace(/\s+/g, ' ')) return (tag: string) => minuscolo(tag) === minuscolo(p);
+        const chiave = chiaveTag(p.slice(0, TAG_MAX));
+        return (tag: string) => chiaveTag(tag) === chiave;
+    });
 // ITALIANO: cosa ha cambiato l'AI in una foto, chiamata dopo chiamata, per l'avviso "non ancora salvati"
 //           (vedi mcpCambiateRef in App.tsx): i tag messi e quelli tolti, con la grafia esatta. Un tag che
 //           l'AI mette e poi toglie (o il contrario) resta come la prima volta: cosi' vale anche dopo
@@ -197,11 +212,10 @@ export const eseguiStrumentoMcp = async (strumento: string, argomenti: Record<st
     const nelRiquadro = (p: string) => trigger.find(t => minuscolo(t) === minuscolo(p)) ?? trigger.find(t => chiaveTag(t) === chiaveTag(p));
 
     if (strumento === 'list_photos') {
-        const richiesti = pulisciTag(args.tags).map(chiaveTag);
+        const richiesti = tagChiesti(args.tags);
         const soloSenza = args.untagged_only === true;
         const scelte = visibili.filter(f => {
-            const tag = f.tags.map(chiaveTag);
-            if (richiesti.some(r => !tag.includes(r))) return false;
+            if (richiesti.some(eQuesto => !f.tags.some(eQuesto))) return false;
             // ITALIANO: "senza tag" = nessun tag oltre alle trigger word (che hanno tutte). Una foto il cui
             //           .txt non si e' potuto leggere all'import non conta come senza tag, come per "Salta foto
             //           gia' taggate": Salva non ci scrive sopra, quindi il lavoro dell'AI andrebbe perso.
@@ -264,6 +278,7 @@ export const eseguiStrumentoMcp = async (strumento: string, argomenti: Record<st
         if (ids.length === 0) return { errore: 'No photo id given.' };
         if (strumento !== 'set_tags' && tags.length === 0) return { errore: 'No tag given.' };
         const nonTrovate = ids.filter(id => !perId.has(id));
+        const chiesti = tagChiesti(args.tags);
         const nuovi = new Map<string, string[]>();
         const triggerNonTolte = new Set<string>();
         for (const id of ids) {
@@ -280,9 +295,10 @@ export const eseguiStrumentoMcp = async (strumento: string, argomenti: Record<st
             } else {
                 const via = new Set(tags.map(chiaveTag));
                 prossimi = f.tags.filter(t => {
-                    if (!via.has(chiaveTag(t))) return true;
-                    if (trigger.includes(t)) { triggerNonTolte.add(t); return true; }
-                    return false;
+                    // ITALIANO: una trigger resta e la risposta lo dice, con qualunque spazio l'AI l'abbia scritta.
+                    // ENGLISH: a trigger stays and the answer says so, whatever spaces the AI wrote it with.
+                    if (trigger.includes(t)) { if (via.has(chiaveTag(t))) triggerNonTolte.add(t); return true; }
+                    return !chiesti.some(eQuesto => eQuesto(t));
                 });
             }
             const ordinati = ordinaTag(prossimi, trigger);

@@ -260,4 +260,83 @@ const vecchia = (s) => s.sorgenti().filter(([f]) => f === '|2|2.png|3.png').flat
     dice('gia\' recuperata, poi salvata: la copia e\' vuota', [], s.sorgenti());
 }
 
+// ITALIANO: 1-3-4 e 1-2-4 hanno la stessa impronta (numero, prima e ultima): dopo un crollo di 1-3-4, aprire 1-2-4
+//           toglieva dalla copia tutta la sorgente vecchia, anche la voce della 3, che non e' aperta e nessuno ha
+//           deciso. Ora escono solo le voci delle foto aperte; con due sorgenti di quella impronta (la vecchia e
+//           quella di 1-2-4, dopo un altro crollo) tornano le voci di tutte e due.
+// ENGLISH: 1-3-4 and 1-2-4 share the fingerprint (count, first and last): after a crash of 1-3-4, opening 1-2-4 removed
+//          the whole old source from the backup, the entry of 3 too, which is not open and nobody decided. Now only the
+//          entries of the open photos leave; with two sources of that fingerprint (the old one and that of 1-2-4, after
+//          another crash) the entries of both come back.
+console.log('\n--- un\'altra scelta con la stessa impronta: la voce di una foto non aperta resta ---');
+const chiaviInCopia = (s) => s.sorgenti().flatMap(([, k]) => k.map(x => x.slice(-5))).sort();
+const stessaImpronta = async (toccate, recupera = true) => {
+    const s = creaSessioni();
+    await s.apri(sciolte(nomi(1, 3, 4))); s.tagga(nomi(...toccate), 'red');
+    s.crollo();
+    return [s, await s.apri(sciolte(nomi(1, 2, 4)), recupera)];
+};
+{
+    const [s, annunci] = await stessaImpronta([3]);
+    dice('modifica sulla 3, aperte 1-2-4: niente da annunciare, la voce resta', [[null], ['3.png']], [annunci, chiaviInCopia(s)]);
+    s.tagga(nomi(2), 'blue'); s.scrivi();
+    dice('...anche dopo altre scritture', ['2.png', '3.png'], chiaviInCopia(s));
+    dice('...e riaprendo 1-3-4 nella stessa sessione torna', [[1], ['', 'blue', 'red', '']], [await s.apri(sciolte(nomi(1, 3, 4))), tagDi(s, 1, 2, 3, 4)]);
+    s.salvate();
+    dice('...dopo Salva la copia e\' vuota', [], s.sorgenti());
+}
+{
+    const [s] = await stessaImpronta([3]);
+    s.crollo();
+    dice('un altro crollo, 1-3-4: la modifica torna', [[1], ['', 'red', '']], [await s.apri(sciolte(nomi(1, 3, 4))), tagDi(s, 1, 3, 4)]);
+}
+{
+    const [s] = await stessaImpronta([3]);
+    s.tagga(nomi(1), 'blue');
+    dice('modificata anche la 1 di 1-2-4: 1-3-4 annuncia la sola 3, la 1 e\' di questa sessione', [[1], ['blue', 'red', '']], [await s.apri(sciolte(nomi(1, 3, 4))), tagDi(s, 1, 3, 4)]);
+}
+for (const recupera of [true, false]) {
+    const [s] = await stessaImpronta([3]);
+    s.tagga(nomi(1), 'blue'); s.crollo();
+    dice(`...con un altro crollo prima: annunciate tutte e due (casella ${recupera ? 'messa' : 'tolta'})`, [[2], recupera ? ['blue', 'red', ''] : ['', '', '']],
+        [await s.apri(sciolte(nomi(1, 3, 4)), recupera), tagDi(s, 1, 3, 4)]);
+    dice('...e nella copia ognuna una volta sola, o nessuna', recupera ? ['1.png', '3.png'] : [], chiaviInCopia(s));
+    s.salvate(); s.crollo();
+    dice('...decise: dopo Salva e un\'altra sessione non si annuncia niente', [null], await s.apri(sciolte(nomi(1, 3, 4))));
+}
+for (const recupera of [true, false]) {
+    // ITALIANO: le tre foto sono gia' tutte aperte (insieme alla 2), poi si riapre 1-3-4.
+    // ENGLISH: the three photos are all already open (together with 2), then 1-3-4 is reopened.
+    const [s] = await stessaImpronta([3]);
+    s.tagga(nomi(1), 'blue'); s.crollo();
+    await s.apri(sciolte(nomi(1, 2, 3, 4)));
+    dice(`gia' tutte aperte (casella ${recupera ? 'messa' : 'tolta'}): annunciate tutte e due`, [[2], recupera ? ['blue', 'red', ''] : ['', '', '']], [await s.apri(sciolte(nomi(1, 3, 4)), recupera), tagDi(s, 1, 3, 4)]);
+    dice('...e la volta dopo non si annunciano piu\'', [null], await s.apri(sciolte(nomi(1, 3, 4))));
+}
+{
+    const [s, annunci] = await stessaImpronta([1, 3]);
+    dice('modifiche su 1 e 3, aperte 1-2-4: torna la 1, la voce della 3 resta', [[1], ['red', '', ''], ['1.png', '3.png']], [annunci, tagDi(s, 1, 2, 4), chiaviInCopia(s)]);
+    s.salvate();
+    dice('...dopo Salva resta solo quella della 3', ['3.png'], chiaviInCopia(s));
+}
+{
+    const [s, annunci] = await stessaImpronta([1, 3], false);
+    dice('casella tolta: esce la 1, che era stata annunciata, e la 3 resta', [[1], ['', '', ''], ['3.png']], [annunci, tagDi(s, 1, 2, 4), chiaviInCopia(s)]);
+    s.crollo();
+    dice('...e in un\'altra sessione 1-3-4 annuncia la sola 3', [[1], ['', 'red', '']], [await s.apri(sciolte(nomi(1, 3, 4))), tagDi(s, 1, 3, 4)]);
+}
+{
+    // ITALIANO: la 1, recuperata e poi chiusa con la X, e' decisa: non torna. La 3 si'.
+    // ENGLISH: 1, recovered and then closed with the X, is decided: it does not come back. 3 does.
+    const [s] = await stessaImpronta([1, 3]);
+    s.chiudi('F/1.png'); s.crollo();
+    dice('la 1 chiusa con la X non torna, la 3 si\'', [[1], ['', 'red', '']], [await s.apri(sciolte(nomi(1, 3, 4))), tagDi(s, 1, 3, 4)]);
+}
+{
+    // ITALIANO: gli stessi nomi da un'altra cartella (G) non c'entrano con la copia di F.
+    // ENGLISH: the same names from another folder (G) have nothing to do with F's backup.
+    const [s] = await stessaImpronta([3]);
+    dice('1-3-4 di un\'altra cartella: niente da annunciare, la voce della 3 resta', [[null], ['3.png']], [await s.apri(sciolte(['G/1.png', 'G/3.png', 'G/4.png'])), chiaviInCopia(s)]);
+}
+
 process.exit(esito());

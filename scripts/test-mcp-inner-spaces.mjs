@@ -4,6 +4,8 @@
    non combaciavano: remove_tags e il filtro di list_photos non trovavano il tag appena letto, add_tags ne metteva un
    quasi doppione nel .txt, e una trigger con due spazi non si toglieva. Ora gli spazi non contano nel confronto; la
    grafia di quello che c'e' gia' non cambia, e set_tags resta il modo per uniformarla.
+   Chi chiede proprio la grafia con gli spazi strani parla solo di quella: prima, togliendo il quasi doppione
+   «long  hair» letto in list_project_tags, spariva anche «long hair», pure dalle foto che avevano solo quello.
    Si eseguono i testi VERI: parseSidecarText (sidecarTags.ts) ed eseguiStrumentoMcp (mcpBridge.ts).
    Uso:  node scripts/test-mcp-inner-spaces.mjs      (esce con codice 1 se qualcosa non torna)
 
@@ -13,6 +15,8 @@
    forms never matched: remove_tags and the list_photos filter did not find the tag just read, add_tags put a near
    duplicate in the .txt, and a trigger with two spaces could not be removed. Now spaces do not count in the
    comparison; the spelling of what is there does not change, and set_tags is still the way to even it out.
+   Whoever asks for the very spelling with odd spaces means only that one: removing the near duplicate "long  hair"
+   read in list_project_tags also removed "long hair", even from the photos that had only that one.
    The REAL code runs: parseSidecarText (sidecarTags.ts) and eseguiStrumentoMcp (mcpBridge.ts).
    Usage:  node scripts/test-mcp-inner-spaces.mjs      (exits with code 1 if anything is off) */
 
@@ -70,6 +74,24 @@ for (const [nome, sp] of [['due spazi', '  '], ['spazio unificatore', NBSP]]) {
     c = crea('cat', [trigger]);
     await c.usa('add_tags', { ids: ['a'], tags: ['my trigger'] });
     dice('add_tags su una foto senza la trigger: entra con la grafia del riquadro', [trigger, 'cat'], c.tag());
+}
+
+console.log('\n--- la foto ha tutte e due le grafie, o solo quella giusta ---');
+for (const [nome, sp] of [['due spazi', '  '], ['spazio unificatore', NBSP]]) {
+    const strano = `long${sp}hair`, tutte = `long hair, ${strano}, smile`;
+    const c = crea(tutte);
+    for (const volta of ['tolta', 'richiesta un\'altra volta']) {
+        const r = await c.usa('remove_tags', { ids: ['a'], tags: [`Long${sp}Hair`] });
+        dice(`${nome}: la sola grafia strana, ${volta}: quella giusta resta`, [volta === 'tolta' ? 1 : 0, ['long hair', 'smile']], [r.changed, c.tag()]);
+    }
+    dice('...e list_photos con la grafia strana non trova la foto che ha solo quella giusta', 0, (await crea('long hair, smile').usa('list_photos', { tags: [strano] })).total);
+    const d = crea(tutte);
+    dice('...ma trova quella che le ha tutte e due, anche in un elenco con la virgola', 1, (await d.usa('list_photos', { tags: [`smile, ${strano}`] })).total);
+    await d.usa('remove_tags', { ids: ['a'], tags: ['long hair'] });
+    dice('...e chiedendo «long hair» si tolgono tutte e due', ['smile'], d.tag());
+    const e = crea(`my trigger, my${sp}trigger, cat`, ['my trigger']);
+    const r = await e.usa('remove_tags', { ids: ['a'], tags: [`my${sp}trigger`] });
+    dice('...un quasi doppione della trigger si toglie, la trigger resta e la risposta lo dice', [['my trigger', 'cat'], ['my trigger']], [e.tag(), r.trigger_words_kept]);
 }
 
 console.log('\n--- quello che NON deve cambiare ---');

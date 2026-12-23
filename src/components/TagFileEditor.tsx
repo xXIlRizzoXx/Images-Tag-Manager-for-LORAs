@@ -187,7 +187,7 @@ export const fileTagCambiato = async (handle: any, nome: string, ricordo: string
     return chiave(letti) !== chiave(puliti);
 };
 
-export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', showNotification, onFileSaved, projectTags = [], onImportTagsToProject, onDirtyChange, scritturaInCorso }: { t: Strings; [chiave: string]: any }) => {
+export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', showNotification, onFileSaved, projectTags = [], onImportTagsToProject, onDirtyChange, scritturaInCorso, iniziaScrittura }: { t: Strings; [chiave: string]: any }) => {
     const [tags, setTags] = useState<string[]>([]);
     const [fileName, setFileName] = useState<string>('');
     const [inputValue, setInputValue] = useState('');
@@ -515,13 +515,27 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
         //          program wrote the earlier tags back over it (see handleSaveSingleTxt in Lightbox.tsx). The
         //          notice says to try again; the edits stay here, unsaved. It is checked again after the
         //          "Overwrite?" question, which waits.
-        const siScrive = () => {
-            if (typeof scritturaInCorso !== 'function' || !scritturaInCorso()) return false;
+        const siScrive = (file = '') => {
+            if (typeof scritturaInCorso !== 'function' || !scritturaInCorso(file)) return false;
             showNotification(t.saveWaitForWrite, 'info');
             return true;
         };
-        if (siScrive()) return false;
+        // ITALIANO: il file che questo salvataggio sta rileggendo o scrivendo, segnato per App.tsx (vedi scrittureSingoleRef):
+        //           un secondo Salva o «Salva Modifiche» aspettano. '' = finito, o la domanda aspetta l'utente.
+        // ENGLISH: the file this save is reading back or writing, marked for App.tsx (see scrittureSingoleRef): a second
+        //          Save or "Save Changes" wait. '' = done, or the question awaits the user.
+        let finita = () => { };
+        const segnaFile = (file: string) => { finita(); finita = file && typeof iniziaScrittura === 'function' ? iniziaScrittura(file) : () => { }; };
+        // ITALIANO: allinea le foto del progetto al file scritto e aspetta che sia fatto. Un errore qui non e' del file.
+        // ENGLISH: syncs the project's photos with the file written and waits until done. An error here is not the file's.
+        const avvisaProgetto = async (file: string, scritti: string[], handle: any) => {
+            try { if (onFileSaved) await onFileSaved(file, scritti, handle); }
+            catch (err) { console.error('[Editor tag] foto del progetto non allineate', err); }
+        };
         const nome = fileName || 'tags.txt';
+        // ITALIANO: conta anche un altro salvataggio di questo stesso file non ancora finito (un secondo Salva).
+        // ENGLISH: another save of this very file, not finished yet, counts too (a second Save).
+        if (siScrive(handleRef.current ? nome : '')) return false;
         // ITALIANO: FOTOGRAFIA dei tag al momento del salvataggio. La scrittura e' asincrona e puo'
         //           durare (OneDrive, cartella di rete, antivirus che scansiona): se nel frattempo
         //           l'utente aggiunge un tag, a fine scrittura NON devo dichiarare "tutto salvato"
@@ -597,8 +611,13 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
             //          replaced without asking: with "no" it stays as it is, the edits stay unsaved and
             //          "Save and close" does not close. A handle that cannot be read back is not checked.
             const ricordo = savedTagsRef.current;
-            if (typeof bersaglio.getFile === 'function' && await fileTagCambiato(bersaglio, nome, ricordo) && !(await chiediSovrascrittura())) return false;
-            if (siScrive()) return false;
+            segnaFile(nome);
+            if (typeof bersaglio.getFile === 'function' && await fileTagCambiato(bersaglio, nome, ricordo)) {
+                segnaFile('');
+                if (!(await chiediSovrascrittura())) return false;
+                segnaFile(nome);
+            }
+            if (siScrive()) { segnaFile(''); return false; }
             let writable: any = null;
             try {
                 writable = await bersaglio.createWritable();
@@ -617,7 +636,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                 //          old tags, undoing this edit. I pass the file handle so App can verify the
                 //          real IDENTITY (same folder), not just the name, so a same-named file
                 //          can't hijack the photo.
-                if (onFileSaved) onFileSaved(nome, istantanea, bersaglio);
+                await avvisaProgetto(nome, istantanea, bersaglio);
                 return true;
             } catch (err) {
                 console.error('[Editor tag] salvataggio fallito', err);
@@ -626,7 +645,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                 if (writable) { try { await writable.abort(); } catch (_) { } }
                 showNotification(t.tagEditorSaveError, 'error');
                 return false;
-            }
+            } finally { segnaFile(''); }
         }
 
         if ('showSaveFilePicker' in window) {
@@ -639,6 +658,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                         { description: 'JSON', accept: { 'application/json': ['.json'] } },
                     ],
                 });
+                segnaFile(handle.name);
                 // ITALIANO: il formato lo decide l'estensione scelta nella finestra di salvataggio
                 // ENGLISH: the format follows the extension chosen in the save dialog
                 const guasto = await scriviFileScelto(handle, serializeTagFile(istantanea, handle.name, triggersRef.current, formaJsonRef.current));
@@ -664,7 +684,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                 concludiSalvataggio();
                 soundManager.chime();
                 showNotification(`${t.tagEditorSaved}: ${handle.name}`, 'success');
-                if (onFileSaved) onFileSaved(handle.name, istantanea, handle);
+                await avvisaProgetto(handle.name, istantanea, handle);
                 return true;
             } catch (err: any) {
                 if (err && err.name !== 'AbortError') {
@@ -672,7 +692,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                     showNotification(t.tagEditorSaveError, 'error');
                 }
                 return false;
-            }
+            } finally { segnaFile(''); }
         }
 
         // ITALIANO: riserva per browser senza selettore di salvataggio

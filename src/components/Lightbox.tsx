@@ -28,7 +28,7 @@ import { qualityWarningText } from '../utils/imageQuality';
 import { useChiusuraSfondo } from '../utils/backdropClose';
 import type { Strings } from '../constants';
 
-export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPrev, hasNext, hasPrev, slideDirection, showNotification, updateOriginalTags, dirHandle, isDarkMode, onMoveToTrash, imageIndex = -1, imageCount = 0, lang, globalTriggers = [], aiEnabled = false, aiBusy = false, onAITagSingle, addProjectTag, copiedTags = null, onCopyTags, tastiBloccati = false, confermaSovrascrittura, scritturaInCorso }: { t: Strings; [chiave: string]: any }) => {
+export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPrev, hasNext, hasPrev, slideDirection, showNotification, updateOriginalTags, dirHandle, isDarkMode, onMoveToTrash, imageIndex = -1, imageCount = 0, lang, globalTriggers = [], aiEnabled = false, aiBusy = false, onAITagSingle, addProjectTag, copiedTags = null, onCopyTags, tastiBloccati = false, confermaSovrascrittura, scritturaInCorso, iniziaScrittura }: { t: Strings; [chiave: string]: any }) => {
     const [zoomLevel, setZoomLevel] = useState(0);
     const [filterText, setFilterText] = useState('');
     const [zoomOrigin, setZoomOrigin] = useState('center');
@@ -206,7 +206,9 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                 updateTags(image.id, [...currentTags, ...nuovi]);
                 setFilterText('');
                 soundManager.pop();
-            }
+            // ITALIANO: ci sono gia': la virgola svuota la casella (vedi handleKeyDown in ui.tsx).
+            // ENGLISH: already there: the comma empties the box (see handleKeyDown in ui.tsx).
+            } else if (e.key === ',') setFilterText('');
         }
     };
 
@@ -276,12 +278,17 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
         //          the disk content, and a tag removed later stayed in the .txt ("No changes to save"). The
         //          notice says to try again; the tags stay on the photo, unsaved. It is checked again after the
         //          "Overwrite?" question, which waits.
-        const siScrive = () => {
-            if (typeof scritturaInCorso !== 'function' || !scritturaInCorso()) return false;
+        // ITALIANO: la prima volta conta anche un altro salvataggio di questo stesso .txt non ancora finito (un secondo clic,
+        //           vedi scrittureSingoleRef in App.tsx); dopo la domanda no: il segno e' di questo.
+        // ENGLISH: the first time another save of this very .txt, not finished yet, counts too (a second click, see
+        //          scrittureSingoleRef in App.tsx); after the question it does not: the mark is this one's.
+        const siScrive = (nome = '') => {
+            if (typeof scritturaInCorso !== 'function' || !scritturaInCorso(nome)) return false;
             if (showNotification) showNotification(t.saveWaitForWrite, 'info');
             return true;
         };
-        if (siScrive()) return;
+        const suoTxt = sidecarTagFileName(image.file.name);
+        if (siScrive(suoTxt)) return;
         const orderedTags = orderTags(currentTags);
         const tagString = orderedTags.length > 0 ? orderedTags.join(', ') + ',' : '';
         const fileName = buildTagFileName(image.file.name);
@@ -296,14 +303,19 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
         //           invece di "salvato con successo", che faceva credere a una didascalia inesistente.
         // ENGLISH: with no tags and no .txt on disk nothing is written: the message says so instead
         //          of "saved successfully", which made the user believe in a caption that is not there.
-        const salvato = (svuotato: boolean, nessunFile = false) => {
-            updateOriginalTags(image.id, currentTags);
+        // ITALIANO: torna quando la foto ricorda i tag scritti: fino ad allora il salvataggio non e' finito.
+        // ENGLISH: returns when the photo remembers the tags written: until then the save has not finished.
+        const salvato = async (svuotato: boolean, nessunFile = false) => {
+            const ricordo = updateOriginalTags(image.id, currentTags);
             soundManager.chime();
-            if (!showNotification) return;
-            if (nessunFile) showNotification(t.saveNoTagsNoFile, "info");
-            else showNotification(svuotato ? t.successSaveSingle + ' ' + t.saveEmptyCaptionOne : t.successSaveSingle, svuotato ? "info" : "success");
+            if (showNotification) {
+                if (nessunFile) showNotification(t.saveNoTagsNoFile, "info");
+                else showNotification(svuotato ? t.successSaveSingle + ' ' + t.saveEmptyCaptionOne : t.successSaveSingle, svuotato ? "info" : "success");
+            }
+            await ricordo;
         };
 
+        const finita = typeof iniziaScrittura === 'function' ? iniziaScrittura(suoTxt) : () => { };
         try {
             // ITALIANO: il .txt cambiato sul disco dopo l'apertura (un altro programma) non si sostituisce
             //           senza chiedere: con "no" resta com'e' e la foto resta da salvare (vedi
@@ -351,7 +363,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                         throw errScrittura;
                     }
                 }
-                salvato(vuoto && !!fileHandle, vuoto && !fileHandle);
+                await salvato(vuoto && !!fileHandle, vuoto && !fileHandle);
                 return;
             }
             // ITALIANO: foto senza cartella (caricata con "Carica immagini"): in Electron scrivo il
@@ -378,7 +390,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                     //          disk, not the tags read at import. Without `written` (old answer) the earlier
                     //          rule applies.
                     const scritto = typeof res.written === 'number' ? res.written > 0 : (image.originalTags || []).length > 0;
-                    salvato(vuoto && scritto, vuoto && !scritto);
+                    await salvato(vuoto && scritto, vuoto && !scritto);
                 } else if (showNotification) {
                     showNotification(t.errorSaveGen || t.dirError, 'error');
                 }
@@ -412,6 +424,8 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
             //          had been saved. The error is now visible.
             console.error('Errore salvataggio singolo', err);
             if (showNotification) showNotification(t.errorSaveGen || t.dirError, 'error');
+        } finally {
+            finita();
         }
     };
 

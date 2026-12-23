@@ -16,6 +16,7 @@ import { Folder, Trash, Trash2, RefreshCw, Tag, Tags, Save, SaveAll, ImageIcon, 
 import { aggiungiModificaAi, eseguiStrumentoMcp, fotoPerMcp, modificaAiRimasta } from './utils/mcpBridge';
 import type { ModificaAi, RispostaMcp } from './utils/mcpBridge';
 import { creaFineLavoroMcp } from './utils/mcpFineLavoro';
+import { oraContatto } from './utils/oraContatto';
 import { creaEstensioneClaude, NOME_FILE_ESTENSIONE, improntaPonte, ponteDaAggiornare } from './utils/claudeExtension';
 import { scriviFileScelto } from './utils/scriviFileScelto';
 import { copiaNegliAppunti, creaRiscontroCopia, statoPulsanteCopia, testoMotivoCopia, type EsitoCopia, type RiscontroCopia } from './utils/riscontroCopia';
@@ -1202,6 +1203,42 @@ export default function App() {
     // ENGLISH: `perSalva` = the question is the one of "Save Changes" (isSaving turned on by it, no write
     //          in progress). The viewer's one can open while an export is writing.
     const domandaSovrascritturaRef = useRef<{ dialogo: any; prima: any; risolvi: (si: boolean) => void; perSalva: boolean } | null>(null);
+    // ITALIANO: i .txt che un salvataggio SINGOLO («Salva file .txt» del visualizzatore, Salva dell'editor dei file di tag)
+    //           sta rileggendo o scrivendo: isSaving non li conta. Con un disco lento non si vedeva niente, e un secondo
+    //           clic o «Salva Modifiche» rileggeva il .txt gia' nuovo e lo confrontava col ricordo di prima: usciva
+    //           «Sovrascrivere?», che dava la colpa a un altro programma, e poi «Foto non salvata» con il file giusto. Ora
+    //           aspettano con l'avviso saveWaitForWrite. Un'altra foto, con un altro .txt, si puo' salvare intanto. Un ref
+    //           a parte: isSavingRef si riscrive a ogni disegno.
+    // ENGLISH: the .txt files a SINGLE save (the viewer's "Save .txt file", Save in the tag file editor) is reading back or
+    //          writing: isSaving does not count them. With a slow disk nothing showed, and a second click or "Save Changes"
+    //          read back the .txt already new and compared it with the earlier record: "Overwrite?" came up, blaming
+    //          another program, and then "Photo not saved" while the file was right. Now they wait, with the
+    //          saveWaitForWrite notice. Another photo, with another .txt, can be saved meanwhile. A ref of its own:
+    //          isSavingRef is rewritten at every redraw.
+    const scrittureSingoleRef = useRef<string[]>([]);
+    const scritturaInCorso = (nomeTxt = ''): boolean => {
+        return isSavingRef.current || (nomeTxt !== '' && scrittureSingoleRef.current.includes(nomeTxt.toLowerCase()));
+    };
+    // ITALIANO: segna il .txt e torna chi toglie il segno, a disegno fatto: chi salva dopo vede gia' il ricordo nuovo.
+    // ENGLISH: marks the .txt and returns whoever removes the mark, once redrawn: the next save already sees the new record.
+    const iniziaScritturaSingola = (nomeTxt: string): (() => void) => {
+        const voce = nomeTxt.toLowerCase();
+        scrittureSingoleRef.current = [...scrittureSingoleRef.current, voce];
+        let finita = false;
+        return () => {
+            if (finita) return;
+            finita = true;
+            void aspettaDisegno().then(() => {
+                const i = scrittureSingoleRef.current.indexOf(voce);
+                scrittureSingoleRef.current = scrittureSingoleRef.current.filter((_, k) => k !== i);
+            });
+        };
+    };
+    // ITALIANO: con la domanda «Sovrascrivere?» del visualizzatore aperta non si scrive niente: si aspetta l'utente.
+    // ENGLISH: with the viewer's "Overwrite?" question open nothing is being written: the user is awaited.
+    const salvataggioSingoloInCorso = (): boolean => {
+        return scrittureSingoleRef.current.length > 0 && !domandaSovrascritturaRef.current;
+    };
     const confirmDialogRef = useRef(confirmDialog);
     confirmDialogRef.current = confirmDialog;
     // ITALIANO: lo stesso per il riepilogo dell'importazione (vedi handleDroppedFiles).
@@ -2596,7 +2633,7 @@ export default function App() {
                     {/* ITALIANO: il server non tiene linee aperte: si sa solo quando un'AI si e' fatta viva l'ultima volta.
                         ENGLISH: the server keeps no line open: only when an AI last showed up can be known. */}
                     {mcpStato.ultimoContatto
-                        ? <p data-mcp-contatto className="leading-snug">{t.mcpLastContact.replace('{ora}', new Date(mcpStato.ultimoContatto).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }))}</p>
+                        ? <p data-mcp-contatto className="leading-snug">{t.mcpLastContact.replace('{ora}', oraContatto(mcpStato.ultimoContatto, lang))}</p>
                         : <p data-mcp-contatto="nessuno" className={`leading-snug ${isDarkMode ? 'text-red-400' : 'text-red-600'}`}>{t.mcpNoAiYet}</p>}
                     {/* ITALIANO: l'estensione installata in Claude Desktop e' di un'altra versione: va salvata di nuovo
                                   con il pulsante della guida qui sotto e ritrascinata in Claude.
@@ -3682,10 +3719,18 @@ export default function App() {
             //          (a.png and a.jpg sharing one a.txt): meanwhile that .txt may have left with the
             //          other one (the X on a.jpg) or not come back with it. If it is missing, the photo
             //          stays to be saved like those with no text: Save rewrites it from the tags in memory.
-            // ITALIANO: SOLO quelle (txtCondiviso): una foto il cui .txt non c'era proprio non ha niente
+            // ITALIANO: manca SOLO a quelle (txtCondiviso): una foto il cui .txt non c'era proprio non ha niente
             //           da controllare, e prima l'avviso parlava di .txt "non ripresi" mai esistiti.
-            // ENGLISH: ONLY those (txtCondiviso): a photo whose .txt was simply not there has nothing to
-            //          check, and the notice used to talk about .txt files "not taken back" that never existed.
+            // ENGLISH: it can be missing ONLY for those (txtCondiviso): a photo whose .txt was simply not there has
+            //          nothing to check, and the notice used to talk about .txt files "not taken back" that never existed.
+            // ITALIANO: il contenuto invece si riguarda anche per le foto tornate con il loro .txt (txtPath): svuotate
+            //           a.png e a.jpg mentre un Salva aveva gia' scritto a.txt per una delle due, l'altra (l'ultima, che
+            //           porta via a.txt) tornava «salvata» coi tag di prima, diversi dal suo .txt. Li' lo stesso elenco
+            //           in un altro ordine non e' un cambio: Salva scrive i tag in fila.
+            // ENGLISH: the content instead is looked at also for the photos back with their own .txt (txtPath): with
+            //          a.png and a.jpg emptied while a Save had already written a.txt for one of them, the other (the
+            //          last one, which takes a.txt along) came back "saved" with the earlier tags, not those of its
+            //          .txt. There the same list in another order is not a change: Save writes the tags sorted.
             // ITALIANO: `dalDisco` = le foto il cui .txt condiviso c'e' ma nel frattempo e' cambiato (il
             //           Salva di a.jpg con "dog"): tornano con il contenuto del disco come ricordo e le
             //           loro modifiche sopra, con la regola dell'editor dei file di tag (tagDopoEditor).
@@ -3711,7 +3756,7 @@ export default function App() {
             //          (non-empty disk record, or an unread .txt): with a twin and no .txt ever, the
             //          notice talked about files "not taken back" that were never there.
             const dalDisco = new Map<string, string[]>();
-            const daControllare = tornate.filter((v: any) => v.txtCondiviso && !v.txtPath && Array.isArray(v.img.tags));
+            const daControllare = tornate.filter((v: any) => (v.txtCondiviso || v.txtPath) && !senzaTesto.has(v.img.id) && !testoNonLetto.has(v.img.id) && Array.isArray(v.img.tags));
             // ITALIANO: il ricordo del disco di ADESSO (discoNotoRef, vedi comeAllora): un Salva finito dopo lo svuotamento puo'
             //           aver scritto altro. Col ricordo di allora il .txt risalvato dall'altra foto sembrava lo stesso,
             //           e la foto tornava «salvata» con tag che il .txt non ha.
@@ -3719,7 +3764,7 @@ export default function App() {
             //          emptying may have written something else. With the record of then, the .txt saved again by the other
             //          photo looked the same, and the photo came back "saved" with tags the .txt does not have.
             const discoAdesso = (img: any): string[] => withLiveOriginalTags([img], discoNotoRef.current)[0].originalTags || [];
-            const txtDaRiprendere = (v: any) => v.img.tags.length > 0 && ((v.img.originalTags || []).length > 0 || !!v.img.baseTxtNonLetto);
+            const txtDaRiprendere = (v: any) => !v.txtPath && v.img.tags.length > 0 && ((v.img.originalTags || []).length > 0 || !!v.img.baseTxtNonLetto);
             if (daControllare.length > 0 && typeof apiLocale.readSidecarTags === 'function') {
                 const chiave = (p: string) => String(p || '').replace(/\//g, '\\').toLowerCase();
                 try {
@@ -3732,7 +3777,8 @@ export default function App() {
                         if (!s) { if (txtDaRiprendere(v)) segnaSenzaTesto(v); return; }
                         if (s.skipped || typeof s.content !== 'string') return;
                         const sulDisco = parseSidecarText(s.content).tags;
-                        if (JSON.stringify(sulDisco) !== JSON.stringify(discoAdesso(v.img))) dalDisco.set(v.img.id, sulDisco);
+                        const inFila = (tags: string[]) => JSON.stringify(v.txtPath ? [...tags].sort() : tags);
+                        if (inFila(sulDisco) !== inFila(discoAdesso(v.img))) dalDisco.set(v.img.id, sulDisco);
                     });
                 } catch (err) {
                     console.warn('[Cestino] Non so se il .txt condiviso c\'e\' ancora: le foto restano da salvare.', err);
@@ -4497,7 +4543,8 @@ export default function App() {
                     const chiavi = conVoce.map(v => v.chiave);
                     let grezzo: string | null = null;
                     let b: { voci: Record<string, any>; lotto?: string } | null = null;
-                    try { grezzo = localStorage.getItem('tagBackup'); b = backupDellImport(grezzo, importFolder, firma, chiavi); } catch (_) { b = null; }
+                    const lottiInMemoria = new Set(imagesRef.current.map((img: any) => String(img.lottoImport || '')).filter(Boolean));
+                    try { grezzo = localStorage.getItem('tagBackup'); b = backupDellImport(grezzo, importFolder, firma, chiavi, lottiInMemoria); } catch (_) { b = null; }
                     // ITALIANO: una sorgente scritta da un lotto ancora in memoria e' il backup VIVO di questa sessione (per esempio
                     //           a.png caricata da sola e poi la sua cartella: le modifiche non salvate di b.png stanno li'). Non e' un
                     //           recupero: niente si rimette e niente si toglie. Prima, togliendo la spunta, usciva dal localStorage e
@@ -4506,7 +4553,6 @@ export default function App() {
                     //          alone and then its folder: b.png's unsaved edits sit there). It is not a recovery: nothing is put back
                     //          and nothing removed. Unticking used to take it out of localStorage, and this session's edits were no
                     //          longer in the backup until something changed again.
-                    const lottiInMemoria = new Set(imagesRef.current.map((img: any) => String(img.lottoImport || '')).filter(Boolean));
                     if (b && typeof b.lotto === 'string' && lottiInMemoria.has(b.lotto)) b = null;
                     const vive = new Map(imagesRef.current.map((img: any) => [String(img.id), img]));
                     const triggerAdesso = globalTriggersRef.current;
@@ -4544,7 +4590,7 @@ export default function App() {
                         ? ([...doppi.entries()] as any[]).filter(([, a]) => !a || !a.id).flatMap(([f]) => [chiaveQui(f), fogliaQui(f)]) : null;
                     if (b) {
                         try {
-                            const senza = senzaSorgenteDellImport(grezzo, firma, chiavi, inArrivo);
+                            const senza = senzaSorgenteDellImport(grezzo, firma, chiavi, inArrivo, lottiInMemoria);
                             if (senza === null) localStorage.removeItem('tagBackup');
                             else if (senza !== grezzo) localStorage.setItem('tagBackup', senza);
                         } catch (_) { /* ignore */ }
@@ -4702,7 +4748,7 @@ export default function App() {
                 //          trash, stays as it is. Every entry used to count, and the final notice said fewer
                 //          photos than the summary. Same source as processImportData (same keys and fingerprint).
                 const aperteConId = aperteRecupero.filter(v => v.id);
-                const b = recuperoNuove ? backupDellImport(grezzo, importFolder, folderSignature(importFolder, immaginiCon(aperteRecupero).map(f => String(f.name || ''))), chiaviCon(aperteRecupero)) : null;
+                const b = recuperoNuove ? backupDellImport(grezzo, importFolder, folderSignature(importFolder, immaginiCon(aperteRecupero).map(f => String(f.name || ''))), chiaviCon(aperteRecupero), lottiInMemoria) : null;
                 if (b && recuperaBackup === false) {
                     // ITALIANO: il lotto che nasce puo' avere un'altra impronta (la sorgente trovata con le sole foto di questa
                     //           scelta), e la stessa modifica puo' stare anche sotto la sottocartella: la sorgente vecchia
@@ -4741,9 +4787,11 @@ export default function App() {
                 //          was, only the entries taken back leave, and only from here: under the other folders they stay
                 //          until saved. It used to leave whole, and the edit of a photo in the trash was silently lost.
                 if (b && b.lotto && recuperaBackup !== false) {
-                    const queste = new Set(chiaviCon(aperteRecupero)), chiavi = Object.keys(b.voci);
-                    if (nonDecise.size > 0) decise.push(...chiavi.filter(k => queste.has(k) && !nonDecise.has(k)).map(k => b.lotto + BACKUP_KEY_SEP + BACKUP_KEY_SEP + k));
-                    else if (chiavi.every(k => queste.has(k))) decise.push(b.lotto);
+                    // ITALIANO: `lotti` = le voci vengono da piu' sorgenti (vedi backupDellImport): vale per ognuna.
+                    // ENGLISH: `lotti` = the entries come from several sources (see backupDellImport): it holds for each.
+                    const queste = new Set(chiaviCon(aperteRecupero)), chiavi = Object.keys(b.voci), lotti = b.lotti || [b.lotto];
+                    if (nonDecise.size > 0) decise.push(...chiavi.filter(k => queste.has(k) && !nonDecise.has(k)).flatMap(k => lotti.map(l => l + BACKUP_KEY_SEP + BACKUP_KEY_SEP + k)));
+                    else if (chiavi.every(k => queste.has(k))) decise.push(...lotti);
                 }
             } catch (_) { recuperoNuove = null; decise.length = 0; }
             // ITALIANO: il riepilogo al clic contava tutte le foto della cartella, anche quelle gia' aperte
@@ -4832,7 +4880,8 @@ export default function App() {
                     // ITALIANO: con le chiavi delle foto gia' aperte (vedi aperteRecupero in confermaImport).
                     // ENGLISH: with the keys of the photos already open (see aperteRecupero in confermaImport).
                     backup = backupDellImport(localStorage.getItem('tagBackup'), importFolder, importSignature,
-                        [...imgFiles.flatMap((f: any) => [chiaveDi(f), fogliaDi(f)]), ...aperteRecupero.filter(v => v.id).map(v => v.chiave)]);
+                        [...imgFiles.flatMap((f: any) => [chiaveDi(f), fogliaDi(f)]), ...aperteRecupero.filter(v => v.id).map(v => v.chiave)],
+                        new Set((leggiAperte ? leggiAperte() : []).map((img: any) => String(img.lottoImport || '')).filter(Boolean)));
                 } catch (_) { backup = null; }
             }
             const backupMap = backup ? backup.voci : null;
@@ -6728,6 +6777,9 @@ export default function App() {
     // ITALIANO: Torna TRUE se non c'era nulla da salvare o se il salvataggio e' riuscito.
     // ENGLISH: Returns TRUE when there was nothing to save or the save succeeded.
     const handleSaveChanges = async (): Promise<boolean> => {
+        // ITALIANO: un salvataggio singolo non ha ancora finito (vedi scrittureSingoleRef). FALSE: "Salva e chiudi" non chiude.
+        // ENGLISH: a single save has not finished yet (see scrittureSingoleRef). FALSE: "Save and close" does not close.
+        if (salvataggioSingoloInCorso()) { showNotification(t.saveWaitForWrite, 'info'); return false; }
         // ITALIANO: NON salvo le foto nel cestino: i loro .txt non vanno scritti su disco (l'utente le
         //           ha escluse dal dataset). Salvo solo le foto attive con modifiche.
         // ENGLISH: do NOT save trashed photos: their .txt must not be written to disk (the user
@@ -8765,7 +8817,8 @@ export default function App() {
                 showNotification={showNotification}
                 onFileSaved={handleTagEditorSaved}
                 onDirtyChange={segnaEditorSporco}
-                scritturaInCorso={() => isSavingRef.current}
+                scritturaInCorso={scritturaInCorso}
+                iniziaScrittura={iniziaScritturaSingola}
                 projectTags={allUniqueTags}
                 onImportTagsToProject={(tagsFromEditor: string[]) => {
                     // ITALIANO: i tag aperti/importati nell'editor entrano anche nella palette del
@@ -9074,7 +9127,8 @@ export default function App() {
                     showNotification={showNotification}
                     updateOriginalTags={updateOriginalTags}
                     confermaSovrascrittura={confermaSovrascrittura}
-                    scritturaInCorso={() => isSavingRef.current}
+                    scritturaInCorso={scritturaInCorso}
+                    iniziaScrittura={iniziaScritturaSingola}
                     dirHandle={lightboxImages.find(img => img.id === selectedImageId)?.dirHandle || null}
                     isDarkMode={isDarkMode}
                     onMoveToTrash={handleTrashFromLightbox}
@@ -10073,7 +10127,9 @@ export default function App() {
                                             setCustomProjectTags(prev => [...prev, ...nuovi.filter(tag => !hasTagIgnoringCase(prev, tag))]);
                                             e.target.value = '';
                                             soundManager.pop();
-                                        }
+                                        // ITALIANO: ci sono gia': la virgola svuota la casella (vedi handleKeyDown in ui.tsx).
+                                        // ENGLISH: already there: the comma empties the box (see handleKeyDown in ui.tsx).
+                                        } else if (e.key === ',') e.target.value = '';
                                     }
                                 }}
                                 className={`w-full border rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 shadow-inner ${isDarkMode ? 'bg-gray-900 border-gray-600 text-gray-100' : 'bg-gray-50 border-gray-300 text-gray-800'}`}
