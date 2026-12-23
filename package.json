@@ -19,7 +19,7 @@
     "test": "node scripts/check-translations.mjs && node scripts/run-tests.mjs",
     "installer:art": "node scripts/make-installer-art.mjs",
     "electron:dev": "npm run build:mcp && cross-env NODE_ENV=development concurrently \"npm run dev\" \"wait-on tcp:3000 && electron .\"",
-    "electron:build": "npm run lint && npm test && npm run build && npm run build:mcp && electron-builder",
+    "electron:build": "install-electron && npm run lint && npm test && npm run build && npm run build:mcp && electron-builder",
     "build:mcp": "node scripts/build-mcp.mjs"
   },
   "build": {

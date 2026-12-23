@@ -52,6 +52,14 @@ const iPacchetto = passo(/electron-builder\b/);
 dice('electron:build impacchetta con electron-builder', true, iPacchetto >= 0);
 dice('electron:build lancia npm test', true, iTest >= 0);
 dice('npm test viene prima di electron-builder', true, iTest >= 0 && iTest < iPacchetto);
+// ITALIANO: con Electron 43 "npm install" non scarica l'eseguibile; senza, test-installer-keep-user-files.mjs
+//           salta il confronto con i file di Electron. install-electron lo prepara (non fa niente se c'e' gia').
+// ENGLISH: with Electron 43 "npm install" does not download the executable; without it,
+//          test-installer-keep-user-files.mjs skips the comparison with Electron's files. install-electron
+//          prepares it (it does nothing when it is already there).
+const iElectron = passo(/(^|&& )install-electron\b/);
+dice('electron:build prepara Electron (install-electron) prima di npm test', true, iElectron >= 0 && iElectron < iTest);
+dice('npm test non scarica niente: install-electron non ne fa parte', false, /install-electron/.test(prova));
 dice('npm test viene prima di npm run build', true, iTest >= 0 && iBuild >= 0 && iTest < iBuild);
 dice('electron:build concatena i comandi solo con &&', false, /;|(^|[^&])&([^&]|$)/.test(costruzione));
 

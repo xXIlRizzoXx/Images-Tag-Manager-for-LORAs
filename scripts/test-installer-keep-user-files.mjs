@@ -210,16 +210,38 @@ dice('il disinstallatore cancella la chiave INSTALL_REGISTRY_KEY (e con lei il s
     /DeleteRegKey SHELL_CONTEXT "\$\{INSTALL_REGISTRY_KEY\}"/.test(disinstallatore));
 
 console.log('\n--- l\'elenco dei file ---');
-// ITALIANO: i file che Electron distribuisce, con i nomi che ricevono nel programma. Un aggiornamento di
-//           Electron che ne aggiunge uno fa fallire la prova: va messo nell'elenco.
-// ENGLISH: the files Electron ships, with the names they get in the program. An Electron upgrade that
-//          adds one fails the test: it has to be added to the list.
-const dist = path.join(radice, 'node_modules/electron/dist');
-const RADICE_PROG = fs.readdirSync(dist).filter((n) => !cartella(path.join(dist, n)) && n !== 'version')
-    .map((n) => ({ 'electron.exe': EXE, LICENSE: 'LICENSE.electron.txt' })[n] || n);
-const LOCALI = fs.readdirSync(path.join(dist, 'locales')).map((n) => `locales\\${n}`);
+// ITALIANO: i file che Electron distribuisce, con i nomi che ricevono nel programma (di locales bastano
+//           alcune lingue: l'installer le toglie con *.pak). L'elenco e' scritto qui, e non preso da
+//           build/installer.nsh, che altrimenti si confronterebbe con se' stesso.
+// ENGLISH: the files Electron ships, with the names they get in the program (a few languages are enough
+//          for locales: the installer removes them with *.pak). The list is written here, not taken from
+//          build/installer.nsh, which would otherwise be compared with itself.
+const RADICE_PROG = [
+    EXE, 'LICENSE.electron.txt', 'LICENSES.chromium.html', 'chrome_100_percent.pak', 'chrome_200_percent.pak',
+    'd3dcompiler_47.dll', 'dxcompiler.dll', 'dxil.dll', 'ffmpeg.dll', 'icudtl.dat', 'libEGL.dll', 'libGLESv2.dll',
+    'resources.pak', 'snapshot_blob.bin', 'v8_context_snapshot.bin', 'vk_swiftshader.dll', 'vk_swiftshader_icd.json',
+    'vulkan-1.dll',
+];
+const LOCALI = ['de', 'en-US', 'es', 'fr', 'it', 'ja', 'pt-BR', 'ru', 'zh-CN'].map((l) => `locales\\${l}.pak`);
 const DEL_PROGRAMMA = [...RADICE_PROG, 'uninstallerIcon.ico', DISINST, 'resources\\app.asar', 'resources\\elevate.exe', ...LOCALI];
-dice('in locales ci sono solo .pak', true, LOCALI.length > 10 && LOCALI.every((n) => n.endsWith('.pak')));
+// ITALIANO: un aggiornamento di Electron che aggiunge un file fa fallire la prova: il nome va messo qui sopra
+//           e in forEachProgramFile di build/installer.nsh. Uno che non c'e' piu' resta nei due elenchi:
+//           chi aggiorna da una versione vecchia lo ha ancora. Dopo "npm install" node_modules/electron/dist
+//           non c'e' (Electron 43 la scarica al primo avvio o con install-electron): il confronto si salta e
+//           l'ultima riga lo dice. electron:build lancia install-electron prima delle prove, quindi li' si fa.
+// ENGLISH: an Electron upgrade that adds a file fails the test: the name goes in the list above and in
+//          forEachProgramFile of build/installer.nsh. One that is gone stays in both lists: whoever updates
+//          from an old version still has it. After "npm install" node_modules/electron/dist is not there
+//          (Electron 43 downloads it at the first start or with install-electron): the comparison is skipped
+//          and the last line says so. electron:build runs install-electron before the tests, so there it runs.
+const dist = path.join(radice, 'node_modules/electron/dist');
+const conDist = fs.existsSync(path.join(dist, 'electron.exe'));
+if (conDist) {
+    dice('ogni file distribuito da Electron e\' nell\'elenco, e in locales ci sono solo .pak', [], [
+        ...fs.readdirSync(dist).filter((n) => !cartella(path.join(dist, n)) && n !== 'version')
+            .map((n) => ({ 'electron.exe': EXE, LICENSE: 'LICENSE.electron.txt' })[n] || n).filter((n) => !RADICE_PROG.includes(n)),
+        ...fs.readdirSync(path.join(dist, 'locales')).filter((n) => !n.endsWith('.pak')).map((n) => `locales\\${n}`)]);
+}
 dice('un solo carattere jolly, *.pak dentro locales; RMDir /r mai sulla cartella del programma', [['locales\\*.pak'], 0], [
     installer.split('\n').map((r) => r.replace(/;.*$/, '')).flatMap((r) => /^\s*Delete .*\*/.test(r) ? [r.match(/\\([^"]*\*[^"]*)"/)[1]] : []),
     installer.split('\n').map((r) => r.replace(/;.*$/, '')).filter((r) => /RMDir\s+\/r/i.test(r) && !/\$APPDATA/.test(r)).length]);
@@ -376,4 +398,8 @@ try {
 
 dice('build/installer.nsh resta solo ASCII', true, byteInstaller.every((b) => b < 0x80));
 
-process.exit(esito());
+const codice = esito();
+// ITALIANO: per ultima, perche' run-tests.mjs mostra solo l'ultima riga di ogni prova.
+// ENGLISH: last, because run-tests.mjs only shows the last line of each test.
+if (!conDist && codice === 0) console.log('TUTTO A POSTO, ma confronto con i file di Electron SALTATO: manca node_modules/electron/dist (per farlo: npx --no install-electron)');
+process.exit(codice);
