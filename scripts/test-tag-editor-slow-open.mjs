@@ -109,6 +109,64 @@ console.log('\n--- una domanda sola alla volta ---');
     dice('finestra chiusa durante la lettura: riaprendola nessuna domanda, le modifiche ci sono', ['a.txt •', 'cat|dog|hat', '', false], stato(e));
 }
 
+// ITALIANO: a.txt si salva mentre b.txt sta arrivando: quando b.txt arrivava con la scrittura in corso, o con la
+//           domanda «Sovrascrivere?» aperta, «Vuoi scartarle?» restava (o compariva) anche a modifiche gia' salvate.
+// ENGLISH: a.txt is saved while b.txt is on its way: when b.txt arrived with the write still running, or with the
+//          "Overwrite?" question open, "Discard them?" stayed (or came up) even with the edits already saved.
+console.log('\n--- a.txt si salva mentre b.txt sta arrivando ---');
+const conSalvaLento = async (altre) => { const e = editor(altre); const a = file('a.txt', 'cat,', true); await e.apri(a); const b = lento('b.txt', 'car,'); await e.scegli(b); e.aggiungi('hat'); return { e, a, b }; };
+{
+    const { e, a, b } = await conSalvaLento();
+    await e.premi('tagEditorSave'); await arriva(e, b); await e.finisci(a);
+    dice('b.txt arriva durante la scrittura: salvato a.txt si apre, senza domande', ['b.txt', 'car', '', false, 'cat, hat,'], [...stato(e), a.testo]);
+    e.aggiungi('van'); await e.premi('tagEditorSave');
+    dice('...e Salva scrive in b.txt, non in a.txt', ['cat, hat,', 'car, van,'], [a.testo, b.testo]);
+}
+for (const risposta of ['saveTxtChangedTitle', 'cancel']) {
+    const { e, a } = await conA(); const b = lento('b.txt', 'car,');
+    await e.scegli(b); e.aggiungi('hat'); a.testo = 'cat, dog, sun,';
+    await e.premi('tagEditorSave'); await arriva(e, b);
+    dice('b.txt arriva con «Sovrascrivere?» aperta: resta solo quella', [true, false], [e.chiede('tagEditorFileChangedAsk'), e.chiede(SCARTO)]);
+    await e.premi(risposta);
+    if (risposta === 'cancel') dice('...con «no» le modifiche sono ancora da salvare: si chiede', ['a.txt •', 'cat|dog|hat', '', true, 'cat, dog, sun,'], [...stato(e), a.testo]);
+    else dice('...con «si\'» a.txt e\' scritto e b.txt si apre, senza domande', ['b.txt', 'car', '', false, 'cat, dog, hat,', 1], [...stato(e), a.testo, a.scritture]);
+}
+{
+    const { e, a, b } = await conSalvaLento();
+    await e.premi('tagEditorSave'); await arriva(e, b); e.aggiungi('sun'); await e.finisci(a);
+    dice('un tag aggiunto durante la scrittura e\' da salvare: si chiede', ['a.txt •', 'cat|hat|sun', '', true, 'cat, hat,'], [...stato(e), a.testo]);
+    const d = await conSalvaLento();
+    await d.e.premi('tagEditorSave'); await arriva(d.e, d.b); d.e.digita('su'); await d.e.finisci(d.a);
+    dice('...e cosi\' il testo scritto nella casella', ['a.txt', 'cat|hat', 'su', true], stato(d.e));
+    const g = await conA(); const b2 = lento('b.txt', 'car,'); g.a.createWritable = async () => { throw new Error('disco pieno'); };
+    await g.e.scegli(b2); g.e.aggiungi('hat'); await arriva(g.e, b2); await g.e.premi('tagEditorSave');
+    dice('salvataggio non riuscito: si chiede', ['a.txt •', 'cat|dog|hat', '', true, ['tagEditorSaveError']], [...stato(g.e), errori(g.e)]);
+}
+{
+    const e = editor(); const b = lento('b.txt', 'car,'), n = file('n.txt', '', true);
+    await e.scegli(b); e.aggiungi('sun'); await e.salvaCome(n); await arriva(e, b); await e.finisci(n);
+    dice('lo stesso con «Salva come» da un foglio nuovo', ['b.txt', 'car', '', false, 'sun,'], [...stato(e), n.testo]);
+    e.aggiungi('van'); await e.premi('tagEditorSave');
+    dice('...e Salva scrive in b.txt, non nel file di «Salva come»', ['sun,', 'car, van,'], [n.testo, b.testo]);
+}
+{
+    // ITALIANO: «Salva e chiudi» deve finire sul foglio bianco, anche se si ridisegna fra la scrittura e la chiusura.
+    // ENGLISH: "Save and close" must end on the blank sheet, even with a redraw between the write and the closing.
+    let allineato = () => { };
+    const { e, a, b } = await conSalvaLento({ onFileSaved: () => new Promise(ok => { allineato = ok; }) });
+    await e.salvaEChiudi(); await arriva(e, b);
+    dice('«Salva e chiudi» in corso: nessuna domanda di scarto', ['a.txt •', 'cat|hat', '', false], stato(e));
+    await e.finisci(a);
+    dice('...a.txt e\' scritto ma le foto no: b.txt non si mette in mezzo', ['a.txt', 'cat|hat', '', false], stato(e));
+    allineato(); await attendi();
+    dice('...e alla fine il foglio e\' bianco', ['tagEditorNoFile', '', '', false, 'cat, hat,'], [...stato(e), a.testo]);
+    const g = await conA(); const b2 = lento('b.txt', 'car,'); g.a.createWritable = async () => { throw new Error('disco pieno'); };
+    await g.e.scegli(b2); g.e.aggiungi('hat'); await g.e.premi('tagEditorCloseFile'); await arriva(g.e, b2); await g.e.premi('saveAndClose');
+    dice('«Salva e chiudi» non riuscito: a.txt resta e per b.txt si chiede', ['a.txt •', 'cat|dog|hat', '', true], stato(g.e));
+    await g.e.premi('closeWithoutSaving');
+    dice('...con «Chiudi senza salvare» si apre b.txt', ['b.txt', 'car', '', false], stato(g.e));
+}
+
 console.log('\n--- la via di riserva (campo file, senza handle) ---');
 {
     const { e } = await conA(); let via;

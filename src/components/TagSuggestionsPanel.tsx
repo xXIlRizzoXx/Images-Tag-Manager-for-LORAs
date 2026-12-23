@@ -37,6 +37,12 @@ const iconMap: Record<string, React.ReactNode> = {
 const MIN_WIDTH = 240;
 const MAX_WIDTH = 900;
 const DEFAULT_WIDTH = 320;
+// ITALIANO: quanto il pannello lascia libero nel visualizzatore: gli stessi 44rem (della pagina, da 1024 px in su) e
+//           20.5rem (del contenitore, sotto) delle classi max-w qui in basso, in px.
+// ENGLISH: how much the panel leaves free in the viewer: the same 44rem (of the page, from 1024 px up) and 20.5rem (of
+//          the container, below) as the max-w classes further down, in px.
+const LIGHTBOX_FREE = 704;
+const LIGHTBOX_FREE_NARROW = 328;
 const STORAGE_KEY = 'tagSuggestionsPanelWidth';
 
 const readStoredWidth = (): number => {
@@ -79,7 +85,15 @@ export const TagSuggestionsPanel: React.FC<TagSuggestionsPanelProps> = ({ isOpen
             if (!panelRef.current) return;
             const rect = panelRef.current.getBoundingClientRect();
             const newWidth = rect.right - e.clientX;
-            const clamped = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, newWidth));
+            // ITALIANO: nel visualizzatore ci si ferma al tetto che si vede: prima il pannello restava fermo, ma la
+            //           larghezza saliva fino a 900 e si ritrovava la volta dopo, anche in galleria.
+            // ENGLISH: in the viewer it stops at the cap one sees: the panel used to stay still while the width went up
+            //          to 900 and came back the next time, in the gallery too.
+            const contenitore = panelRef.current.offsetParent;
+            const tetto = !isLightbox ? MAX_WIDTH
+                : window.innerWidth >= 1024 ? window.innerWidth - LIGHTBOX_FREE
+                    : (contenitore ? contenitore.clientWidth : window.innerWidth) - LIGHTBOX_FREE_NARROW;
+            const clamped = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, tetto, newWidth));
             setPanelWidth(clamped);
         };
 
@@ -99,7 +113,7 @@ export const TagSuggestionsPanel: React.FC<TagSuggestionsPanelProps> = ({ isOpen
             document.removeEventListener('mousemove', handleMove);
             document.removeEventListener('mouseup', handleUp);
         };
-    }, [isResizing, panelWidth]);
+    }, [isResizing, panelWidth, isLightbox]);
 
     const startResize = (e: React.MouseEvent) => {
         e.preventDefault();
@@ -120,7 +134,8 @@ export const TagSuggestionsPanel: React.FC<TagSuggestionsPanelProps> = ({ isOpen
     //           una colonna, come in galleria, ma con un tetto: 44rem per i margini (3), la colonna dei tag
     //           (20), i due spazi (3) e la foto (18, quanta ne lascia il pannello di partenza con la finestra
     //           piu' piccola). Allargato a schermo intero, dove resta com'e', in una finestra piccola toglieva
-    //           tutto il posto alla foto e usciva dallo schermo con la sua X. La larghezza scelta non cambia.
+    //           tutto il posto alla foto e usciva dallo schermo con la sua X. La larghezza scelta cambia solo
+    //           trascinando il bordo (vedi handleMove).
     // ENGLISH: in the viewer, below 1024 px, the panel sits OVER the photo, against the tag column
     //          (w-64 + gap-4 = 17rem from the right edge), and stops short of the left edge (the
     //          photo's X stays free). It was a third 320 px column (up to 900 if widened in the
@@ -129,7 +144,8 @@ export const TagSuggestionsPanel: React.FC<TagSuggestionsPanelProps> = ({ isOpen
     //          gallery, but with a cap: 44rem for the margins (3), the tag column (20), the two gaps (3)
     //          and the photo (18, what the default panel leaves it in the smallest window). Widened on a
     //          full screen, where it stays as it is, in a small window it took all the photo's room and
-    //          left the screen with its X. The chosen width does not change.
+    //          left the screen with its X. The chosen width changes only by dragging the
+    //          edge (see handleMove).
     return (
         <div
             ref={panelRef}

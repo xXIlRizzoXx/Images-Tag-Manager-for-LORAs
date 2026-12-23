@@ -272,6 +272,9 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
     //          read: it awaits the answer to the discard question (see leggiEApri).
     const aperturaRef = useRef(0);
     const [fileLetto, setFileLetto] = useState<null | { testo: string; nome: string; handle: any; vale: () => boolean }>(null);
+    // ITALIANO: true mentre «Salva e chiudi» lavora: `fileLetto` aspetta che finisca (foglio bianco, o ancora da salvare).
+    // ENGLISH: true while "Save and close" is at work: `fileLetto` waits for it to end (blank sheet, or still unsaved).
+    const [chiudendoFile, setChiudendoFile] = useState(false);
     const triggersRef = useRef<string[]>([]);
     // ITALIANO: nome e forma del .json aperto, per risalvarlo nella sua forma (vedi parseTagShape).
     // ENGLISH: name and shape of the opened .json, to save it back in its own shape (see parseTagShape).
@@ -387,6 +390,14 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
     useEffect(() => { if (!isOpen && rispostaSovrascritturaRef.current) rispostaSovrascritturaRef.current(false); }, [isOpen]);
     useEffect(() => { if (!isOpen) chiusureRef.current++; }, [isOpen]);
 
+    // ITALIANO: `fileLetto` aspettava perche' c'erano modifiche, e ora non ce ne sono piu' (di solito le ha salvate un
+    //           Salva finito dopo il suo arrivo): si apre senza chiedere. Prima la domanda di scarto restava, o compariva
+    //           subito dopo «Salvato», e con «Annulla» il file scelto non si apriva.
+    // ENGLISH: `fileLetto` was waiting because there were edits, and now there are none left (usually a Save that ended
+    //          after it arrived has saved them): it opens without asking. The discard question used to stay, or to come up
+    //          right after "Saved", and with "Cancel" the picked file did not open.
+    useEffect(() => { if (isOpen && fileLettoPronto && !modificato) apriFileLetto(); }, [isOpen, fileLetto, dirty, inputValue, discardAction, chiusuraFile, domandaSovrascrittura, chiudendoFile]);
+
     if (!isOpen) return null;
 
     // ITALIANO: esegue l'azione subito se non ci sono modifiche non salvate; altrimenti chiede prima
@@ -439,10 +450,13 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
         //          write (OneDrive, network) a tag added, some text typed in the box or another file opened
         //          vanished silently. Whatever is new stays there, unsaved.
         const foglio = foglioRef.current;
-        const scritto = await salva(false);
-        if (!scritto || foglioRef.current !== foglio || testoCasellaRef.current.trim() !== '') return;
-        if (tagsRef.current.join('\x1f') !== savedTagsRef.current.join('\x1f')) return;
-        azzera(); soundManager.pop();
+        setChiudendoFile(true);
+        try {
+            const scritto = await salva(false);
+            if (!scritto || foglioRef.current !== foglio || testoCasellaRef.current.trim() !== '') return;
+            if (tagsRef.current.join('\x1f') !== savedTagsRef.current.join('\x1f')) return;
+            azzera(); soundManager.pop();
+        } finally { setChiudendoFile(false); }
     };
 
     // ITALIANO: fa il parsing PRIMA di toccare qualsiasi stato: se il file e' illeggibile lancia,
@@ -526,14 +540,21 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
             showNotification(t.tagEditorOpenError, 'error');
         }
     };
-    // ITALIANO: la domanda di scarto per `fileLetto`: mai sopra un'altra domanda gia' aperta.
-    // ENGLISH: the discard question for `fileLetto`: never over another question already open.
-    const chiediPerFileLetto = !!fileLetto && fileLetto.vale() && !discardAction && !chiusuraFile && !domandaSovrascrittura;
+    // ITALIANO: la domanda di scarto per `fileLetto`: mai sopra un'altra domanda gia' aperta, e solo se c'e' ancora
+    //           qualcosa da scartare (se no si apre da solo, vedi l'effetto in alto).
+    // ENGLISH: the discard question for `fileLetto`: never over another question already open, and only if there is still
+    //          something to discard (otherwise it opens by itself, see the effect above).
+    const fileLettoPronto = !!fileLetto && fileLetto.vale() && !discardAction && !chiusuraFile && !domandaSovrascrittura && !chiudendoFile;
+    const chiediPerFileLetto = fileLettoPronto && modificato;
+    const apriFileLetto = () => {
+        setFileLetto(null);
+        if (fileLetto && fileLetto.vale()) { caricaTesto(fileLetto.testo, fileLetto.nome); handleRef.current = fileLetto.handle; }
+    };
     const annullaScarto = () => { setDiscardAction(null); setFileLetto(null); };
     const confermaScarto = () => {
         annullaScarto();
         if (discardAction) discardAction();
-        else if (fileLetto && fileLetto.vale()) { caricaTesto(fileLetto.testo, fileLetto.nome); handleRef.current = fileLetto.handle; }
+        else apriFileLetto();
     };
 
     const apri = () => guardDiscard(async () => {
