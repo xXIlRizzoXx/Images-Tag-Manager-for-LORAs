@@ -8435,8 +8435,12 @@ export default function App() {
                 //          key. Unknown errors (no network, timeout, a request Google does not accept)
                 //          get a translated sentence too: their raw text goes to the console only.
                 if (result.errorKind === 'unknown') console.warn('[AI] Verifica della chiave non riuscita:', result.error);
+                // ITALIANO: `forseNuova` = Google ha risposto 401: puo' essere una chiave buona creata
+                //           da meno di un minuto, e la frase dice di aspettare e riprovare.
+                // ENGLISH: `forseNuova` = Google answered 401: it may be a good key created less than
+                //          a minute ago, and the sentence says to wait and try again.
                 const friendly = result.errorKind === 'invalid_key'
-                    ? (t.aiKeyInvalid || 'API Key invalid')
+                    ? (result.forseNuova ? t.aiKeyMaybeNew : (t.aiKeyInvalid || 'API Key invalid'))
                     : result.errorKind === 'billing_required'
                     ? (result.progetto ? t.aiProjectRefused : (t.aiBillingRequired || 'Billing required on your Google Cloud project.'))
                     : result.errorKind === 'rate_limit'
@@ -9498,7 +9502,7 @@ export default function App() {
                                                                     </li>
                                                                     <li>
                                                                         <span className="font-medium">{t.aiKeyGuideStep4Title || 'Copia la stringa generata'}</span>
-                                                                        <p className="opacity-80 mt-0.5">{t.aiKeyGuideStep4Desc || 'Inizia con "AIza..." ed è lunga 39 caratteri. Usa l\'icona di copia accanto alla key.'}</p>
+                                                                        <p className="opacity-80 mt-0.5">{t.aiKeyGuideStep4Desc || 'È una lunga sequenza di lettere, numeri e simboli. Usa l\'icona di copia accanto alla key, così la prendi tutta.'}</p>
                                                                     </li>
                                                                     <li>
                                                                         <span className="font-medium">{t.aiKeyGuideStep5Title || 'Incollala qui'}</span>

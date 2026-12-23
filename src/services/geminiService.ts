@@ -493,7 +493,13 @@ export const classifyGeminiError = (err: any): GeminiErrore => {
 //   even be saved. That is exactly the tie the automatic model selection exists to remove,
 //   still alive at the front door. Now we ask for the first page of the model list: it
 //   proves the key is valid, costs no tokens, and does not depend on which models exist.
-export const verifyGeminiApiKey = async (apiKey: string): Promise<{ ok: boolean; error?: string; errorKind?: GeminiErrorKind; progetto?: boolean }> => {
+// ITALIANO: `forseNuova` = Google ha risposto 401: per la sua guida una chiave appena creata puo'
+//           metterci fino a un minuto ad attivarsi e intanto riceve proprio quello. Le altre chiavi
+//           non valide (corta, caratteri strani, 400, trapelata) non lo hanno: aspettare non serve.
+// ENGLISH: `forseNuova` = Google answered 401: by its guide a key just created may take up to a minute
+//          to become active and gets exactly that meanwhile. The other invalid keys (short, odd
+//          characters, 400, leaked) do not carry it: waiting is pointless.
+export const verifyGeminiApiKey = async (apiKey: string): Promise<{ ok: boolean; error?: string; errorKind?: GeminiErrorKind; progetto?: boolean; forseNuova?: boolean }> => {
     if (!apiKey || typeof apiKey !== 'string' || apiKey.length < 20) {
         return { ok: false, error: 'API key looks invalid (too short)', errorKind: 'invalid_key' };
     }
@@ -516,6 +522,9 @@ export const verifyGeminiApiKey = async (apiKey: string): Promise<{ ok: boolean;
         return { ok: true };
     } catch (err: any) {
         const { kind, message, progetto } = classifyGeminiError(err);
+        if (kind === 'invalid_key' && err?.status === 401) {
+            return { ok: false, error: message.slice(0, 200), errorKind: kind, forseNuova: true };
+        }
         return progetto
             ? { ok: false, error: message.slice(0, 200), errorKind: kind, progetto: true }
             : { ok: false, error: message.slice(0, 200), errorKind: kind };
