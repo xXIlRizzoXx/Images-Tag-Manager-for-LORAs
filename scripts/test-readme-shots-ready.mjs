@@ -96,9 +96,10 @@ const buona = (nome, scatto, pagina) => dice(`${scatto}: ${nome} va bene`, manca
 const rotta = (nome, scatto, pagina) => { const m = manca(scatto, pagina); dice(`${scatto}: ${nome} viene fermata`, typeof m === 'string' && m !== ''); };
 const n = (quanti, dati) => Array.from({ length: quanti }, () => el(dati));
 
-// 06. torta e barre disegnate, animazioni finite / pie and bars drawn, animations finished
+// 06. torta e barre disegnate, animazioni finite; sui grafici veri di Recharts: test-readme-shots-charts.mjs
+// pie and bars drawn, animations finished; on the real Recharts charts: test-readme-shots-charts.mjs
 const grafici = (spicchi, scritte, barre, vere) => ({
-    '.recharts-pie-sector path': spicchi, '.recharts-pie-labels text': scritte,
+    '.recharts-pie-sector path': spicchi, '.recharts-wrapper:has(.recharts-pie) text': scritte,
     '.recharts-bar-rectangle': barre, '.recharts-bar-rectangle path': vere,
 });
 buona('torta e barre disegnate', '06-statistics', grafici(n(5), n(5), n(10), n(10)));
@@ -154,7 +155,7 @@ dice('in inglese il pannello si chiama "Generic Project Tags"', /projectTagManag
 dice('in inglese i pulsanti si chiamano "Square" e "Original"', /\bsquare: "Square"/.test(en) && /\boriginal: "Original"/.test(en));
 dice('in inglese il riquadro delle trigger contiene "Trigger"', /globalTriggersPlaceholder: "[^"]*Trigger/.test(en));
 const recharts = (f) => fs.readFileSync(path.join(ROOT, 'node_modules', 'recharts', 'es6', ...f.split('/')), 'utf8');
-dice('Recharts usa ancora le classi cercate', /"recharts-pie-sector"/.test(recharts('polar/Pie.js')) && /"recharts-pie-labels"/.test(recharts('polar/Pie.js')) && /"recharts-bar-rectangle"/.test(recharts('cartesian/Bar.js')));
+dice('Recharts usa ancora le classi cercate', /"recharts-pie-sector"/.test(recharts('polar/Pie.js')) && /'recharts-pie'/.test(recharts('polar/Pie.js')) && /'recharts-wrapper'/.test(recharts('chart/RechartsWrapper.js')) && /"recharts-bar-rectangle"/.test(recharts('cartesian/Bar.js')));
 
 if (falliti) { console.log(`\nFALLITO: ${falliti} controlli`); process.exit(1); }
 console.log('\nTUTTO OK');

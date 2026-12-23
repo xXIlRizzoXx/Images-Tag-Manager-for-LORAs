@@ -410,7 +410,9 @@ window.__shot = {
             const visti = sel => Array.from(document.querySelectorAll(sel)).filter(e => window.__shot.dipinto(e)).length;
             // le scritte della torta escono solo ad animazione finita, e quella delle barre e' piu' corta
             // the pie labels only come out once its animation is over, and the bars' one is shorter
-            const voci = document.querySelectorAll('.recharts-pie-labels text').length;
+            // si contano in tutto il grafico: Recharts le sposta fuori da .recharts-pie-labels, che resta vuoto
+            // they are counted in the whole chart: Recharts moves them out of .recharts-pie-labels, which stays empty
+            const voci = document.querySelectorAll('.recharts-wrapper:has(.recharts-pie) text').length;
             const barre = document.querySelectorAll('.recharts-bar-rectangle').length;
             if (!voci || visti('.recharts-pie-sector path') < voci) return 'la torta non e disegnata tutta';
             if (!barre || visti('.recharts-bar-rectangle path') < barre) return 'le barre dei 10 tag non sono disegnate';
