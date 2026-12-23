@@ -29,7 +29,7 @@ export const AppleToggle = ({ checked, onChange, iconOn, iconOff, colorClass = "
 // ENGLISH: Input field for tags with suggestions and deletion
 import { getTagCategory, getCategoryColor, getActiveCategoryColor } from '../utils/tagCategorization';
 import { translateTag } from '../utils/tagTranslation';
-import { hasTagIgnoringCase, uniqueTagsIgnoringCase } from '../utils/tagCase';
+import { hasTagIgnoringCase, uniqueTagsIgnoringCase, splitTagInput } from '../utils/tagCase';
 import type { Strings } from '../constants';
 
 // ITALIANO: `lang` serve a mostrare la traduzione del tag al passaggio del mouse: prima
@@ -39,15 +39,23 @@ import type { Strings } from '../constants';
 export const TagInput = ({ tags, setTags, placeholder = "", isGlobal = false, maxHeight = "max-h-[120px]", isDarkMode = true, readOnly = false, lang = 'it' }: any) => {
     const [inputValue, setInputValue] = useState('');
     const inputRef = useRef<HTMLInputElement>(null);
+
+    // ITALIANO: i tag nuovi del testo scritto, diviso sulle virgole (vedi splitTagInput): la dettatura di
+    //           Windows e le tastiere cinese e giapponese scrivono «red hair, blue eyes» senza mandare il
+    //           tasto virgola, e con Invio, uscendo o con la X diventava UN tag con la virgola dentro.
+    //           "Smile" su una foto che ha "smile" non e' un tag nuovo (vedi tagCase).
+    // ENGLISH: the new tags of the typed text, split on commas (see splitTagInput): Windows dictation and
+    //          the Chinese and Japanese keyboards write "red hair, blue eyes" without sending the comma
+    //          key, and with Enter, on leaving or with the X it became ONE tag with the comma inside.
+    //          "Smile" on a photo that has "smile" is not a new tag (see tagCase).
+    const tagScritti = () => splitTagInput(inputValue).filter(tag => !hasTagIgnoringCase(tags, tag));
     
     const handleKeyDown = (e: any) => {
         if (readOnly) return;
         if (e.key === ',' || e.key === 'Enter') {
             e.preventDefault();
-            const newTag = inputValue.trim().replace(/,$/, '');
-            // ITALIANO: "Smile" su una foto che ha "smile" non e' un tag nuovo (vedi tagCase).
-            // ENGLISH: "Smile" on a photo that has "smile" is not a new tag (see tagCase).
-            if (newTag && !hasTagIgnoringCase(tags, newTag)) { setTags([...tags, newTag]); setInputValue(''); soundManager.pop(); }
+            const newTags = tagScritti();
+            if (newTags.length > 0) { setTags([...tags, ...newTags]); setInputValue(''); soundManager.pop(); }
         } else if (e.key === 'Backspace' && !e.repeat && !inputValue && tags.length > 0) {
             // ITALIANO: solo una pressione vera toglie l'ultimo tag: tenendo premuto Backspace per
             //           cancellare una parola, le ripetizioni automatiche (repeat) toglievano un tag
@@ -115,9 +123,9 @@ export const TagInput = ({ tags, setTags, placeholder = "", isGlobal = false, ma
         if (readOnly) return;
         if (saltaBlurRef.current) { saltaBlurRef.current = false; return; }
         if (typeof document !== 'undefined' && typeof document.hasFocus === 'function' && !document.hasFocus()) return;
-        const newTag = inputValue.trim().replace(/,$/, '');
-        if (!newTag) return;
-        if (!hasTagIgnoringCase(tags, newTag)) { setTags([...tags, newTag]); soundManager.pop(); }
+        if (splitTagInput(inputValue).length === 0) return;
+        const newTags = tagScritti();
+        if (newTags.length > 0) { setTags([...tags, ...newTags]); soundManager.pop(); }
         setInputValue('');
     };
 
@@ -150,9 +158,8 @@ export const TagInput = ({ tags, setTags, placeholder = "", isGlobal = false, ma
         if (readOnly) return;
         let visti = -1;
         let nuovi = tags.filter((x: string) => x !== tag || ++visti !== occorrenza);
-        const scritto = inputValue.trim().replace(/,$/, '');
-        if (scritto) {
-            if (!hasTagIgnoringCase(tags, scritto)) nuovi = [...nuovi, scritto];
+        if (splitTagInput(inputValue).length > 0) {
+            nuovi = [...nuovi, ...tagScritti()];
             setInputValue('');
         }
         setTags(nuovi);
