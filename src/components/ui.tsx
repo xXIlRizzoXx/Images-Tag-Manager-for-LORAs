@@ -284,9 +284,13 @@ const durataAvviso = (message: any, type: any): number => {
     return Math.min(30000, Math.max(type === 'error' ? 8000 : 4000, lettura));
 };
 
-// ITALIANO: Messaggio a comparsa (notifica) in basso a destra
-// ENGLISH: Pop-up message (notification) at the bottom right
-export const Toast = ({ message, type, onClose, id }: any) => {
+// ITALIANO: Messaggio a comparsa (notifica) in basso a destra. Nel visualizzatore (`inVisualizzatore`) li' c'e'
+//           "Salva file .txt": l'avviso gli stava sopra e prendeva lui il clic. Con una foto aperta sta sulla
+//           foto, piu' in alto di quel pulsante e largo al massimo fino alla colonna dei tag.
+// ENGLISH: Pop-up message (notification) at the bottom right. In the viewer (`inVisualizzatore`) "Save .txt
+//          file" is there: the notice sat on it and took the click. With a photo open it goes over the
+//          photo, higher than that button and at most as wide as up to the tag column.
+export const Toast = ({ message, type, onClose, id, inVisualizzatore }: any) => {
     // ITALIANO: i 4 secondi partono con ogni notifica NUOVA (testo, tipo o `id` diversi: l'id
     //           cambia anche quando torna lo stesso testo, es. "Tag copiati" due volte di fila).
     //           Prima dipendevano da onClose, che App crea nuova a ogni disegno: scrivendo nella
@@ -305,11 +309,11 @@ export const Toast = ({ message, type, onClose, id }: any) => {
     const bgColor = type === 'error' ? 'bg-red-600' : 'bg-emerald-500';
     const infoColor = type === 'info' ? 'bg-blue-600' : bgColor;
     return (
-        <div className={`fixed bottom-8 right-8 flex items-center gap-3 px-6 py-3 rounded-full shadow-2xl text-white ${infoColor} animate-in slide-in-from-bottom-10 fade-in z-[9999] w-max max-w-[90vw]`}>
+        <div className={`fixed ${inVisualizzatore ? 'bottom-28 left-8 max-w-[calc(100vw-26rem)]' : 'bottom-8 right-8 max-w-[90vw]'} flex items-center gap-3 px-6 py-3 rounded-full shadow-2xl text-white ${infoColor} animate-in slide-in-from-bottom-10 fade-in z-[9999] w-max`}>
             {type === 'error' ? <TriangleAlert size={18} /> : type === 'info' ? <Info size={18} /> : <Check size={18} />}
-            {/* ITALIANO: va a capo solo quando supera il 90% della finestra (w-max lo tiene su una riga
+            {/* ITALIANO: va a capo solo quando supera la larghezza massima (w-max lo tiene su una riga
                 altrimenti): un avviso fatto di frasi intere puo' essere lungo, e con nowrap usciva
-                dallo schermo. ENGLISH: wraps only past 90% of the window (w-max keeps it on one line
+                dallo schermo. ENGLISH: wraps only past the maximum width (w-max keeps it on one line
                 otherwise): a notice made of whole sentences can be long, and with nowrap it ran off
                 the screen. */}
             <span className="font-medium text-sm">{message}</span>

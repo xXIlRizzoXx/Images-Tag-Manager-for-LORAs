@@ -4651,6 +4651,13 @@ export default function App() {
                         }
                     }
                     if (recuperaBackup !== false && daRimettere.size > 0) {
+                        // ITALIANO: il recupero e' un passo di Ctrl+Z anche quando qui sopra una foto del cestino ha ricevuto la
+                        //           sua cartella: i due cambi si disegnano insieme, e la bandierina del collegamento lasciava il
+                        //           recupero fuori dalla cronologia (il primo Ctrl+Z lo buttava via, senza ritorno).
+                        // ENGLISH: the recovery is a Ctrl+Z step also when a trash photo has just received its folder above: the
+                        //          two changes are drawn together, and the link's flag kept the recovery out of the history
+                        //          (the first Ctrl+Z threw it away, with no way back).
+                        isUndoRedoAction.current = false;
                         setImages(prev => prev.map(p => { const r = daRimettere.get(String(p.id)); return r && p.tags === r.prima ? { ...p, tags: r.tags, ...(r.da ? { origineCopia: r.da } : {}) } : p; }));
                         showNotification(t.importRestoredFromBackup.replace('{n}', String(daRimettere.size)) + ' · ' + t.importAlreadyOpen.replace('{n}', String(doppi.size)), 'success');
                         return;
@@ -6654,6 +6661,7 @@ export default function App() {
             }
         }
 
+        let allineaGemelli: () => void = () => { };
         if (total > 0) { setIsSaving(true); setImportProgress(inizioBarra); }
         try {
             // ITALIANO: 1) Immagini con una cartella scrivibile: ognuna nel SUO handle di cartella.
@@ -6834,6 +6842,16 @@ export default function App() {
                 scaricate += remaining.length;
                 remaining = [];
             }
+
+            // ITALIANO: le gemelle seguono il .txt scritto, con sopra le loro modifiche (vedi gemelliDelTxt). Si cercano
+            //           qui, prima che si riaccenda "Salva": con molte cartelle dagli stessi nomi il confronto passa il
+            //           mezzo secondo, le foto scritte non erano ancora segnate e un altro Salva chiedeva
+            //           "Sovrascrivere?" per i file appena scritti dal programma.
+            // ENGLISH: the twins follow the .txt written, with their own edits on top (see gemelliDelTxt). They are looked
+            //          for here, before "Save" comes back on: with many folders using the same names the comparison takes
+            //          over half a second, the written photos were not marked yet and another Save asked "Overwrite?"
+            //          for the files the program had just written.
+            if (savedIds.size > 0) allineaGemelli = await gemelliDelTxt(imagesToSave.filter(s => savedIds.has(s.id)).map(s => ({ id: s.id, tags: s.tags, foto: s })));
         } finally {
             setTimeout(() => { setIsSaving(false); setImportProgress(0); }, 500);
         }
@@ -6843,9 +6861,6 @@ export default function App() {
         // ENGLISH: mark as saved ONLY the files really written, with the SNAPSHOT tags (not the live
         //          ones): a tag added while saving is not counted as already saved.
         if (savedIds.size > 0) {
-            // ITALIANO: le gemelle seguono il .txt scritto, con sopra le loro modifiche (vedi gemelliDelTxt).
-            // ENGLISH: the twins follow the .txt written, with their own edits on top (see gemelliDelTxt).
-            const allineaGemelli = await gemelliDelTxt(imagesToSave.filter(s => savedIds.has(s.id)).map(s => ({ id: s.id, tags: s.tags, foto: s })));
             // ITALIANO: segnare i file come salvati non e' un'azione dell'utente: non diventa un
             //           passo della cronologia (Ctrl+Z non tocca originalTags, vedi
             //           withLiveOriginalTags). Prima lo era: il primo Ctrl+Z dopo "Salva" diceva
@@ -8909,7 +8924,7 @@ export default function App() {
                 </div>
             )}
             
-            {toast.show && <Toast id={toast.id} message={toast.message} type={toast.type} onClose={() => setToast(prev => ({ ...prev, show: false }))} />}
+            {toast.show && <Toast id={toast.id} message={toast.message} type={toast.type} inVisualizzatore={!!selectedImageId} onClose={() => setToast(prev => ({ ...prev, show: false }))} />}
             {/* ITALIANO: Finestre di dialogo per conferme e riepilogo importazione */}
             {/* ENGLISH: Dialog boxes for confirmations and import summary */}
             <ExportChoiceDialog

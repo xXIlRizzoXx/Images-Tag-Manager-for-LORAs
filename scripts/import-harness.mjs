@@ -71,16 +71,21 @@ const fabbrica = new Function(...NOMI, codice + '\nreturn { confermaImport, proc
    su disco (getPathForFile da' file.percorso). render(d) = le funzioni vere con il riepilogo `d`
    aperto; `riepilogoAperto` dice se "Importa" l'ha chiuso. `trigger` = il riquadro delle trigger durante l'import.
    `miniatura(file)` = facoltativa, una miniatura che finisce quando dice la prova.
+   `ponte` = facoltativo, l'app di trash-harness.mjs: foto e cronologia sono le sue, con gli
+   aggiornamenti disegnati a gruppi come fa React (qui invece ogni setImages vale un disegno).
    ENGLISH: the fake app, with the `iniziali` photos already open. `percorsi` = Electron with paths on
    disk (getPathForFile gives file.percorso). render(d) = the real functions with summary `d` open;
    `riepilogoAperto` tells whether "Import" closed it. `trigger` = the trigger box during the import.
-   `miniatura(file)` = optional, a thumbnail that ends when the test says so. */
-export const creaApp = ({ iniziali = [], percorsi = true, backup = null, trigger = [], miniatura = null } = {}) => {
+   `miniatura(file)` = optional, a thumbnail that ends when the test says so.
+   `ponte` = optional, the trash-harness.mjs app: photos and history are its own, with the updates
+   drawn in batches as React does (here, instead, every setImages counts as one redraw). */
+export const creaApp = ({ iniziali = [], percorsi = true, backup = null, trigger = [], miniatura = null, ponte = null } = {}) => {
     // ITALIANO: cambiStoria = gli aggiornamenti passati a setHistory, da applicare a una cronologia (vedi trash-harness).
     // ENGLISH: cambiStoria = the updates handed to setHistory, to apply to a history (see trash-harness).
     const app = { images: [...iniziali], notifiche: [], riepilogoAperto: true, passiSaltati: 0, cambiStoria: [] };
     const refs = { imagesRef: { current: app.images }, importInCorsoRef: { current: [] }, progettoGenRef: { current: 0 }, importAttiviRef: { current: 0 },
         ripristinoInCorsoRef: { current: false }, isUndoRedoAction: { current: false }, tagDelleTriggerRef: { current: new WeakMap() }, lottiSessioneRef: { current: new Set() }, fotoChiuseRef: { current: new Map() } };
+    if (ponte) for (const nome of ['imagesRef', 'isUndoRedoAction', 'tagDelleTriggerRef']) refs[nome] = ponte.refs[nome];
     let id = 0;
     // ITALIANO: il backup anti-crash in un localStorage finto ma vivo: quello che il programma ci scrive si
     //           rilegge (app.backup()), e il riepilogo di "Importa" lo usa.
@@ -97,7 +102,7 @@ export const creaApp = ({ iniziali = [], percorsi = true, backup = null, trigger
     // ENGLISH: the same fake localStorage, to write the real backup into (see backup-sessions-harness.mjs).
     app.memoria = memoria;
     const finestra = percorsi ? { electronAPI: { getPathForFile: (f) => f.percorso || '' } } : {};
-    const setImages = (f) => {
+    const setImages = ponte ? ponte.imposta('images') : (f) => {
         // ITALIANO: come l'effetto della cronologia: un cambio con isUndoRedoAction non diventa un passo.
         // ENGLISH: like the history effect: a change with isUndoRedoAction does not become a step.
         if (refs.isUndoRedoAction.current) { refs.isUndoRedoAction.current = false; app.passiSaltati++; }
@@ -111,7 +116,7 @@ export const creaApp = ({ iniziali = [], percorsi = true, backup = null, trigger
         B.folderSignature, B.backupDellImport, memoria, 1024 * 1024, S.parseSidecarText,
         async (f) => { if (miniatura) await miniatura(f); return { url: '', width: 1, height: 1 }; }, S.tagDiImport, B.tagDaRipristinare, B.recuperataConLeTrigger,
         { current: new Set() }, { chime() { } }, N.avvisoImport, { log() { }, warn() { }, error() { } }, { revokeObjectURL() { } }, S.leggiTestoSidecar,
-        refs.importAttiviRef, refs.ripristinoInCorsoRef, refs.isUndoRedoAction, (f) => { app.cambiStoria.push(f); }, B.recuperoDellImport, B.ripresiSuFotoAperta,
+        refs.importAttiviRef, refs.ripristinoInCorsoRef, refs.isUndoRedoAction, ponte ? ponte.imposta('history') : (f) => { app.cambiStoria.push(f); }, B.recuperoDellImport, B.ripresiSuFotoAperta,
         H.portaSegno || ((da, copia) => copia), refs.tagDelleTriggerRef, B.senzaSorgenteDellImport || ((grezzo) => grezzo), refs.lottiSessioneRef, refs.fotoChiuseRef,
         P.sidecarTagFileName, S.testoTxtSulDisco);
     app.refs = refs;

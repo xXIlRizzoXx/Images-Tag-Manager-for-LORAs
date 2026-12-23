@@ -60,7 +60,8 @@ const testi = [
     `const performSave = async (imagesToSave, fraseNonScritte = '', blocca = false) => {
         const savedIds = new Set(imagesToSave.map(i => i.id)), total = imagesToSave.length, failedNames = [], doppie = [];
         let scaricate = 0, svuotate = 0;
-        await scritturaFinta();\n` + tra('        if (savedIds.size > 0) {\n            // ITALIANO: le gemelle', '        return riuscito;\n') + '};',
+        await scritturaFinta();
+        const allineaGemelli = await gemelliDelTxt();\n` + tra('        if (savedIds.size > 0) {\n            // ITALIANO: segnare i file', '        return riuscito;\n') + '};',
     'const handleSaveChanges = async () => performSave(images);',
 ];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;

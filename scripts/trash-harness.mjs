@@ -341,6 +341,9 @@ export const creaApp = (immagini, { api = null, importInCorsoRef = { current: []
     render().effettoTxtImport();
     scarica();
     r.render = render;
+    // ITALIANO: per far passare di qui gli aggiornamenti di un altro banco (vedi `ponte` in import-harness.mjs).
+    // ENGLISH: to send another bench's updates through here (see `ponte` in import-harness.mjs).
+    r.imposta = imposta;
     r.refs = refs;
     r.attendi = async (giri = 5) => { for (let i = 0; i < giri; i++) await new Promise(ok => setTimeout(ok, 0)); };
     // ITALIANO: un'altra azione dell'utente sulle foto (cestinarne una, cambiare dei tag): passa da
