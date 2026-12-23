@@ -386,7 +386,8 @@ export const portaSegno = <T extends { tags: string[] }>(da: T, copia: T, segnat
 //   Ctrl+Z non ridarebbe un tag scritto a mano o gia' nel .txt, la regola della trigger tolta a galleria vuota.
 //   Quelle in `sempre` escono in ogni caso: le ha tolte un passo della cronologia, con altre foto in galleria,
 //   e Ctrl+Z le ridà anche a questa foto. Prima, in un dataset riaperto (ohwx gia' nei .txt), cambiando ohwx
-//   in sks lei sola tornava con tutte e due. originalTags non cambia: la foto risulta da salvare. Se i tag non cambiano torna lo
+//   in sks lei sola tornava con tutte e due. Escono anche se non erano in `da`: la trigger puo' essere entrata
+//   nel riquadro dopo lo svuotamento. originalTags non cambia: la foto risulta da salvare. Se i tag non cambiano torna lo
 //   STESSO oggetto; se no la copia ha gia' il suo segno.
 // ENGLISH: The photo with the triggers of the box `a`, starting from those of the box `da` its tags agreed
 //   with. It serves "Undo the emptying": the photo comes back with the tags of the moment of the emptying,
@@ -398,15 +399,16 @@ export const portaSegno = <T extends { tags: string[] }>(da: T, copia: T, segnat
 //   and Ctrl+Z would not give back a tag typed by hand or already in the .txt, the rule of the trigger removed
 //   with an empty gallery. Those in `sempre` leave in any case: a history step removed them, with other photos
 //   in the gallery, and Ctrl+Z gives them back to this photo too. In a reopened dataset (ohwx already in the
-//   .txt files), changing ohwx into sks, this one alone used to come back with both. originalTags does not change: the photo counts as unsaved. If the
+//   .txt files), changing ohwx into sks, this one alone used to come back with both. They leave even if they were not in `da`:
+//   the trigger may have entered the box after the emptying. originalTags does not change: the photo counts as unsaved. If the
 //   tags do not change the SAME object comes back; otherwise the copy already has its mark.
 export const conRiquadroTrigger = <T extends { id: string; tags: string[]; originalTags?: unknown }>(
     foto: T, da: string[], a: string[], segnati: WeakMap<object, string[]>, txtAllImport: Map<string, unknown>, sempre: string[] = NESSUN_TAG): T => {
-    if (stesseTrigger(da, a)) return foto;
+    const esce = (t: string) => hasTagIgnoringCase(sempre, t) && !hasTagIgnoringCase(a, t);
+    if (stesseTrigger(da, a) && !foto.tags.some(esce)) return foto;
     if (!segnati.has(foto)) segnaTagDelleTrigger([[foto]], [da], da, segnati, txtAllImport);
     const segno = segnati.get(foto) || NESSUN_TAG;
-    const restano = foto.tags.filter(t => hasTagIgnoringCase(a, t) || !hasTagIgnoringCase(da, t)
-        || !(hasTagIgnoringCase(segno, t) || hasTagIgnoringCase(sempre, t)));
+    const restano = foto.tags.filter(t => !esce(t) && (hasTagIgnoringCase(a, t) || !hasTagIgnoringCase(da, t) || !hasTagIgnoringCase(segno, t)));
     const messe = a.filter(t => !hasTagIgnoringCase(da, t) && !hasTagIgnoringCase(restano, t));
     const uniti = uniqueTagsIgnoringCase([...messe, ...restano], a);
     const tags = [...a.filter(t => uniti.includes(t)), ...uniti.filter(t => !a.includes(t))];

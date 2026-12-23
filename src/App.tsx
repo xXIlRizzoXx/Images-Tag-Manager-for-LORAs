@@ -49,7 +49,7 @@ import { BACKUP_KEY_SEP, folderSignature, backupDellImport, recuperoDellImport, 
 import { modificheNonSalvate, fotoDaSalvare, scriviBackupSubito, backupDopoChiusura } from './utils/closeGuard';
 import { isLetterShortcut, isTextEditingWithText } from './utils/shortcuts';
 import { qualityWarningText } from './utils/imageQuality';
-import { useChiusuraSfondo } from './utils/backdropClose';
+import { useChiusuraSfondo, useIgnoraClicDiApertura } from './utils/backdropClose';
 import { avvisoImport } from './utils/importNotice';
 import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger, segnaPassoNuovo, portaSegno, conRiquadroTrigger, triggerTolteNeiPassi, fotoNeiPassi, seguiTxtNeiPassi, type TxtSeguito } from './utils/historyUtils';
 import { hasTagIgnoringCase, uniqueTagsIgnoringCase, countNewTagsIgnoringCase, hasTagsBeyondTriggers, splitTagInput, incollaElencoTag, rilasciaElencoTag, perCercare } from './utils/tagCase';
@@ -746,6 +746,10 @@ export default function App() {
     //          there: selecting a field's text and releasing outside does not close them.
     const chiusuraSfondoTag = useChiusuraSfondo(() => setIsGlobalTagManagerOpen(false));
     const chiusuraSfondoStatistiche = useChiusuraSfondo(() => setIsStatsOpen(false));
+    // ITALIANO: doppio clic sul pulsante che le apre: il secondo clic non deve richiuderle ne' premere cio' che c'e' sotto.
+    // ENGLISH: double click on the button that opens them: the second click must not close them nor press what is beneath.
+    const ignoraAperturaTag = useIgnoraClicDiApertura(isGlobalTagManagerOpen);
+    const ignoraAperturaStatistiche = useIgnoraClicDiApertura(isStatsOpen);
     const [isTagSuggestionsOpen, setIsTagSuggestionsOpen] = useState(false);
     const [customProjectTags, setCustomProjectTags] = useState<string[]>([]);
     const [showSplash, setShowSplash] = useState(true);
@@ -3923,28 +3927,50 @@ export default function App() {
                 const allineate = new Map<string, { foto: any; trigger: string[] }>();
                 const conRiquadro = (riquadro: string[], sempre: string[]) => comeAllora.map((f: any) => {
                     const a = allineate.get(f.id);
-                    return conRiquadroTrigger(a ? a.foto : f, a ? a.trigger : triggerDelleFoto, riquadro, tagDelleTriggerRef.current, txtAllImportRef.current, sempre);
+                    // ITALIANO: una foto presa dal .txt condiviso ha i tag salvati dopo: una trigger entrata e uscita nel frattempo,
+                    //           se nel file c'e', l'utente l'ha riscritta a mano sulla gemella e resta.
+                    // ENGLISH: a photo taken from the shared .txt has the tags saved afterwards: a trigger that came and went meanwhile,
+                    //          if it is in the file, was typed again by hand on the twin and stays.
+                    return conRiquadroTrigger(a ? a.foto : f, a ? a.trigger : triggerDelleFoto, riquadro, tagDelleTriggerRef.current, txtAllImportRef.current,
+                        dalDisco.has(f.id) ? sempre.filter(x => hasTagIgnoringCase(triggerDelleFoto, x)) : sempre);
                 });
                 // ITALIANO: le trigger delle foto che il passo `j`, con il suo `riquadro`, non ha piu' ma un passo
                 //           PRIMA di lui, con delle foto, ha ancora: le ha tolte un passo, quindi escono anche dalle
                 //           foto tornate (Ctrl+Z le ridà). Un cambio a galleria vuota le toglie dai riquadri di tutti
-                //           i passi: li' non si trovano, e decide il segno (vedi conRiquadroTrigger).
+                //           i passi: li' non si trovano, e decide il segno (vedi conRiquadroTrigger). Lo stesso per una
+                //           trigger entrata nel riquadro DOPO lo svuotamento, in un passo che allora non c'era o non
+                //           l'aveva mai avuta: scritta ohwx (gia' nei .txt) e cambiata in sks, la foto tornava con tutte
+                //           e due. Una trigger uscita prima dello svuotamento non conta: se la foto la ha, e' scritta a mano.
                 // ENGLISH: the photos' triggers that step `j`, with its `riquadro`, no longer has but a step BEFORE
                 //          it, with photos, still has: a step removed them, so they leave the returned photos too
                 //          (Ctrl+Z gives them back). A change with an empty gallery takes them out of every step's
-                //          box: there they are not found, and the mark decides (see conRiquadroTrigger).
-                const tolteDaUnPasso = (passi: any[][], j: number, riquadro: string[]) => triggerDelleFoto.filter(x => !hasTagIgnoringCase(riquadro, x)
-                    && passi.some((passo, k) => k < j && passo.length > 0 && hasTagIgnoringCase(triggerHistoryRef.current[k] || [], x)));
+                //          box: there they are not found, and the mark decides (see conRiquadroTrigger). The same for a
+                //          trigger that entered the box AFTER the emptying, in a step that was not there then or had
+                //          never had it: with ohwx (already in the .txt files) typed and changed into sks, the photo came
+                //          back with both. A trigger gone before the emptying does not count: if the photo has it, it was
+                //          typed by hand.
+                const passiDiAllora: string[][] = ultimoSvuotamento.passi || [];
+                const entrateAllora = passiDiAllora[passiDiAllora.length - 1] || [];
+                const tolteDaUnPasso = (passi: any[][], j: number, riquadro: string[]) => uniqueTagsIgnoringCase([...triggerDelleFoto, ...triggerHistoryRef.current.flat()])
+                    .filter(x => !hasTagIgnoringCase(riquadro, x)
+                        && passi.some((passo, k) => k < j && passo.length > 0 && hasTagIgnoringCase(triggerHistoryRef.current[k] || [], x)
+                            && (hasTagIgnoringCase(triggerDelleFoto, x) || !hasTagIgnoringCase(entrateAllora, x) || !passiDiAllora.includes(triggerEntrateRef.current[k]))));
                 // ITALIANO: il caso opposto: i tag che le foto avevano gia' (nel .txt) prima della trigger uguale, e che sono
                 //           usciti con lei prima dello svuotamento (`tolteConLaTrigger`, vedi handleEmptyTrash). In un passo
                 //           PRIMA di quella trigger ci sono ancora: i due riquadri non lo dicono, e Ctrl+Z ridava «ohwx, cat»
                 //           alle altre foto ma lasciava «cat» a queste, da salvare. Rientrano nel posto che hanno nel .txt e
-                //           senza il segno: non li ha messi una trigger. Le foto `allineate` hanno gia' la loro regola.
+                //           senza il segno: non li ha messi una trigger. Con la trigger ancora nel riquadro allo svuotamento
+                //           la foto il tag ce l'ha, ma scritto e messo come la trigger («OHWX» davanti): riprende la grafia
+                //           e il posto di prima. Si sposta solo lui, gli altri tag tengono il loro ordine; se nel .txt non
+                //           c'e' resta dov'e'. Le foto `allineate` hanno gia' la loro regola.
                 // ENGLISH: the opposite case: the tags the photos already had (in the .txt) before the equal trigger, and that
                 //          left with it before the emptying (`tolteConLaTrigger`, see handleEmptyTrash). In a step BEFORE that
                 //          trigger they are still there: the two boxes do not say so, and Ctrl+Z gave "ohwx, cat" back to
                 //          the other photos but left "cat" on these, to be saved. They go back to their place in the .txt
-                //          and with no mark: no trigger put them there. The `allineate` photos already have their own rule.
+                //          and with no mark: no trigger put them there. With the trigger still in the box at the emptying the
+                //          photo does have the tag, but spelled and placed like the trigger ("OHWX" in front): it takes back
+                //          the spelling and the place of before. Only that tag moves, the others keep their order; if it is
+                //          not in the .txt it stays where it is. The `allineate` photos already have their own rule.
                 // ITALIANO: che un passo venga PRIMA di quella trigger lo dice un passo dopo che la ha, oppure triggerEntrateRef:
                 //           con Ctrl+Z e poi una modifica i passi con la trigger sono stati cancellati, e la foto tornava senza
                 //           il tag che ha nel suo .txt, da salvare.
@@ -3958,11 +3984,17 @@ export default function App() {
                     && (!hasTagIgnoringCase(triggerEntrateRef.current[j] || [], x)
                         || passi.some((passo, k) => k > j && passo.length > 0 && hasTagIgnoringCase(triggerHistoryRef.current[k] || [], x))));
                 const ridai = (foto: any[], riquadro: string[], tag: string[]) => (tag.length === 0 ? foto : foto.map((f: any) => {
-                    const suoi = dalDisco.has(f.id) ? [] : (uscite.get(f.id) || []).filter(x => hasTagIgnoringCase(tag, x) && !hasTagIgnoringCase(f.tags, x));
-                    if (suoi.length === 0) return f;
+                    const suoi = dalDisco.has(f.id) ? [] : (uscite.get(f.id) || []).filter(x => hasTagIgnoringCase(tag, x));
                     const letto = txtAllImportRef.current.get(f.id);
-                    const delTxt = (Array.isArray(letto) ? letto as string[] : []).flatMap(x => [...f.tags, ...suoi].filter((y: string) => hasTagIgnoringCase([x], y)));
-                    return portaSegno(f, { ...f, tags: uniqueTagsIgnoringCase([...f.tags.filter((x: string) => hasTagIgnoringCase(riquadro, x)), ...delTxt, ...f.tags, ...suoi]) }, tagDelleTriggerRef.current);
+                    const delTxt: string[] = Array.isArray(letto) ? letto as string[] : [];
+                    const nelTxt = suoi.filter(x => hasTagIgnoringCase(delTxt, x));
+                    const tags = suoi.reduce((elenco: string[], x) => {
+                        if (hasTagIgnoringCase(elenco, x)) return elenco.map(y => (hasTagIgnoringCase([x], y) ? x : y));
+                        const davanti = nelTxt.includes(x) ? [...riquadro, ...delTxt.slice(0, delTxt.findIndex(y => hasTagIgnoringCase([x], y)))] : elenco;
+                        const posto = elenco.reduce((n, y, k) => (hasTagIgnoringCase(davanti, y) ? k + 1 : n), 0);
+                        return [...elenco.slice(0, posto), x, ...elenco.slice(posto)];
+                    }, f.tags.filter((x: string) => !hasTagIgnoringCase(nelTxt, x)));
+                    return tags.every((x, k) => x === f.tags[k]) && tags.length === f.tags.length ? f : portaSegno(f, { ...f, tags }, tagDelleTriggerRef.current);
                 }));
                 const { passi: passiAdesso, indice } = cronologiaRef.current;
                 const tolteAdesso = tolteDaUnPasso(passiAdesso, indice, triggerAdesso);
@@ -4179,6 +4211,11 @@ export default function App() {
         //          history steps that take them back (see annullaSvuotamento).
         const triggerAlloSvuotamento = globalTriggersRef.current;
         const fotoAlloSvuotamento = imagesRef.current;
+        // ITALIANO: i passi fino ad adesso, riconosciuti dal loro elenco in triggerEntrateRef (uno per passo, mai rifatto): dicono
+        //           ad "Annulla lo svuotamento" quali passi, e quali trigger, sono venuti dopo (vedi tolteDaUnPasso).
+        // ENGLISH: the steps up to now, recognised by their list in triggerEntrateRef (one per step, never rebuilt): they tell
+        //          "Undo the emptying" which steps, and which triggers, came afterwards (see tolteDaUnPasso).
+        const passiAlloSvuotamento = triggerEntrateRef.current.slice(0, cronologiaRef.current.indice + 1);
         // ITALIANO: i tag che ogni foto aveva gia' prima della trigger uguale (dataset riaperto): dai passi di adesso, perche'
         //           lo svuotamento toglie le foto anche da li'. Servono ad "Annulla lo svuotamento" (vedi nonAncoraTolte).
         // ENGLISH: the tags every photo already had before the equal trigger (reopened dataset): from the current steps,
@@ -4308,7 +4345,7 @@ export default function App() {
             //          notice) is not ours: the channel skips it. daQuando = when it started: a namesake
             //          deleted BEFORE it is not ours either, and without this it came back in the emptied
             //          photo's place when that one was no longer in the bin.
-            setUltimoSvuotamento({ voci: ripescabili, trigger: triggerAlloSvuotamento, daQuando, finoA: Date.now() });
+            setUltimoSvuotamento({ voci: ripescabili, trigger: triggerAlloSvuotamento, passi: passiAlloSvuotamento, daQuando, finoA: Date.now() });
         }
 
         // ITALIANO: se non e' stata rimossa nemmeno una foto, NON si tocca `images`: `filter` creerebbe
@@ -10378,7 +10415,7 @@ export default function App() {
             </div>
 
             {isGlobalTagManagerOpen && (
-                <div className="fixed inset-0 z-[200] flex justify-end bg-black/60 backdrop-blur-sm animate-in fade-in" {...chiusuraSfondoTag}>
+                <div className="fixed inset-0 z-[200] flex justify-end bg-black/60 backdrop-blur-sm animate-in fade-in" {...chiusuraSfondoTag} onClickCapture={ignoraAperturaTag}>
                     <div className={`w-96 max-w-[90vw] h-full ${isDarkMode ? 'bg-gray-800' : 'bg-white'} shadow-2xl flex flex-col animate-in slide-in-from-right-4`} onClick={e => e.stopPropagation()}>
                         <div className={`p-5 border-b ${isDarkMode ? 'border-gray-700 bg-gray-900' : 'border-gray-200 bg-gray-100'} flex justify-between items-center shrink-0`}>
                             <h2 className={`text-lg font-bold ${isDarkMode ? 'text-gray-200' : 'text-gray-800'} flex items-center gap-2`}><Tag size={20} className="text-indigo-500"/> {t.projectTagManager}</h2>
@@ -10463,7 +10500,7 @@ export default function App() {
             )}
 
             {isStatsOpen && (
-                <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in" {...chiusuraSfondoStatistiche}>
+                <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in" {...chiusuraSfondoStatistiche} onClickCapture={ignoraAperturaStatistiche}>
                     <div className={`w-[90vw] max-w-5xl max-h-[90vh] ${isDarkMode ? 'bg-gray-800' : 'bg-white'} rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95`} onClick={e => e.stopPropagation()}>
                         <div className={`p-6 border-b ${isDarkMode ? 'border-gray-700 bg-gray-900' : 'border-gray-200 bg-gray-50'} flex justify-between items-center shrink-0`}>
                             <h2 className={`text-xl font-bold ${isDarkMode ? 'text-gray-200' : 'text-gray-800'} flex items-center gap-2`}><PieChart size={24} className="text-indigo-500"/> {t.projectStats}</h2>

@@ -30,3 +30,27 @@ export function useChiusuraSfondo(chiudi: () => void) {
     const premuto = useRef(false);
     return gestoriSfondo(premuto, chiudi);
 }
+
+// ITALIANO: doppio clic sul pulsante che apre una finestra: il primo clic la apre, il secondo cadeva su quello che
+//           adesso sta sotto il puntatore (lo sfondo, che la richiudeva subito; un pulsante che toglie i tag senza
+//           chiedere). Da mettere in onClickCapture sullo sfondo: ferma i clic che continuano quello di apertura
+//           (detail 2, 3...) fino al primo clic nuovo (detail 1, o 0 da tastiera), e riparte a ogni apertura.
+//           Niente limite di tempo: in Windows la velocita' del doppio clic si puo' cambiare. E' la regola di
+//           ignoraClicDiApertura in Lightbox.tsx, per le finestre scritte dentro App, dove il ref non riparte da solo.
+// ENGLISH: double click on the button that opens a window: the first click opens it, the second landed on whatever is
+//          now under the pointer (the backdrop, which closed it at once; a button that removes tags without asking).
+//          To be put in onClickCapture on the backdrop: it stops the clicks that continue the opening one
+//          (detail 2, 3...) up to the first new click (detail 1, or 0 from the keyboard), and starts over at every
+//          opening. No time limit: the double-click speed can be changed in Windows. It is the rule of
+//          ignoraClicDiApertura in Lightbox.tsx, for the windows written inside App, where the ref does not start over.
+type EventoClic = { detail: number; stopPropagation(): void; preventDefault(): void };
+
+export function useIgnoraClicDiApertura(aperta: boolean) {
+    const clicNuovo = useRef(false);
+    if (!aperta) clicNuovo.current = false;
+    return (e: EventoClic) => {
+        if (clicNuovo.current || e.detail <= 1) { clicNuovo.current = true; return; }
+        e.stopPropagation();
+        e.preventDefault();
+    };
+}

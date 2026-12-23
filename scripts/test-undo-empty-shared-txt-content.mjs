@@ -141,4 +141,18 @@ console.log('\n--- quello che deve restare com\'era ---');
     dice('a.txt sparito: l\'avviso lo dice', true, r.notifiche.length === 1 && r.notifiche[0][0].includes(t.undoEmptyTxtNotBackOne));
 }
 
+{
+    // ITALIANO: ohwx scritta nel riquadro dopo lo svuotamento e cambiata in sks, poi riscritta a mano su a.jpg e salvata: nel
+    //           file c'e', quindi a.png la tiene (una foto con il .txt suo invece la perde, vedi test-undo-empty-trigger-from-txt).
+    // ENGLISH: ohwx typed in the box after the emptying and changed into sks, then typed again by hand on a.jpg and saved: it is
+    //          in the file, so a.png keeps it (a photo with its own .txt loses it instead, see test-undo-empty-trigger-from-txt).
+    const r = await scenario({ dopo: async (disco, app) => {
+        for (const x of ['ohwx', 'sks']) { app.render().handleGlobalTagsChange([x]); await app.attendi(5); }
+        disco[D + 'a.txt'] = 'sks, ohwx, cat';
+        app.modifica(prev => prev.map(i => ({ ...i, tags: ['sks', 'ohwx', 'cat'], originalTags: ['sks', 'ohwx', 'cat'] })));
+        await app.attendi();
+    } });
+    dice('trigger riscritta a mano sulla gemella e salvata: a.png la tiene, non da salvare', [['sks', 'ohwx', 'cat'], ['sks', 'ohwx', 'cat'], true], statoDi(r.P));
+}
+
 process.exit(esito());

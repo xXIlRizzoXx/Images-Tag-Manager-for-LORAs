@@ -82,6 +82,7 @@ const prova = async ({ nelTxt = OC, prima, inMezzo = [], soloA = false }) => {
 };
 const trigger = (...tt) => (app) => app.render().handleGlobalTagsChange(tt);
 const annulla = (app) => app.render().handleUndo();
+const rifai = (app) => app.render().handleRedo();
 const conTag = (id, tags) => (app) => app.modifica(prev => prev.map(i => (i.id === id ? { ...i, tags } : i)));
 const cestina = (app) => app.cestina('a');
 const diversi = (r) => [r.tornata, ...r.indietro, ...r.avanti].filter(([, a, d]) => JSON.stringify(a) !== JSON.stringify(d));
@@ -184,6 +185,65 @@ console.log('\n--- una grafia corretta a mano prima della trigger resta quella d
     const correggi = (app) => app.modifica(prev => prev.map(i => ({ ...i, tags: ['ohwx', 'Cat'] })));
     const r = await prova({ prima: [correggi, cestina, trigger('ohwx'), trigger()], inMezzo: [annulla, annulla] });
     dice('tornata a prima della trigger: «ohwx, Cat» come d', [[], ['ohwx', 'Cat'], ['ohwx', 'Cat'], true], r.tornata);
+}
+
+console.log('\n--- la trigger scritta DOPO lo svuotamento, e poi cambiata o tolta ---');
+{
+    // ITALIANO: a tornava con «sks, ohwx, cat» (o con «ohwx, cat»), e d no: due trigger nel suo .txt al Salva.
+    // ENGLISH: a came back with "sks, ohwx, cat" (or with "ohwx, cat") and d did not: two triggers in its .txt on Save.
+    for (const [nome, prima, inMezzo, attesa] of [
+        ['cambiata in sks', [cestina], [trigger('ohwx'), trigger('sks')], [['sks'], ['sks', 'cat'], ['sks', 'cat'], true]],
+        ['tolta', [cestina], [trigger('ohwx'), trigger()], [[], C, C, true]],
+        ['con zzz gia\' nel riquadro, aggiunta e tolta', [trigger('zzz'), cestina], [trigger('zzz', 'ohwx'), trigger('zzz')], [['zzz'], ['zzz', 'cat'], ['zzz', 'cat'], true]],
+        ['scritta OHWX e tolta', [cestina], [trigger('OHWX'), trigger()], [[], C, C, true]],
+        ['cambiata in sks, poi Ctrl+Z', [cestina], [trigger('ohwx'), trigger('sks'), annulla], [['ohwx'], OC, OC, false]],
+        ['cambiata in sks, poi Ctrl+Z fino a prima', [cestina], [trigger('ohwx'), trigger('sks'), annulla, annulla], PRIMA_DELLA_TRIGGER],
+        ['scritta e tolta prima dello svuotamento, Ctrl+Z, e rifatta dopo', [cestina, trigger('ohwx'), trigger(), annulla, annulla], [rifai, rifai], [[], C, C, true]],
+        ['scritta e tenuta', [cestina], [trigger('ohwx')], [['ohwx'], OC, OC, false]],
+        ['mai scritta', [cestina], [trigger('sks'), trigger()], PRIMA_DELLA_TRIGGER],
+    ]) {
+        const r = await prova({ prima, inMezzo });
+        dice(`${nome}: tornata come d`, attesa, r.tornata);
+        dice('...e a e d uguali dopo ogni Ctrl+Z e Ctrl+Shift+Z', [], diversi(r));
+    }
+
+    // ITALIANO: una trigger tolta PRIMA dello svuotamento e riscritta a mano sulle foto e' un tag come gli altri: resta.
+    //           Esce solo se dopo lo svuotamento la trigger torna nel riquadro e ne riesce, come succede a d.
+    // ENGLISH: a trigger removed BEFORE the emptying and typed again on the photos by hand is an ordinary tag: it stays.
+    //          It leaves only if after the emptying the trigger enters the box again and leaves it, as happens to d.
+    const aMano = (app) => app.modifica(prev => prev.map(i => ({ ...i, tags: ['cat', 'ohwx'] })));
+    const mano = [trigger('ohwx'), trigger(), aMano, cestina];
+    const altra = conTag('d', ['cat', 'ohwx', 'dog']);
+    const m = await prova({ prima: mano });
+    dice('tolta prima e riscritta a mano: resta', ['cat', 'ohwx'], m.tornata[1]);
+    const n = await prova({ prima: mano, inMezzo: [annulla, altra] });
+    dice('...anche con Ctrl+Z e una modifica prima di annullare lo svuotamento', ['cat', 'ohwx'], n.tornata[1]);
+    const o = await prova({ prima: mano, inMezzo: Array.from({ length: 55 }, (_, k) => conTag('d', ['cat', 'n' + k])), soloA: true });
+    dice('...e con 55 modifiche', ['cat', 'ohwx'], o.tornata[1]);
+    const q = await prova({ prima: mano, inMezzo: [trigger('ohwx'), trigger()] });
+    dice('rimessa nel riquadro e tolta dopo lo svuotamento: esce come da d', [[], C, C, true], q.tornata);
+    const s = await prova({ prima: mano, inMezzo: [...Array.from({ length: 55 }, (_, k) => conTag('d', ['cat', 'ohwx', 'n' + k])), trigger('ohwx'), trigger('sks')] });
+    dice('...anche dopo 55 modifiche', ['sks', 'cat'], s.tornata[1]);
+}
+
+console.log('\n--- la trigger ancora nel riquadro allo svuotamento, poi Ctrl+Z oltre: grafia e posto di prima ---');
+{
+    // ITALIANO: il tag c'e' ancora, ma scritto e messo come la trigger: a restava «OHWX, cat», da salvare.
+    // ENGLISH: the tag is still there, but spelled and placed like the trigger: a stayed "OHWX, cat", to be saved.
+    for (const [nelTxt, tt] of [[OC, ['OHWX']], [['cat', 'ohwx'], ['ohwx']], [['cat', 'Ohwx', 'dog'], ['OHWX']], [['cat', 'ohwx', 'sks'], ['SKS', 'OHWX']]]) {
+        const r = await prova({ nelTxt, prima: [trigger(...tt), cestina] });
+        const nome = `.txt «${nelTxt.join(', ')}», trigger «${tt.join(', ')}»`;
+        dice(`${nome}: tornata con la trigger davanti`, r.tornata[2], r.tornata[1]);
+        dice('...prima della trigger e\' come il .txt, non da salvare', [[], nelTxt, nelTxt, false], r.indietro[r.indietro.length - 1]);
+        dice('...e a e d uguali dopo ogni Ctrl+Z e Ctrl+Shift+Z', [], diversi(r));
+    }
+    // ITALIANO: si sposta solo quel tag: gli altri tengono l'ordine che l'utente ha dato loro a mano.
+    // ENGLISH: only that tag moves: the others keep the order the user gave them by hand.
+    const ordina = (app) => app.modifica(prev => prev.map(i => ({ ...i, tags: ['ohwx', 'dog', 'cat'] })));
+    for (const tt of ['ohwx', 'OHWX']) {
+        const r = await prova({ nelTxt: ['ohwx', 'cat', 'dog'], prima: [ordina, trigger(tt), cestina] });
+        dice(`ordine cambiato a mano, trigger «${tt}»: Ctrl+Z ridà «ohwx, dog, cat» come a d`, [[], ['ohwx', 'dog', 'cat'], ['ohwx', 'dog', 'cat'], true], r.indietro.find(([g]) => g.length === 0));
+    }
 }
 
 process.exit(esito());
