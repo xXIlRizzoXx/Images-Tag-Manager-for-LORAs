@@ -205,4 +205,59 @@ console.log('\n--- quello che NON deve cambiare ---');
     dice('...e le loro modifiche tornano', ['', '', 'red', 'red'], tutte(s));
 }
 
+// ITALIANO: una foto gia' aperta che NON riprende la sua voce (nel cestino del programma, o ritoccata) non e' stata ne'
+//           recuperata ne' scartata: la sua voce resta nella copia. Prima usciva con la sorgente intera, senza dirlo.
+// ENGLISH: a photo already open that does NOT take its entry back (in the program's trash, or retouched) was neither
+//          recovered nor discarded: its entry stays in the backup. It used to leave with the whole source, silently.
+console.log('\n--- una foto nel cestino o ritoccata non decide la sua voce ---');
+const conUnaSaltata = async (toccate, cosa, ultima = [2, 3]) => {
+    const s = creaSessioni();
+    await s.apri(sciolte(nomi(2, 3))); s.tagga(nomi(...toccate), 'red');
+    s.crollo();
+    await s.apri(sciolte(nomi(1, 2)));
+    cosa(s);
+    return [s, await s.apri(sciolte(nomi(...ultima)))];
+};
+const vecchia = (s) => s.sorgenti().filter(([f]) => f === '|2|2.png|3.png').flatMap(([, k]) => k.map(x => x.slice(-5)));
+{
+    const [s, annunci] = await conUnaSaltata([2], x => x.cestina('F/2.png'));
+    dice('modifica sulla 2, che e\' nel cestino: annunciata, poi senza casella', [1, null], annunci);
+    dice('...la voce della 2 resta nella copia', ['2.png'], vecchia(s));
+    s.cestina('F/2.png', false); s.crollo();
+    dice('...e in un\'altra sessione torna', [[1], ['red', '']], [await s.apri(sciolte(nomi(2, 3))), tagDi(s, 2, 3)]);
+}
+{
+    const [s, annunci] = await conUnaSaltata([2, 3], x => x.cestina('F/2.png'));
+    dice('modifiche su 2 e 3, la 2 nel cestino: torna solo la 3', [[2, 1], ['', 'red']], [annunci, tagDi(s, 2, 3)]);
+    dice('...della sorgente vecchia resta solo la voce della 2, la 3 e\' sotto il lotto nuovo', [['2.png'], 2], [vecchia(s), inCopia(s)]);
+    s.salvate();
+    dice('...e dopo Salva resta solo quella della 2', ['2.png'], s.sorgenti().flatMap(([, k]) => k.map(x => x.slice(-5))));
+}
+{
+    const [s] = await conUnaSaltata([2, 3], x => x.tagga(['F/2.png'], 'mia'));
+    dice('la 2 ritoccata a mano: resta com\'e\', e la sua voce vecchia non sparisce', [['mia', 'red'], ['2.png']], [tagDi(s, 2, 3), vecchia(s)]);
+}
+{
+    // ITALIANO: la 2 nel cestino, la 3 recuperata: la 3 resta anche sotto la cartella intera (F), mai riaperta.
+    // ENGLISH: 2 in the trash, 3 recovered: 3 stays under the whole folder (F) too, never reopened.
+    const DISCO = nomi(2, 3, 4), s = creaSessioni();
+    await s.apri(sciolte(nomi(2, 3))); await s.apri(cartella('F', DISCO)); s.tagga(nomi(2, 3), 'red');
+    s.crollo();
+    await s.apri(sciolte(nomi(1, 2))); s.cestina('F/2.png'); await s.apri(sciolte(nomi(2, 3)));
+    s.crollo();
+    dice('un altro crollo: dalla cartella intera tornano tutte e due', [[2], ['red', 'red']], [await s.apri(cartella('F', DISCO)), tagDi(s, 2, 3)]);
+}
+{
+    // ITALIANO: la 2 e' gia' stata recuperata in questa sessione (dalla cartella F): la sua voce e' decisa.
+    // ENGLISH: 2 was already recovered in this session (from folder F): its entry is decided.
+    const s = creaSessioni(), DISCO = nomi(2, 3);
+    await s.apri(cartella('F', DISCO)); await s.apri(sciolte(nomi(2, 3, 4))); s.tagga(nomi(2), 'red');
+    s.crollo();
+    await s.apri(cartella('F', DISCO));
+    dice('premessa: la 2 e\' tornata', ['red', ''], tagDi(s, 2, 3));
+    await s.apri(sciolte(nomi(2, 3, 4)));
+    s.salvate();
+    dice('gia\' recuperata, poi salvata: la copia e\' vuota', [], s.sorgenti());
+}
+
 process.exit(esito());

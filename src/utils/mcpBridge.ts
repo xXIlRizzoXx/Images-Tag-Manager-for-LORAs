@@ -129,6 +129,17 @@ const stessiSenzaOrdine = (a: string[], b: string[]) => stessi([...a].sort(), [.
 // ENGLISH: toLowerCase, not toLocaleLowerCase, like chiave in tagCase.ts: with Windows in Turkish or
 //          Azeri the capital I would become a dotless i and "Indoor" would no longer be "indoor".
 const minuscolo = (s: string) => s.toLowerCase();
+// ITALIANO: per confrontare un tag dell'AI con uno della foto o del riquadro non contano nemmeno gli spazi interni:
+//           pulisciTag li riduce a uno, mentre un .txt con «long  hair» (due spazi, o lo spazio unificatore del
+//           web) si tiene com'e'. Prima l'AI non trovava e non toglieva il tag appena letto, e add_tags ne metteva
+//           un quasi doppione. Solo per confrontare: la grafia presente non cambia (la uniforma set_tags). Non per
+//           haTag, che deve distinguere le grafie.
+// ENGLISH: to compare a tag of the AI with one of the photo or of the box inner spaces do not count either:
+//          pulisciTag reduces them to one, while a .txt with "long  hair" (two spaces, or the web's no-break
+//          space) is kept as it is. The AI could not find nor remove the tag it had just read, and add_tags put
+//          in a near duplicate. For comparing only: the spelling there does not change (set_tags evens it out).
+//          Not for haTag, which must tell the spellings apart.
+const chiaveTag = (s: string) => minuscolo(s.replace(/\s+/g, ' ').trim());
 // ITALIANO: cosa ha cambiato l'AI in una foto, chiamata dopo chiamata, per l'avviso "non ancora salvati"
 //           (vedi mcpCambiateRef in App.tsx): i tag messi e quelli tolti, con la grafia esatta. Un tag che
 //           l'AI mette e poi toglie (o il contrario) resta come la prima volta: cosi' vale anche dopo
@@ -181,12 +192,15 @@ export const eseguiStrumentoMcp = async (strumento: string, argomenti: Record<st
     const visibili = ctx.foto().filter(f => !f.isTrashed);
     const trigger = ctx.trigger();
     const perId = new Map(visibili.map(f => [f.id, f] as const));
+    // ITALIANO: la trigger del riquadro che corrisponde a `p`: prima quella con gli stessi spazi, poi senza badarci.
+    // ENGLISH: the box's trigger matching `p`: first the one with the same spaces, then regardless of them.
+    const nelRiquadro = (p: string) => trigger.find(t => minuscolo(t) === minuscolo(p)) ?? trigger.find(t => chiaveTag(t) === chiaveTag(p));
 
     if (strumento === 'list_photos') {
-        const richiesti = pulisciTag(args.tags).map(minuscolo);
+        const richiesti = pulisciTag(args.tags).map(chiaveTag);
         const soloSenza = args.untagged_only === true;
         const scelte = visibili.filter(f => {
-            const tag = f.tags.map(minuscolo);
+            const tag = f.tags.map(chiaveTag);
             if (richiesti.some(r => !tag.includes(r))) return false;
             // ITALIANO: "senza tag" = nessun tag oltre alle trigger word (che hanno tutte). Una foto il cui
             //           .txt non si e' potuto leggere all'import non conta come senza tag, come per "Salta foto
@@ -244,7 +258,9 @@ export const eseguiStrumentoMcp = async (strumento: string, argomenti: Record<st
         // ITALIANO: senza doppioni: con ["a","a"] la risposta contava due foto ("unchanged" 1, not_found ripetuto).
         // ENGLISH: without duplicates: with ["a","a"] the answer counted two photos ("unchanged" 1, repeated not_found).
         const ids = [...new Set(strumento === 'set_tags' ? elencoId([args.id]) : elencoId(args.ids))];
-        const tags = pulisciTag(args.tags);
+        // ITALIANO: una trigger del riquadro prende la grafia del riquadro, o la foto avrebbe «my  trigger» e «my trigger».
+        // ENGLISH: a trigger of the box takes the box's spelling, or the photo would have "my  trigger" and "my trigger".
+        const tags = pulisciTag(args.tags).map(tg => nelRiquadro(tg) ?? tg);
         if (ids.length === 0) return { errore: 'No photo id given.' };
         if (strumento !== 'set_tags' && tags.length === 0) return { errore: 'No tag given.' };
         const nonTrovate = ids.filter(id => !perId.has(id));
@@ -259,11 +275,12 @@ export const eseguiStrumentoMcp = async (strumento: string, argomenti: Record<st
                 // ENGLISH: the trigger words the photo has stay even if the AI does not repeat them.
                 prossimi = [...f.tags.filter(t => trigger.includes(t)), ...tags];
             } else if (strumento === 'add_tags') {
-                prossimi = [...f.tags, ...tags];
+                const presenti = new Set(f.tags.map(chiaveTag));
+                prossimi = [...f.tags, ...tags.filter(tg => !presenti.has(chiaveTag(tg)))];
             } else {
-                const via = new Set(tags.map(minuscolo));
+                const via = new Set(tags.map(chiaveTag));
                 prossimi = f.tags.filter(t => {
-                    if (!via.has(minuscolo(t))) return true;
+                    if (!via.has(chiaveTag(t))) return true;
                     if (trigger.includes(t)) { triggerNonTolte.add(t); return true; }
                     return false;
                 });
@@ -302,10 +319,12 @@ export const eseguiStrumentoMcp = async (strumento: string, argomenti: Record<st
         if (parole.length === 0) return { errore: 'No trigger word given.' };
         if (!ctx.applicaTrigger) return { errore: 'This version of Images Tag Manager cannot change the trigger words.' };
         const aggiungi = strumento === 'add_trigger_words';
-        const nelRiquadro = (p: string) => trigger.find(t => minuscolo(t) === minuscolo(p));
-        const toccate = parole.map(nelRiquadro).filter((t): t is string => t !== undefined);
+        // ITALIANO: tutte le grafie della stessa trigger: togliendone una sola l'altra resterebbe nel riquadro.
+        // ENGLISH: every spelling of the same trigger: removing just one would leave the other in the box.
+        const toccate = parole.flatMap(p => trigger.filter(t => chiaveTag(t) === chiaveTag(p)));
+        const mancanti = parole.filter(p => nelRiquadro(p) === undefined);
         const nuove = aggiungi
-            ? [...trigger, ...parole.filter(p => nelRiquadro(p) === undefined)]
+            ? [...trigger, ...mancanti]
             : trigger.filter(t => !toccate.includes(t));
         // ITALIANO: le foto aperte da contare e quelle nel cestino cambiate: il riquadro cambia anche quelle
         //           nel cestino, e allora c'e' anche un passo di Ctrl+Z; senza nessuna foto, no.
@@ -330,8 +349,8 @@ export const eseguiStrumentoMcp = async (strumento: string, argomenti: Record<st
             risultato: {
                 trigger_words: ctx.trigger(),
                 ...(aggiungi
-                    ? { added: parole.filter(p => nelRiquadro(p) === undefined), ...(toccate.length ? { already_present: toccate } : {}) }
-                    : { removed: toccate, ...(toccate.length < parole.length ? { not_found: parole.filter(p => nelRiquadro(p) === undefined) } : {}) }),
+                    ? { added: mancanti, ...(toccate.length ? { already_present: toccate } : {}) }
+                    : { removed: toccate, ...(mancanti.length ? { not_found: mancanti } : {}) }),
                 photos_changed: esito.cambiate.length,
                 ...(esito.cestino ? { trashed_photos_changed: esito.cestino } : {}),
                 ...(txtNonLetti.length ? { txt_unreadable: txtNonLetti } : {}),

@@ -132,4 +132,34 @@ console.log('\n--- quello che NON deve cambiare ---');
     dice('...e un suo Salva non li toglie', [0, 'cat, hat, red,'], [p.domande, p.disco.get('a.txt')]);
 }
 
+// ITALIANO: a.png e a.jpg con lo stesso a.txt, a.png svuotata dal cestino: non e' piu' ne' in galleria ne' nei passi, e a
+//           fine Salva nessuno cercava le sue gemelle. a.jpg restava coi tag vecchi e «Nessuna modifica da salvare».
+// ENGLISH: a.png and a.jpg sharing a.txt, a.png emptied from the trash: it is no longer in the gallery nor in the steps,
+//          and at the end of the Save nobody looked for its twins. a.jpg kept the old tags and "No changes to save".
+for (const durante of [true, false]) {
+    console.log(`\n--- gemelle, a.png svuotata ${durante ? 'DURANTE' : 'dopo'} il Salva che l'ha scritta ---`);
+    const p = await prepara('a.png', 'a.jpg', 'b.png');
+    await p.metti('a.png', 'cat', 'dog'); await p.metti('b.png', 'cat', 'dog');
+    const finisci = await p.salvaFermo('b.txt');
+    if (durante) { await p.svuota('a.png'); await finisci(); } else { await finisci(); await p.svuota('a.png'); }
+    dice('a.jpg segue il .txt scritto', ['cat, dog,', [['cat', 'dog'], ['cat', 'dog']]], [p.disco.get('a.txt'), p.vedi('a.jpg')]);
+    if (durante) dice('...anche in ogni passo della cronologia', [], p.app.stato.history.flat().filter(f => f.id === 'a.jpg' && f.tags.join() !== 'cat,dog').map(f => f.tags));
+    dice('...e non c\'e\' niente da salvare', [t.noChanges, 0], [await p.salva(), p.domande]);
+    // ITALIANO: a.jpg risalvata senza «dog», poi a.png torna: deve dire quello che c'e' nel .txt.
+    // ENGLISH: a.jpg saved again without "dog", then a.png comes back: it must say what the .txt holds.
+    await p.metti('a.jpg', 'cat'); await p.salva();
+    await p.annullaSvuotamento();
+    dice('...tolto «dog» da a.jpg e salvato, a.png torna con i tag del .txt', ['cat,', [['cat'], ['cat']]], [p.disco.get('a.txt'), p.vedi('a.png')]);
+}
+{
+    // ITALIANO: a.jpg con modifiche sue, fatte durante il Salva: restano sopra quelle scritte.
+    // ENGLISH: a.jpg with edits of its own, made during the Save: they stay on top of the written ones.
+    const p = await prepara('a.png', 'a.jpg', 'b.png');
+    await p.metti('a.png', 'cat', 'dog'); await p.metti('b.png', 'cat', 'dog');
+    const finisci = await p.salvaFermo('b.txt');
+    await p.metti('a.jpg', 'cat', 'hat'); await p.svuota('a.png'); await finisci();
+    const [tag, disco] = p.vedi('a.jpg');
+    dice('una modifica di a.jpg fatta intanto resta, sopra i tag scritti', [['cat', 'dog', 'hat'], ['cat', 'dog']], [[...tag].sort(), disco]);
+}
+
 process.exit(esito());

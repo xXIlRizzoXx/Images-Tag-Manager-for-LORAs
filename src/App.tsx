@@ -2371,16 +2371,22 @@ export default function App() {
                 applicaTrigger: (nuove) => {
                     const tagPrima = new Map(imagesRef.current.map(img => [img.id, img.tags as string[]]));
                     handleGlobalTagsChange(nuove, globalTriggersRef.current);
+                    // ITALIANO: `nuovi` ha anche le foto nel cestino: l'avviso le conta quando Ripristina le rimette (vedi
+                    //           mcpAvvisoRef). Prima restavano fuori, e l'avviso diceva una foto in meno.
+                    // ENGLISH: `nuovi` holds the photos in the trash too: the notice counts them once Restore puts them
+                    //          back (see mcpAvvisoRef). They used to stay out, and the notice said one photo less.
                     const nuovi = new Map<string, string[]>();
+                    const cambiate: string[] = [];
                     let cestino = 0;
                     imagesRef.current.forEach(img => {
                         const prima = tagPrima.get(img.id);
                         if (!prima || (prima.length === img.tags.length && prima.every((tg, i) => tg === img.tags[i]))) return;
+                        nuovi.set(img.id, img.tags);
                         if (img.isTrashed) cestino++;
-                        else nuovi.set(img.id, img.tags);
+                        else cambiate.push(img.id);
                     });
                     ricordaCambiate(tagPrima, nuovi);
-                    return { cambiate: [...nuovi.keys()], cestino };
+                    return { cambiate, cestino };
                 },
                 // ITALIANO: la foto com'e' adesso sul disco, non l'istantanea dell'import (vedi fileDiAdesso).
                 // ENGLISH: the photo as it is on disk now, not the import snapshot (see fileDiAdesso).
@@ -3706,6 +3712,13 @@ export default function App() {
             //          notice talked about files "not taken back" that were never there.
             const dalDisco = new Map<string, string[]>();
             const daControllare = tornate.filter((v: any) => v.txtCondiviso && !v.txtPath && Array.isArray(v.img.tags));
+            // ITALIANO: il ricordo del disco di ADESSO (discoNotoRef, vedi comeAllora): un Salva finito dopo lo svuotamento puo'
+            //           aver scritto altro. Col ricordo di allora il .txt risalvato dall'altra foto sembrava lo stesso,
+            //           e la foto tornava «salvata» con tag che il .txt non ha.
+            // ENGLISH: the record of the disk as it is NOW (discoNotoRef, see comeAllora): a Save that ended after the
+            //          emptying may have written something else. With the record of then, the .txt saved again by the other
+            //          photo looked the same, and the photo came back "saved" with tags the .txt does not have.
+            const discoAdesso = (img: any): string[] => withLiveOriginalTags([img], discoNotoRef.current)[0].originalTags || [];
             const txtDaRiprendere = (v: any) => v.img.tags.length > 0 && ((v.img.originalTags || []).length > 0 || !!v.img.baseTxtNonLetto);
             if (daControllare.length > 0 && typeof apiLocale.readSidecarTags === 'function') {
                 const chiave = (p: string) => String(p || '').replace(/\//g, '\\').toLowerCase();
@@ -3719,7 +3732,7 @@ export default function App() {
                         if (!s) { if (txtDaRiprendere(v)) segnaSenzaTesto(v); return; }
                         if (s.skipped || typeof s.content !== 'string') return;
                         const sulDisco = parseSidecarText(s.content).tags;
-                        if (JSON.stringify(sulDisco) !== JSON.stringify(v.img.originalTags || [])) dalDisco.set(v.img.id, sulDisco);
+                        if (JSON.stringify(sulDisco) !== JSON.stringify(discoAdesso(v.img))) dalDisco.set(v.img.id, sulDisco);
                     });
                 } catch (err) {
                     console.warn('[Cestino] Non so se il .txt condiviso c\'e\' ancora: le foto restano da salvare.', err);
@@ -3771,7 +3784,7 @@ export default function App() {
                 //          already written the .txt may have ended after the emptying. The photo used to come back with the
                 //          old record, and a tag removed afterwards stayed in the .txt with "No changes to save".
                 const comeAllora = tornate.map((v: any) => portaSegno(v.img, senzaTesto.has(v.img.id) ? { ...v.img, isTrashed: true, originalTags: [] }
-                    : dalDisco.has(v.img.id) ? { ...v.img, ...tagDopoEditor(v.img.tags, v.img.originalTags || [], dalDisco.get(v.img.id) || [], globalTriggersRef.current, v.img.baseTxtNonLetto), isTrashed: true }
+                    : dalDisco.has(v.img.id) ? { ...v.img, ...tagDopoEditor(v.img.tags, discoAdesso(v.img), dalDisco.get(v.img.id) || [], globalTriggersRef.current, v.img.baseTxtNonLetto), isTrashed: true }
                     : { ...withLiveOriginalTags([v.img], discoNotoRef.current)[0], isTrashed: true }, tagDelleTriggerRef.current));
                 // ITALIANO: e in galleria entrano con le trigger del riquadro di ADESSO (vedi conRiquadroTrigger):
                 //           `triggerDelleFoto` = il riquadro che quelle foto portano, cioe' quello del momento dello
@@ -4690,22 +4703,19 @@ export default function App() {
                 //          photos than the summary. Same source as processImportData (same keys and fingerprint).
                 const aperteConId = aperteRecupero.filter(v => v.id);
                 const b = recuperoNuove ? backupDellImport(grezzo, importFolder, folderSignature(importFolder, immaginiCon(aperteRecupero).map(f => String(f.name || ''))), chiaviCon(aperteRecupero)) : null;
-                if (b) {
+                if (b && recuperaBackup === false) {
                     // ITALIANO: il lotto che nasce puo' avere un'altra impronta (la sorgente trovata con le sole foto di questa
                     //           scelta), e la stessa modifica puo' stare anche sotto la sottocartella: la sorgente vecchia
                     //           restava, e le modifiche scartate tornavano in un'altra sessione. Con la casella tolta
-                    //           escono le voci di queste foto, da ogni sorgente; altrimenti la sorgente intera, solo se
-                    //           non ha voci di foto che questa scelta non riprende (altre foto, o ancora in arrivo).
+                    //           escono le voci di queste foto, da ogni sorgente (con la casella si decide piu' sotto).
                     // ENGLISH: the batch coming in may have another fingerprint (the source found with this choice's photos
                     //          alone), and the same edit may sit under the subfolder too: the old source stayed, and the
                     //          discarded edits came back in another session. With the box unticked the entries of these
-                    //          photos leave, from every source; otherwise the whole source, only when it has no
-                    //          entries of photos this choice does not take back (other photos, or still on their way in).
-                    const scarta = recuperaBackup === false;
-                    const queste = new Set([...chiaviCon(aperteRecupero), ...(scarta ? aperteRecupero.map(v => v.chiave) : [])]);
-                    if (scarta) decise.push(...Object.entries(b.voci).filter(([k, v]) => queste.has(k) && v && v.da).map(([, v]) => String(v.da)));
-                    else if (b.lotto && Object.keys(b.voci).every(k => queste.has(k))) decise.push(b.lotto);
+                    //          photos leave, from every source (with the box ticked it is decided further down).
+                    const queste = new Set([...chiaviCon(aperteRecupero), ...aperteRecupero.map(v => v.chiave)]);
+                    decise.push(...Object.entries(b.voci).filter(([k, v]) => queste.has(k) && v && v.da).map(([, v]) => String(v.da)));
                 }
+                const nonDecise = new Set<string>();
                 if (recuperoNuove && aperteConId.length > 0) {
                     const vive = new Map(imagesRef.current.map((img: any) => [String(img.id), img]));
                     const triggerAdesso = globalTriggersRef.current;
@@ -4713,6 +4723,27 @@ export default function App() {
                         && !ripresiSuFotoAperta(b.voci[v.chiave], vive.get(v.id), triggerAdesso)).map(v => v.chiave));
                     const n = recuperoNuove.n - saltate.size;
                     recuperoNuove = n > 0 ? { ...recuperoNuove, n } : null;
+                    // ITALIANO: una foto saltata non ha deciso la sua voce (e' nel cestino, o ha modifiche sue), a meno che
+                    //           non l'abbia gia' ripresa in questa sessione: allora la porta il suo lotto.
+                    // ENGLISH: a skipped photo did not decide its entry (it is in the trash, or has edits of its own), unless
+                    //          it already took it back in this session: then its own batch carries it.
+                    if (b) for (const v of aperteConId) {
+                        const img = vive.get(v.id);
+                        if (saltate.has(v.chiave) && (!img || img.isTrashed || String(img.origineCopia || '') !== String(b.voci[v.chiave].da || ''))) nonDecise.add(v.chiave);
+                    }
+                }
+                // ITALIANO: con la casella la sorgente vecchia esce intera solo se non ha voci di foto che questa scelta non
+                //           riprende (altre foto, o ancora in arrivo) e nessuna foto e' stata saltata. Se qualcuna lo e',
+                //           escono solo le voci riprese, e solo da qui: sotto le altre cartelle restano finche' non si
+                //           salva. Prima usciva intera, e la modifica di una foto nel cestino si perdeva in silenzio.
+                // ENGLISH: with the box ticked the old source leaves whole only when it has no entries of photos this choice
+                //          does not take back (other photos, or still on their way in) and no photo was skipped. When one
+                //          was, only the entries taken back leave, and only from here: under the other folders they stay
+                //          until saved. It used to leave whole, and the edit of a photo in the trash was silently lost.
+                if (b && b.lotto && recuperaBackup !== false) {
+                    const queste = new Set(chiaviCon(aperteRecupero)), chiavi = Object.keys(b.voci);
+                    if (nonDecise.size > 0) decise.push(...chiavi.filter(k => queste.has(k) && !nonDecise.has(k)).map(k => b.lotto + BACKUP_KEY_SEP + BACKUP_KEY_SEP + k));
+                    else if (chiavi.every(k => queste.has(k))) decise.push(b.lotto);
                 }
             } catch (_) { recuperoNuove = null; decise.length = 0; }
             // ITALIANO: il riepilogo al clic contava tutte le foto della cartella, anche quelle gia' aperte
@@ -6106,7 +6137,13 @@ export default function App() {
     //          count as modified after the import) keeps them on top of the file written, with the
     //          tag file editor's rule (tagDopoEditor). It used to be skipped: the next Save, made on
     //          it, rewrote a.txt without "dog" with the green notice, and a.png synced to that file.
-    const gemelliDelTxt = async (scritte: { id: string; tags: string[] }[]): Promise<() => void> => {
+    // ITALIANO: `foto` = la foto com'era al clic su Salva. Svuotata dal cestino mentre si salvava, non e' piu' ne' in
+    //           galleria ne' nei passi: prima nessuno cercava le sue gemelle, che restavano coi tag vecchi e
+    //           «Nessuna modifica da salvare».
+    // ENGLISH: `foto` = the photo as it was at the click on Save. Emptied from the trash while saving, it is no longer in
+    //          the gallery nor in the steps: nobody used to look for its twins, which kept the old tags and "No
+    //          changes to save".
+    const gemelliDelTxt = async (scritte: { id: string; tags: string[]; foto?: { id: string } }[]): Promise<() => void> => {
         const tutte = imagesRef.current;
         const api = (window as any).electronAPI;
         const nomeTxt = (img: any) => sidecarTagFileName(img.file.name).toLowerCase();
@@ -6149,8 +6186,9 @@ export default function App() {
             const insieme = [...tutte, ...fuori];
             const perNome = new Map<string, { foto: any; tags: string[] }[]>();
             for (const s of scritte) {
-                const foto = insieme.find(i => i.id === s.id);
+                const viva = insieme.find(i => i.id === s.id), foto = viva || s.foto;
                 if (!foto) continue;
+                if (!viva) idFuori.add(s.id);
                 const k = nomeTxt(foto);
                 perNome.set(k, [...(perNome.get(k) || []), { foto, tags: s.tags }]);
             }
@@ -6618,7 +6656,7 @@ export default function App() {
         if (savedIds.size > 0) {
             // ITALIANO: le gemelle seguono il .txt scritto, con sopra le loro modifiche (vedi gemelliDelTxt).
             // ENGLISH: the twins follow the .txt written, with their own edits on top (see gemelliDelTxt).
-            const allineaGemelli = await gemelliDelTxt(imagesToSave.filter(s => savedIds.has(s.id)).map(s => ({ id: s.id, tags: s.tags })));
+            const allineaGemelli = await gemelliDelTxt(imagesToSave.filter(s => savedIds.has(s.id)).map(s => ({ id: s.id, tags: s.tags, foto: s })));
             // ITALIANO: segnare i file come salvati non e' un'azione dell'utente: non diventa un
             //           passo della cronologia (Ctrl+Z non tocca originalTags, vedi
             //           withLiveOriginalTags). Prima lo era: il primo Ctrl+Z dopo "Salva" diceva
@@ -10165,11 +10203,14 @@ export default function App() {
                                 const singletonCount = usageValues.filter(c => c === 1).length;
                                 const maxUsage = usageValues.length > 0 ? Math.max(...usageValues) : 0;
 
+                                // ITALIANO: senza gli spazi ai bordi, come le altre ricerche: «smile » non trovava «smile».
+                                // ENGLISH: without the spaces at the ends, like the other searches: "smile " did not find "smile".
+                                const cercaStat = deferredStatsSearch.trim().toLowerCase();
                                 // ITALIANO: lista COMPLETA dei tag (anche quelli mai usati = 0), filtrata e ordinata
                                 // ENGLISH: FULL tag list (including never-used ones = 0), filtered and sorted
                                 const fullTagList = statsUniqueTags
                                     .map(tag => ({ tag, count: tagUsage.get(tag) || 0 }))
-                                    .filter(x => x.tag.toLowerCase().includes(deferredStatsSearch.toLowerCase()))
+                                    .filter(x => x.tag.toLowerCase().includes(cercaStat))
                                     .sort((a, b) => statsSort === 'name'
                                         ? a.tag.localeCompare(b.tag)
                                         : (b.count - a.count) || a.tag.localeCompare(b.tag));
@@ -10307,7 +10348,7 @@ export default function App() {
                                             </div>
                                             <div className="max-h-80 overflow-y-auto lightbox-scroll pr-1 flex flex-col gap-1.5" style={{ scrollbarGutter: 'stable' }}>
                                                 {fullTagList.length === 0 ? (
-                                                    <p className="text-sm text-gray-500 italic text-center py-6">{t.statsNoTagsMatch}</p>
+                                                    <p className="text-sm text-gray-500 italic text-center py-6">{cercaStat ? t.statsNoTagsMatch : t.noTagsInProject}</p>
                                                 ) : fullTagList.map(({ tag, count }) => {
                                                     const category = getTagCategory(tag);
                                                     const pct = maxUsage > 0 ? (count / maxUsage) * 100 : 0;

@@ -759,4 +759,26 @@ console.log('\n--- descrizioni e guida pubblica ---');
         Object.fromEntries(senzaFoto.map(n => [n, [/^No photo is loaded:/.test(note[n] || ''), /no photo loaded at all[^.]*Ctrl\+Z does not/i.test(note[n] || '')]])));
 }
 
+// ITALIANO: una foto nel cestino quando l'AI cambia le trigger cambia anche lei: ripristinata e' da salvare, ma l'avviso
+//           non la contava. Finche' e' nel cestino non si conta, e la risposta all'AI resta la stessa.
+// ENGLISH: a photo in the trash when the AI changes the triggers changes too: once restored it is to be saved, but the
+//          notice did not count it. While in the trash it is not counted, and the answer to the AI stays the same.
+console.log('\n--- foto nel cestino mentre l\'AI cambia le trigger, poi ripristinata ---');
+for (const strumento of ['add_trigger_words', 'remove_trigger_words']) {
+    const r = await due(), m = conMcp(r), togli = strumento === 'remove_trigger_words';
+    const cestina = async (id, si) => { r.modifica(p => p.map(f => (f.id === id ? { ...f, isTrashed: si } : f))); await r.attendi(); };
+    if (togli) {
+        r.render().handleGlobalTagsChange(['ohwx'], []); await r.attendi();
+        r.modifica(p => p.map(f => ({ ...f, originalTags: [...f.tags] }))); await r.attendi();
+    }
+    await cestina('b', true);
+    const { risultato } = await m.chiama(strumento, { words: ['ohwx'] });
+    dice(`${strumento}: una foto aperta e una nel cestino`, [1, 1], [risultato.photos_changed, risultato.trashed_photos_changed]);
+    dice('...con b nel cestino l\'avviso ne conta una', t.mcpEditedNoticeOne, m.fineLavoro());
+    await cestina('b', false);
+    dice('...ripristinata b, l\'avviso ne conta due', t.mcpEditedNotice.replace('{n}', '2'), m.fineLavoro());
+    await cestina('a', true);
+    dice('...con a nel cestino resta b, da sola', t.mcpEditedNoticeOne, m.fineLavoro());
+}
+
 process.exit(esito());

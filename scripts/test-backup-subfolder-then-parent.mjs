@@ -135,4 +135,75 @@ console.log('\n--- quello che NON deve cambiare ---');
     dice('...e la copia e\' vuota', [], s.sorgenti());
 }
 
+// ITALIANO: la modifica recuperata da una parte e poi cambiata: anche l'altra sorgente prende la versione nuova. Prima
+//           restava la vecchia: dopo un altro crollo tornava quella senza avviso, e scartandola (con la sua data
+//           vecchia nel riepilogo) spariva dalla copia anche la nuova, mai mostrata.
+// ENGLISH: the edit recovered on one side and then changed: the other source takes the new version too. The old one
+//          used to stay: after another crash it came back without a word, and discarding it (with its old date in the
+//          summary) removed the new one from the backup too, never shown.
+console.log('\n--- recuperata, cambiata ancora, secondo crollo ---');
+for (const [nome, prima, poi] of [['ds e poi 10_a', madre, figlia], ['10_a e poi ds', figlia, madre]]) {
+    const pronta = async () => {
+        const s = await crollata();
+        await s.apri(prima()); s.tagga([UNO], 'B', 'C');
+        return s;
+    };
+    const s = await pronta();
+    dice(`${nome}: le due sorgenti hanno la stessa versione`, [['10_a', 'NUOVO B C'], ['ds', 'NUOVO B C']], s.versioni());
+    s.crollo();
+    dice('...dall\'altra cartella torna la versione nuova', [[1], 'NUOVO B C'], [await s.apri(poi()), s.tag()[UNO]]);
+    await s.apri(prima());
+    dice('...anche aprendo poi la prima', 'NUOVO B C', s.tag()[UNO]);
+    s.salvate();
+    dice('...dopo Salva la copia e\' vuota', [], s.sorgenti());
+    const senza = await pronta();
+    senza.crollo();
+    await senza.apri(poi(), false);
+    dice('...scartata la versione nuova, non resta e non torna da nessuna parte', [[], [null], ''], [senza.sorgenti(), await senza.apri(prima()), senza.tag()[UNO]]);
+}
+{
+    // ITALIANO: la data del riepilogo e' quella dell'ultima versione, non del primo crollo; se niente cambia resta la
+    //           sua, e la scadenza dei 14 giorni non si allunga da sola.
+    // ENGLISH: the summary's date is the last version's, not the first crash's; when nothing changes it keeps its own,
+    //          and the 14-day expiry does not stretch by itself.
+    const vero = Date.now, GIORNO = 24 * 60 * 60 * 1000, inizio = vero();
+    const visto = (s, c) => JSON.parse(s.app.backup()).sources.filter(x => x.signature.startsWith(c + '|')).map(x => Math.round((x.visto - inizio) / GIORNO));
+    try {
+        Date.now = () => inizio;
+        const s = await crollata();
+        Date.now = () => inizio + 2 * GIORNO;
+        await s.apri(figlia());
+        dice('recuperata aprendo 10_a: la data di ds resta quella di prima', [0], visto(s, 'ds'));
+        Date.now = () => inizio + 3 * GIORNO;
+        s.tagga([UNO], 'B');
+        dice('...cambiata: diventa quella della versione nuova', [3], visto(s, 'ds'));
+        Date.now = () => inizio + 5 * GIORNO;
+        s.scrivi();
+        dice('...una scrittura che non la cambia non la rinnova', [3], visto(s, 'ds'));
+    } finally { Date.now = vero; }
+}
+
+// ITALIANO: la X («modifiche non salvate che andranno perse») su una foto recuperata: la voce restava sotto l'altra
+//           cartella e la modifica buttata via tornava. Senza il crollo in mezzo la copia era gia' vuota.
+// ENGLISH: the X ("unsaved changes that will be lost") on a recovered photo: the entry stayed under the other folder
+//          and the edit thrown away came back. Without the crash in between the backup was already empty.
+console.log('\n--- recuperata e poi chiusa con la X ---');
+for (const [nome, prima, poi] of [['ds e poi 10_a', madre, figlia], ['10_a e poi ds', figlia, madre]]) {
+    const s = await crollata();
+    await s.apri(prima()); s.chiudi(UNO);
+    dice(`${nome}: dopo la X la copia e' vuota`, [], s.sorgenti());
+    s.crollo();
+    dice('...e in un\'altra sessione non torna niente', [[null], ''], [await s.apri(poi()), s.tag()[UNO]]);
+}
+{
+    const DUE = 'ds/10_a/2.png', s = creaSessioni();
+    await s.apri(figlia()); await s.apri(madre()); s.tagga([UNO, DUE], 'NUOVO');
+    s.crollo();
+    await s.apri(madre()); s.chiudi(UNO);
+    dice('due recuperate, una chiusa: l\'altra resta sotto tutte e due le cartelle', [['10_a', 'NUOVO'], ['ds', 'NUOVO']], s.versioni());
+    s.riporta(UNO);
+    s.crollo();
+    dice('...e riportata con Ctrl+Z si recupera dalla cartella in cui era aperta', [[2], 'NUOVO', 'NUOVO'], [await s.apri(madre()), s.tag()[UNO], s.tag()[DUE]]);
+}
+
 process.exit(esito());

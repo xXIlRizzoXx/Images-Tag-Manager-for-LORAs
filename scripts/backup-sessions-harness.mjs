@@ -100,6 +100,14 @@ export const creaSessioni = () => {
         s.chiuse.set(img.id, { id: img.id, name: img.file.name, lotto: String(img.lottoImport || ''), cartella: String(img.cartellaImport || ''), foto: img });
         metti(s.app.images.filter(i => i !== img)); s.scrivi();
     };
+    // ITALIANO: Ctrl+Z sulla X: la foto torna com'era, e resta anche fra le chiuse (come nel programma).
+    // ENGLISH: Ctrl+Z on the X: the photo comes back as it was, and stays among the closed ones too (as in the program).
+    s.riporta = (percorso) => { metti([...s.app.images, [...s.chiuse.values()].map(c => c.foto).find(i => chi(i) === percorso)]); s.scrivi(); };
+    // ITALIANO: nel cestino del programma, o di nuovo in galleria.  ENGLISH: into the program's trash, or back to the gallery.
+    s.cestina = (percorso, si = true) => { metti(s.app.images.map(i => (chi(i) === percorso ? { ...i, isTrashed: si } : i))); s.scrivi(); };
+    // ITALIANO: i tag di ogni voce della copia, sorgente per sorgente (nome della cartella -> tag).
+    // ENGLISH: the tags of every backup entry, source by source (folder name -> tags).
+    s.versioni = () => JSON.parse(s.app.backup() || '{"sources":[]}').sources.map(x => [x.signature.split('|')[0], ...Object.values(x.data).map(v => v.tags.join(' '))]).sort();
     s.tag = () => Object.fromEntries(s.app.images.map(i => [chi(i), i.tags.join(' ')]).sort());
     // ITALIANO: le sorgenti della copia: impronta -> le chiavi delle foto, con «/» al posto del separatore.
     // ENGLISH: the backup's sources: fingerprint -> the photos' keys, with "/" in place of the separator.
