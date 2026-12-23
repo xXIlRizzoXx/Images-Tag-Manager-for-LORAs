@@ -10,7 +10,10 @@
    - Windows, Programmi, la cartella dei dati del programma, la radice di C:, la cartella utente
      intera (contiene i dati del programma) e .ssh restino chiuse, e la pagina venga avvisata
      (canale 'folder:restricted') cosi' puo' dire perche';
-   - una cartella aperta cosi' entri fra le candidate di «Carica Cartella» (percorso per il Cestino).
+   - una cartella aperta cosi' entri fra le candidate di «Carica Cartella» (percorso per il Cestino);
+   - le cartelle di rete per cui Electron chiede (WSL, condivisioni nascoste nome$, Documenti
+     spostati su un server) si aprano, senza aprire le strade di rete che tornano al disco di questo
+     PC (\\localhost, C$, il /mnt/c di WSL) e senza dare al Cestino un percorso di rete.
    Niente finestre, niente rete, nessun percorso vero dell'utente: i percorsi sono finti.
    Uso:  node scripts/test-folder-restricted.mjs      (esce con codice 1 se qualcosa non torna)
 
@@ -19,7 +22,10 @@
    the main process the 'file-system-access-restricted' event and waits for 'allow', 'deny' or
    'tryAgain'. Nobody listened before: the folder did not open and the user saw nothing. The REAL
    main.cjs is loaded with a fake Electron; the user's folders must open, the system and program
-   folders must stay closed with the page told why, and the answer must always arrive once. */
+   folders must stay closed with the page told why, and the answer must always arrive once. The
+   network folders Electron asks about (WSL, hidden name$ shares, Documents moved to a server) must
+   open too, but not the network roads back to this PC's own disk, and no network path may ever
+   reach the Recycle Bin. */
 
 import fs from 'node:fs';
 import Module, { createRequire } from 'node:module';
@@ -125,6 +131,40 @@ try {
     }
     dice('se Electron non dice cos\'era, l\'avviso vale come cartella', [{ canale: 'folder:restricted', arg: [true] }], chiedi('C:\\Windows', { isDirectory: null }).avvisi);
 
+    console.log('\n--- cartelle di rete scelte dall\'utente: si aprono ---');
+    for (const p of ['\\\\wsl.localhost\\Ubuntu\\home\\prova\\kohya_ss\\dataset', '\\\\wsl.localhost\\Ubuntu\\mnt\\d\\foto\\lora',
+        '\\\\wsl.localhost\\Ubuntu\\mnt\\dati\\foto', '\\\\nas\\foto$', '\\\\nas\\foto$\\dataset', '\\\\nas\\casa\\Documenti', '\\\\srv\\utenti\\prova\\Desktop']) {
+        const { risposte, avvisi } = chiedi(p);
+        dice(`${p} -> allow, una risposta, nessun avviso`, [['allow'], 0], [risposte, avvisi.length]);
+    }
+    for (const p of ['\\\\nas\\foto$\\dataset\\tag.txt', '\\\\wsl.localhost\\Ubuntu\\home\\prova\\dataset.zip']) {
+        const { risposte, avvisi } = chiedi(p, { isDirectory: false });
+        dice(`un file, ${p} (finestre Apri e Salva) -> allow, nessun avviso`, [['allow'], 0], [risposte, avvisi.length]);
+    }
+
+    console.log('\n--- strade di rete che tornano a questo PC, chiavi e forme strane: restano chiuse ---');
+    const pc = os.hostname();
+    for (const [nome, p] of [['\\\\localhost\\C$\\Windows'], ['\\\\LOCALHOST\\Users\\prova'], ['\\\\localhost.\\foto$'], ['\\\\127.0.0.1\\C$'], ['\\\\127.0.0.1\\foto$'],
+        ['\\\\<questo PC>\\C$\\Windows', `\\\\${pc}\\C$\\Windows`], ['\\\\<questo PC in minuscolo>\\dati$', `\\\\${pc.toLowerCase()}\\dati$`], ['\\\\<questo PC>.local\\dati$', `\\\\${pc}.local\\dati$`],
+        ['\\\\nas\\C$\\Windows'], ['\\\\nas\\c$'], ['\\\\nas\\ADMIN$\\System32'],
+        ['\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Windows'], ['\\\\wsl.localhost\\Ubuntu\\mnt\\c'], ['\\\\wsl.localhost.\\Ubuntu\\mnt\\c\\Users\\prova'],
+        ['\\\\wsl.localhost\\Ubuntu\\.\\mnt\\c\\Windows'], ['\\\\wsl$\\Ubuntu\\mnt\\c\\Windows'],
+        ['\\\\wsl.localhost\\Ubuntu\\mnt\\c' + USER_DATA.slice(2)], ['\\\\wsl.localhost\\Ubuntu\\mnt'], ['\\\\wsl.localhost\\Ubuntu'],
+        ['\\\\wsl.localhost\\Ubuntu\\home\\prova\\.ssh'], ['\\\\nas\\foto$\\.gnupg'], ['\\\\nas\\foto$\\..\\x'],
+        ['\\\\?\\UNC\\nas\\foto$'], ['\\\\.\\C$\\x'], ['//nas/foto$/dataset'], ['\\\\nas']]) {
+        const { risposte, avvisi } = chiedi(p || nome);
+        dice(`${nome} -> deny, una risposta, la pagina avvisata`, [['deny'], [{ canale: 'folder:restricted', arg: [true] }]], [risposte, avvisi]);
+    }
+    {
+        // ITALIANO: AppData spostata su un server aziendale: i dati del programma restano chiusi li'.
+        // ENGLISH: AppData moved to a company server: the program's data stay closed over there too.
+        const getPathPrima = electronFinto.app.getPath;
+        electronFinto.app.getPath = () => '\\\\srv\\profili$\\prova\\images-tag-manager';
+        dice('dati del programma su un server -> deny, anche per la cartella che li contiene; accanto si apre', [['deny'], ['deny'], ['allow']],
+            ['\\\\srv\\profili$\\prova\\images-tag-manager', '\\\\srv\\profili$\\prova', '\\\\srv\\profili$\\prova\\foto'].map((p) => chiedi(p).risposte));
+        electronFinto.app.getPath = getPathPrima;
+    }
+
     console.log('\n--- dati strani: la risposta arriva comunque, una volta ---');
     dice('dettagli mancanti -> deny una volta', ['deny'], chiedi('', { dettagli: null }).risposte);
     dice('percorso relativo -> deny una volta', ['deny'], chiedi('cartella\\relativa').risposte);
@@ -146,6 +186,21 @@ try {
     dice('premessa: la cartella temporanea si apre', ['allow'], risposte);
     const preso = await handlers.get('folder:take-picked-dir')({}, [{ rel: '', name: 'foto.png', size: st.size, mtime: st.mtimeMs }]);
     dice('take-picked-dir restituisce la cartella aperta', cartellaProva, preso);
+
+    // ITALIANO: la rete e' finta: fs.statSync risponde per \\nas come se la foto ci fosse.
+    // ENGLISH: the network is fake: fs.statSync answers for \\nas as if the photo were there.
+    const statVero = fs.statSync;
+    fs.statSync = (p, ...resto) => (String(p).startsWith('\\\\nas\\') ? st : statVero(p, ...resto));
+    try {
+        const prove = [{ rel: '', name: 'foto.png', size: st.size, mtime: st.mtimeMs }];
+        await handlers.get('folder:begin-pick')();
+        chiedi('\\\\nas\\foto$\\dataset');
+        dice('una cartella di rete aperta cosi\' non viene mai restituita (Cestino bloccato)', '', await handlers.get('folder:take-picked-dir')({}, prove));
+        await handlers.get('folder:begin-pick')();
+        chiedi(cartellaProva);
+        chiedi('\\\\nas\\foto$\\dataset');
+        dice('e conta nel confronto: con una copia locale uguale non vince nessuna', '', await handlers.get('folder:take-picked-dir')({}, prove));
+    } finally { fs.statSync = statVero; }
 
     console.log('\n--- la pagina dice all\'utente perche\' la cartella non si apre ---');
     const app = fs.readFileSync(path.join(radice, 'src', 'App.tsx'), 'utf8');

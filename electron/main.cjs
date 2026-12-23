@@ -14,6 +14,7 @@
 const { app, BrowserWindow, ipcMain, net, safeStorage, session, Menu, shell, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { spawn } = require('child_process');
 
 // ITALIANO: "sviluppo" si decide dal fatto che l'app NON sia impacchettata, non da una
@@ -1562,6 +1563,9 @@ const PERMESSI_USATI = new Set(['fileSystem', 'clipboard-sanitized-write']);
    cio' che l'utente ha scelto di persona, e restano chiuse solo le cartelle di Windows e dei
    programmi, la cartella dei dati di QUESTO programma (anche quando la scelta la contiene, come la
    cartella utente intera o AppData\Roaming) e le chiavi .ssh/.gnupg. Solo testo: niente disco.
+   Electron chiede anche per certe cartelle di RETE: quelle di WSL (\\wsl.localhost\...), le
+   condivisioni nascoste (\\server\nome$) e Documenti o Desktop spostati su un server. Si aprono come
+   le altre, tranne le strade che tornano a un disco di Windows (vedi riportaAlDisco).
    ENGLISH: FOLDERS CHROMIUM PROTECTS
    Electron does not open by itself some folders picked or dropped (Desktop, Documents and
    Downloads as single folders, the home folder, AppData with all it holds, Windows, Program Files,
@@ -1569,13 +1573,43 @@ const PERMESSI_USATI = new Set(['fileSystem', 'clipboard-sanitized-write']);
    With no answer the folder did not open and the page did not know why. Here what the user picked
    in person opens, and only the Windows and program folders, THIS program's data folder (also
    when the pick contains it, like the whole home folder or AppData\Roaming) and the .ssh/.gnupg
-   keys stay closed. Text only: no disk access. */
+   keys stay closed. Text only: no disk access.
+   Electron also asks about some NETWORK folders: the WSL ones (\\wsl.localhost\...), hidden shares
+   (\\server\name$) and Documents or Desktop moved to a server. They open like the others, except
+   the roads that lead back to a Windows disk (see riportaAlDisco). */
 const dentroOUguale = (figlio, padre) => {
     const r = path.relative(padre, figlio);
     return r === '' || (r !== '..' && !r.startsWith('..' + path.sep) && !path.isAbsolute(r));
 };
-const rispostaCartellaProtetta = (p) => {
-    if (!isSafeLocalPath(p)) return 'deny';
+// ITALIANO: un percorso di rete puo' portare al disco di questo stesso PC e aggirare l'elenco delle
+//           cartelle chiuse. Torna '' (chiuso) per questo PC chiamato per rete e per le condivisioni
+//           amministrative (C$, ADMIN$); in WSL /mnt/c e' il disco C:, quindi torna il percorso
+//           Windows vero, da controllare come gli altri; la radice della distribuzione e /mnt
+//           contengono quei dischi e restano chiuse come C:\. Il resto torna com'e'.
+// ENGLISH: a network path can lead to this very PC's disk and dodge the list of closed folders. It
+//          returns '' (closed) for this PC reached over the network and for the administrative
+//          shares (C$, ADMIN$); in WSL /mnt/c is the C: disk, so the real Windows path is returned, to
+//          be checked like the others; the distribution's root and /mnt hold those disks and stay
+//          closed like C:\. Anything else comes back as it is.
+const riportaAlDisco = (p) => {
+    const [host, condivisione, ...resto] = p.split(/[\\/]+/).filter((parte) => parte && parte !== '.');
+    const server = host.toLowerCase().replace(/\.+$/, '');
+    const questoPc = os.hostname().toLowerCase();
+    if (server === 'localhost' || /^127(\.\d+){1,3}$/.test(server)) return '';
+    if (questoPc && (server === questoPc || server.startsWith(questoPc + '.'))) return '';
+    if (/^([a-z]|admin)\$$/i.test(condivisione)) return '';
+    if (server === 'wsl.localhost' || server === 'wsl$') {
+        if (resto.length === 0) return '';
+        if (resto[0].toLowerCase() === 'mnt') {
+            if (resto.length === 1) return '';
+            if (/^[a-z]$/i.test(resto[1])) return resto[1] + ':\\' + resto.slice(2).join('\\');
+        }
+    }
+    return p;
+};
+const rispostaCartellaProtetta = (scelta) => {
+    const p = isNetworkFolderPath(scelta) ? riportaAlDisco(scelta) : scelta;
+    if (!isSafeLocalPath(p) && !isNetworkFolderPath(p)) return 'deny';
     if (p.split(/[\\/]+/).some((parte) => /^\.(ssh|gnupg)$/i.test(parte))) return 'deny';
     let datiProgramma = '';
     try { datiProgramma = app.getPath('userData'); } catch (_) { /* ignore */ }
