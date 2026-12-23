@@ -6,6 +6,7 @@
    grafia di quello che c'e' gia' non cambia, e set_tags resta il modo per uniformarla.
    Chi chiede proprio la grafia con gli spazi strani parla solo di quella: prima, togliendo il quasi doppione
    «long  hair» letto in list_project_tags, spariva anche «long hair», pure dalle foto che avevano solo quello.
+   Lo stesso per una trigger del riquadro con remove_trigger_words.
    Si eseguono i testi VERI: parseSidecarText (sidecarTags.ts) ed eseguiStrumentoMcp (mcpBridge.ts).
    Uso:  node scripts/test-mcp-inner-spaces.mjs      (esce con codice 1 se qualcosa non torna)
 
@@ -17,6 +18,7 @@
    comparison; the spelling of what is there does not change, and set_tags is still the way to even it out.
    Whoever asks for the very spelling with odd spaces means only that one: removing the near duplicate "long  hair"
    read in list_project_tags also removed "long hair", even from the photos that had only that one.
+   The same for a trigger of the box with remove_trigger_words.
    The REAL code runs: parseSidecarText (sidecarTags.ts) and eseguiStrumentoMcp (mcpBridge.ts).
    Usage:  node scripts/test-mcp-inner-spaces.mjs      (exits with code 1 if anything is off) */
 
@@ -92,6 +94,29 @@ for (const [nome, sp] of [['due spazi', '  '], ['spazio unificatore', NBSP]]) {
     const e = crea(`my trigger, my${sp}trigger, cat`, ['my trigger']);
     const r = await e.usa('remove_tags', { ids: ['a'], tags: [`my${sp}trigger`] });
     dice('...un quasi doppione della trigger si toglie, la trigger resta e la risposta lo dice', [['my trigger', 'cat'], ['my trigger']], [e.tag(), r.trigger_words_kept]);
+}
+
+// ITALIANO: con remove_trigger_words la sola grafia strana svuotava il riquadro, e la trigger giusta spariva da ogni foto.
+// ENGLISH: with remove_trigger_words the odd spelling alone emptied the box, and the right trigger left every photo.
+console.log('\n--- togliere dal riquadro la sola trigger con la grafia strana ---');
+for (const [nome, sp] of [['due spazi', '  '], ['spazio unificatore', NBSP]]) {
+    const strana = `my${sp}trigger`, chiesta = `My${sp}Trigger`;
+    const togli = async (riquadro, words) => {
+        const c = crea('cat', riquadro), r = await c.usa('remove_trigger_words', { words });
+        return [r.removed, r.not_found, c.trigger_, r.photos_changed];
+    };
+    dice(`${nome}: ci sono tutte e due, esce solo quella chiesta`, [[strana], undefined, ['my trigger'], 1], await togli(['my trigger', strana], [chiesta]));
+    dice('...c\'e\' solo quella giusta (o la chiamata e\' ripetuta): non trovata, niente cambia', [[], [chiesta], ['my trigger'], 0], await togli(['my trigger'], [chiesta]));
+    dice('...anche in un elenco con la virgola', [['sks'], [strana], ['my trigger'], 1], await togli(['my trigger', 'sks'], [`${strana}, sks`]));
+    for (const words of [['my trigger', strana], [strana, 'my trigger']])
+        dice(`...chieste tutte e due (${JSON.stringify(words)}): ognuna una volta sola`, [['my trigger', strana].sort(), undefined, [], 1], (await togli(['my trigger', strana], words)).map((x, i) => (i === 0 ? [...x].sort() : x)));
+    dice('...la stessa parola mancante chiesta due volte si dice una volta', [[], [chiesta], ['sks'], 0], await togli(['sks'], [chiesta, strana]));
+    const c = crea('cat', ['my trigger']), r = await c.usa('add_trigger_words', { words: [strana] });
+    dice('...add_trigger_words invece la riconosce ancora come gia\' presente', [[], ['my trigger'], ['my trigger']], [r.added, r.already_present, c.trigger_]);
+}
+{
+    const c = crea('cat', ['a', 'b', 'c']), r = await c.usa('remove_trigger_words', { words: ['C', 'a', 'zz'] });
+    dice('l\'ordine di removed resta quello della richiesta', [['c', 'a'], ['zz'], ['b']], [r.removed, r.not_found, c.trigger_]);
 }
 
 console.log('\n--- quello che NON deve cambiare ---');

@@ -22,6 +22,16 @@
 //   "Eiffel Tower" stay as they were written.
 const chiave = (tag: string): string => String(tag).toLowerCase();
 
+// ITALIANO: il testo di una ricerca per tag, e il tag con cui si confronta: senza maiuscole, senza spazi ai bordi e con
+//   ogni gruppo di spazi ridotto a uno. Un .txt con «long  hair» (due spazi, o lo spazio unificatore del web) si vede
+//   uguale a «long hair», ma cercandolo non si trovava. Solo per cercare: non decide i doppioni (vedi chiave) e non
+//   cambia la grafia di niente.
+// ENGLISH: the text of a tag search, and the tag it is compared with: no case, no spaces at the ends and every group of
+//   spaces reduced to one. A .txt with "long  hair" (two spaces, or the web's no-break space) looks the same as "long
+//   hair", but searching for it did not find it. For searching only: it does not decide duplicates (see chiave) and
+//   changes the spelling of nothing.
+export const perCercare = (testo: string): string => String(testo).replace(/\s+/g, ' ').trim().toLowerCase();
+
 // ITALIANO: il tag c'e' gia' nell'elenco, con questa o un'altra grafia?
 // ENGLISH: is the tag already in the list, with this or another spelling?
 export const hasTagIgnoringCase = (tags: string[], tag: string): boolean => {

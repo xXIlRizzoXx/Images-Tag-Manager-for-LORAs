@@ -59,7 +59,8 @@ dice('contatore, galleria, cestino e statistiche trovati', [true, true, true, tr
 if (!espressione || iFine < 0 || !rigaCestino || !rigaStatistiche) process.exit(esito());
 
 const applySort = (l) => l;
-const galleriaDi = new Function('images', 'tagSearch', 'sortOrder', 'applySort',
+const { perCercare } = await carica('src/utils/tagCase.ts');
+const galleriaDi = new Function('images', 'tagSearch', 'sortOrder', 'applySort', 'perCercare',
     await js('const __g = ' + app.slice(iInizio + INIZIO.length, iFine + 1) + ';') + '\nreturn __g();');
 const cestinoDi = new Function('images', 'useMemo', await js(rigaCestino.trim()) + '\nreturn trashedImages;');
 const attiveDi = rigaAttive ? new Function('images', 'trashedImages', await js(rigaAttive.trim()) + '\nreturn fotoAttive;') : () => undefined;
@@ -69,7 +70,7 @@ const contatoreDi = new Function('tagSearch', 'displayedImages', 'images', 'tras
 // ITALIANO: quello che l'utente vede con queste foto e questa ricerca, in questa lingua.
 // ENGLISH: what the user sees with these photos and this search, in this language.
 const schermo = (images, tagSearch, t) => {
-    const displayedImages = galleriaDi(images, tagSearch, 'name-asc', applySort);
+    const displayedImages = galleriaDi(images, tagSearch, 'name-asc', applySort, perCercare);
     const trashedImages = cestinoDi(images, (f) => f());
     return {
         barra: contatoreDi(tagSearch, displayedImages, images, trashedImages, attiveDi(images, trashedImages), t),

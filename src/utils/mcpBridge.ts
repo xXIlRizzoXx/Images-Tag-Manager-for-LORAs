@@ -140,16 +140,17 @@ const minuscolo = (s: string) => s.toLowerCase();
 //          in a near duplicate. For comparing only: the spelling there does not change (set_tags evens it out).
 //          Not for haTag, which must tell the spellings apart.
 const chiaveTag = (s: string) => minuscolo(s.replace(/\s+/g, ' ').trim());
-// ITALIANO: i tag chiesti dall'AI a list_photos e a remove_tags, ognuno come domanda «e' questo?». Un tag scritto con
+// ITALIANO: i tag chiesti dall'AI a list_photos, remove_tags e remove_trigger_words, ognuno come domanda «e' questo?». Un tag scritto con
 //           spazi strani («long  hair») vale solo per quella grafia: e' un quasi doppione letto in list_project_tags,
 //           e con chiaveTag toglierlo portava via anche «long hair», pure dalle foto che avevano solo quello. Senza
 //           ripiego, cosi' ripetere la chiamata non fa danni. Con spazi normali vale per tutte le grafie.
-// ENGLISH: the tags the AI asks list_photos and remove_tags for, each as a question "is it this one?". A tag written
+// ENGLISH: the tags the AI asks list_photos, remove_tags and remove_trigger_words for, each as a question "is it this one?". A tag written
 //          with odd spaces ("long  hair") stands for that spelling only: it is a near duplicate read in
 //          list_project_tags, and with chiaveTag removing it took away "long hair" too, even from the photos that had
 //          only that one. No fallback, so repeating the call does no harm. With plain spaces it stands for every spelling.
-const tagChiesti = (tags: unknown): ((tag: string) => boolean)[] => (Array.isArray(tags) ? tags : [])
-    .flatMap(t => String(t ?? '').split(',')).map(p => p.trim()).filter(Boolean)
+const paroleChieste = (tags: unknown): string[] => (Array.isArray(tags) ? tags : [])
+    .flatMap(t => String(t ?? '').split(',')).map(p => p.trim()).filter(Boolean);
+const tagChiesti = (tags: unknown): ((tag: string) => boolean)[] => paroleChieste(tags)
     .map(p => {
         if (p !== p.replace(/\s+/g, ' ')) return (tag: string) => minuscolo(tag) === minuscolo(p);
         const chiave = chiaveTag(p.slice(0, TAG_MAX));
@@ -335,10 +336,21 @@ export const eseguiStrumentoMcp = async (strumento: string, argomenti: Record<st
         if (parole.length === 0) return { errore: 'No trigger word given.' };
         if (!ctx.applicaTrigger) return { errore: 'This version of Images Tag Manager cannot change the trigger words.' };
         const aggiungi = strumento === 'add_trigger_words';
-        // ITALIANO: tutte le grafie della stessa trigger: togliendone una sola l'altra resterebbe nel riquadro.
-        // ENGLISH: every spelling of the same trigger: removing just one would leave the other in the box.
-        const toccate = parole.flatMap(p => trigger.filter(t => chiaveTag(t) === chiaveTag(p)));
-        const mancanti = parole.filter(p => nelRiquadro(p) === undefined);
+        // ITALIANO: con spazi normali tutte le grafie della stessa trigger: togliendone una sola l'altra resterebbe nel
+        //           riquadro. Per togliere, una parola con spazi strani («ohwx  man») vale solo per quella grafia (vedi
+        //           tagChiesti): prima usciva anche «ohwx man», dal riquadro e da ogni foto. Si parte da args.words
+        //           perche' pulisciTag riduce gia' gli spazi, e not_found dice la parola com'e' stata chiesta.
+        // ENGLISH: with plain spaces every spelling of the same trigger: removing just one would leave the other in the
+        //          box. To remove, a word with odd spaces ("ohwx  man") stands for that spelling only (see tagChiesti):
+        //          "ohwx man" used to leave too, from the box and from every photo. It starts from args.words because
+        //          pulisciTag already reduces the spaces, and not_found gives the word as it was asked.
+        const daTogliere = aggiungi ? [] : uniqueTagsIgnoringCase(paroleChieste(args.words)).map(parola => ({ parola, trovate: trigger.filter(tagChiesti([parola])[0]) }));
+        const toccate = aggiungi
+            ? parole.flatMap(p => trigger.filter(t => chiaveTag(t) === chiaveTag(p)))
+            : [...new Set(daTogliere.flatMap(d => d.trovate))];
+        const mancanti = aggiungi
+            ? parole.filter(p => nelRiquadro(p) === undefined)
+            : daTogliere.filter(d => d.trovate.length === 0).map(d => d.parola);
         const nuove = aggiungi
             ? [...trigger, ...mancanti]
             : trigger.filter(t => !toccate.includes(t));

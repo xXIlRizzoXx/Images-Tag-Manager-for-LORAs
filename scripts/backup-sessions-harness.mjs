@@ -65,7 +65,7 @@ export const creaSessioni = () => {
         copia = s.app ? s.app.backup() : null;
         if (copia) for (const campo of ['lotto', 'da']) copia = copia.split(`"${campo}":"lotto`).join(`"${campo}":"sessione${sessione}-`);
         sessione++;
-        s.app = creaApp({ backup: copia }); s.chiuse = new Map(); s.lotti = s.app.refs.lottiSessioneRef.current;
+        s.app = creaApp({ backup: copia }); s.chiuse = s.app.refs.fotoChiuseRef.current; s.lotti = s.app.refs.lottiSessioneRef.current;
     };
     // ITALIANO: apre `d` e preme «Importa» finche' il riepilogo non resta chiuso; torna le foto annunciate da
     //           ogni riepilogo (null = nessuna casella). Il primo e' calcolato come calculateImportSummary.

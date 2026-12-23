@@ -339,4 +339,131 @@ for (const recupera of [true, false]) {
     dice('1-3-4 di un\'altra cartella: niente da annunciare, la voce della 3 resta', [[null], ['3.png']], [await s.apri(sciolte(['G/1.png', 'G/3.png', 'G/4.png'])), chiaviInCopia(s)]);
 }
 
+// ITALIANO: come sopra, ma le foto della scelta sono TUTTE gia' aperte: li' usciva la sorgente intera, anche la voce di
+//           una foto che questa scelta non ha e che il riepilogo non aveva annunciato.
+// ENGLISH: as above, but the choice's photos are ALL already open: there the whole source left, the entry of a photo
+//          this choice does not have and the summary had not announced too.
+console.log('\n--- tutte gia\' aperte: la voce di una foto fuori dalla scelta resta ---');
+for (const recupera of [true, false]) {
+    const caso = `casella ${recupera ? 'messa' : 'tolta'}`;
+    const s = creaSessioni();
+    await s.apri(sciolte(nomi(1, 3, 4))); s.tagga(nomi(1, 3), 'red');
+    s.crollo();
+    await s.apri(sciolte(nomi(1, 2, 4, 5)));
+    dice(`modifiche su 1 e 3, aperte 1-2-4-5 e poi 1-2-4, ${caso}: annunciata la sola 1`, [[1], [recupera ? 'red' : '', '', '']], [await s.apri(sciolte(nomi(1, 2, 4)), recupera), tagDi(s, 1, 2, 4)]);
+    dice('...la voce della 3 resta nella copia', recupera ? ['1.png', '3.png'] : ['3.png'], chiaviInCopia(s));
+    dice('...e 1-2-4 non si annuncia piu\'', [null], await s.apri(sciolte(nomi(1, 2, 4))));
+    s.salvate();
+    dice('...dopo Salva resta solo quella della 3', ['3.png'], chiaviInCopia(s));
+    s.crollo();
+    dice('...e in un\'altra sessione 1-3-4 la annuncia e torna', [[1], ['', 'red', '']], [await s.apri(sciolte(nomi(1, 3, 4))), tagDi(s, 1, 3, 4)]);
+}
+for (const recupera of [true, false]) {
+    // ITALIANO: due sorgenti con la stessa impronta (3 in una, 1 e 2 nell'altra).
+    // ENGLISH: two sources with the same fingerprint (3 in one, 1 and 2 in the other).
+    const [s] = await stessaImpronta([3]);
+    s.tagga(nomi(1, 2), 'blue'); s.crollo();
+    await s.apri(sciolte(nomi(1, 2, 3, 4)));
+    dice(`due crolli, aperte 1-2-3-4 e poi 1-3-4 (casella ${recupera ? 'messa' : 'tolta'}): annunciate 1 e 3`, [[2], recupera ? ['blue', '', 'red', ''] : ['', '', '', '']], [await s.apri(sciolte(nomi(1, 3, 4)), recupera), tagDi(s, 1, 2, 3, 4)]);
+    dice('...la voce della 2 resta', recupera ? ['1.png', '2.png', '3.png'] : ['2.png'], chiaviInCopia(s));
+    dice('...e riaprendo 1-2-4 torna', [[1], 'blue'], [await s.apri(sciolte(nomi(1, 2, 4))), tagDi(s, 2)[0]]);
+    s.salvate();
+    dice('...dopo Salva la copia e\' vuota', [], s.sorgenti());
+}
+for (const recupera of [true, false]) {
+    // ITALIANO: la 4 e' della scelta ma ancora in arrivo da un altro import: con la casella tolta la sua voce esce, con
+    //           la casella messa resta, come prima. Quella della 3, fuori dalla scelta, resta sempre.
+    // ENGLISH: 4 belongs to the choice but is still on its way in from another import: unticked its entry leaves, ticked
+    //          it stays, as before. That of 3, outside the choice, always stays.
+    const s = creaSessioni();
+    await s.apri(sciolte(nomi(1, 3, 4))); s.tagga(nomi(1, 3, 4), 'red');
+    s.crollo();
+    await s.apri(sciolte(nomi(1, 2)));
+    const quattro = sciolte(nomi(4)).imgFiles[0];
+    s.app.refs.importInCorsoRef.current = [{ progetto: 0, foto: [{ percorso: quattro.percorso, nome: '4.png', cartella: null, lotto: '', cartellaImport: '' }] }];
+    const annunci = await s.apri(sciolte(nomi(1, 2, 4)), recupera);
+    s.app.refs.importInCorsoRef.current = [];
+    dice(`la 4 ancora in arrivo, casella ${recupera ? 'messa' : 'tolta'}`, [recupera ? 'red' : '', recupera ? ['1.png', '3.png', '4.png'] : ['3.png']], [tagDi(s, 1)[0], chiaviInCopia(s)]);
+    dice('premessa: l\'ultimo riepilogo annunciava qualcosa', true, annunci.at(-1) > 0);
+}
+{
+    // ITALIANO: «Carica cartella» non cambia: la chiave e' relativa e non dice di quale cartella e', la sorgente esce intera.
+    // ENGLISH: "Load folder" does not change: the key is relative and does not tell which folder it is of, the source leaves whole.
+    const s = creaSessioni();
+    await s.apri(cartella('F', nomi(1, 3, 4))); s.tagga(nomi(1, 3), 'red');
+    s.crollo();
+    await s.apri(sciolte(nomi(1, 2, 4)));
+    dice('una cartella con la stessa impronta: annunciata la 1, la copia vecchia esce intera', [[1], false], [await s.apri(cartella('F', nomi(1, 2, 4))), chiaviInCopia(s).includes('3.png')]);
+}
+
+// ITALIANO: una foto del lotto chiusa con la X conta ancora nella sua impronta (il file e' sul disco), ma «Importa»
+//           cercava la copia senza contarla: niente annuncio, e alla scrittura dopo le voci delle foto aperte sparivano.
+// ENGLISH: a photo of the batch closed with the X still counts in its fingerprint (the file is on disk), but "Import"
+//          looked for the backup without counting it: no announcement, and at the next write the open photos' entries vanished.
+console.log('\n--- una foto del lotto chiusa con la X ---');
+const conLaX = async (toccate, recupera = true, cosa = (s) => s.chiudi('F/2.png')) => {
+    const s = creaSessioni();
+    await s.apri(sciolte(nomi(1, 2, 3))); s.tagga(nomi(...toccate), 'red');
+    s.crollo();
+    dice('premessa: 1-2, niente da annunciare', [null], await s.apri(sciolte(nomi(1, 2))));
+    await cosa(s);
+    return [s, await s.apri(sciolte(nomi(1, 3)), recupera)];
+};
+for (const [toccate, tornate] of [[[1], ['red', '']], [[3], ['', 'red']], [[1, 3], ['red', 'red']]]) {
+    const [s, annunci] = await conLaX(toccate);
+    dice(`modifiche su ${toccate.join(' e ')}, X sulla 2, poi 1-3: annunciate e tornate`, [[null, toccate.length], tornate], [annunci, tagDi(s, 1, 3)]);
+    dice('...e restano nella copia', toccate.map(n => `${n}.png`), chiaviInCopia(s));
+    s.crollo();
+    dice('...anche per un altro crollo', [toccate.length], await s.apri(sciolte(nomi(1, 2, 3))));
+    s.salvate();
+    dice('...dopo Salva la copia e\' vuota', [], s.sorgenti());
+}
+{
+    const [s, annunci] = await conLaX([1], false);
+    dice('casella tolta: annunciata, non torna e la copia si svuota', [[null, 1], ['', ''], []], [annunci, tagDi(s, 1, 3), s.sorgenti()]);
+}
+{
+    const [s, annunci] = await conLaX([1, 2]);
+    dice('anche la 2 chiusa aveva una modifica: si annuncia la sola 1, e torna', [[null, 1], ['red', '']], [annunci, tagDi(s, 1, 3)]);
+}
+{
+    // ITALIANO: chiusa, ripresa riaprendola e chiusa di nuovo: due voci fra le chiuse, una foto sola.
+    // ENGLISH: closed, taken back by reopening it and closed again: two closed entries, a single photo.
+    const [s, annunci] = await conLaX([1], true, async (x) => { x.chiudi('F/2.png'); await x.apri(sciolte(nomi(1, 2))); x.chiudi('F/2.png'); });
+    dice('chiusa due volte: conta una volta sola', [[null, 1], 'red', 2], [annunci, tagDi(s, 1)[0], s.chiuse.size]);
+}
+{
+    const [s, annunci] = await conLaX([1], true, (x) => { x.chiudi('F/2.png'); x.riporta('F/2.png'); });
+    dice('chiusa e riportata con Ctrl+Z: come senza la X', [[null, 1], 'red'], [annunci, tagDi(s, 1)[0]]);
+}
+{
+    const s = creaSessioni();
+    await s.apri(sciolte(nomi(1, 2, 3))); s.tagga(nomi(1), 'red');
+    s.crollo();
+    await s.apri(sciolte(nomi(1, 2))); s.chiudi('F/2.png');
+    dice('la chiusa e\' di nuovo nella scelta (1-2-3): si conta una volta', [[1], 'red'], [await s.apri(sciolte(nomi(1, 2, 3))), tagDi(s, 1)[0]]);
+}
+{
+    // ITALIANO: la copia ha 1-3-4-5, senza la 2: con la 2 contata non si trova, ma senza si', come prima.
+    // ENGLISH: the backup has 1-3-4-5, without 2: counting 2 it is not found, without it it is, as before.
+    const s = creaSessioni();
+    await s.apri(sciolte(nomi(1, 3, 4, 5))); s.tagga(nomi(1, 3), 'red');
+    s.crollo();
+    await s.apri(sciolte(nomi(1, 2, 5))); s.chiudi('F/2.png');
+    dice('la foto chiusa non era nella copia: si trova ancora', [[null, 2], ['red', 'red']], [await s.apri(sciolte(nomi(1, 3, 4))), tagDi(s, 1, 3)]);
+}
+{
+    // ITALIANO: la stessa modifica sta anche sotto la cartella F: con la casella tolta la voce della 2 chiusa, mai
+    //           annunciata, non si scarta da li'.
+    // ENGLISH: the same edit sits under folder F too: unticked, the entry of the closed 2, never announced, is not
+    //          discarded from there.
+    const DISCO = nomi(1, 2, 3, 4), s = creaSessioni();
+    await s.apri(sciolte(nomi(1, 2, 3))); await s.apri(cartella('F', DISCO)); s.tagga(nomi(1, 2), 'red');
+    s.crollo();
+    await s.apri(sciolte(nomi(1, 2))); s.chiudi('F/2.png');
+    dice('casella tolta con la 2 chiusa: scartata la sola 1', [[null, 1], ['', '']], [await s.apri(sciolte(nomi(1, 3)), false), tagDi(s, 1, 3)]);
+    s.crollo();
+    dice('...dalla cartella intera la 2 torna ancora', [[1], ['', 'red', '']], [await s.apri(cartella('F', DISCO)), tagDi(s, 1, 2, 3)]);
+}
+
 process.exit(esito());

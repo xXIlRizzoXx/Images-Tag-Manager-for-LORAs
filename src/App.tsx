@@ -52,7 +52,7 @@ import { qualityWarningText } from './utils/imageQuality';
 import { useChiusuraSfondo } from './utils/backdropClose';
 import { avvisoImport } from './utils/importNotice';
 import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger, segnaPassoNuovo, portaSegno, conRiquadroTrigger, fotoNeiPassi, seguiTxtNeiPassi, type TxtSeguito } from './utils/historyUtils';
-import { hasTagIgnoringCase, uniqueTagsIgnoringCase, countNewTagsIgnoringCase, hasTagsBeyondTriggers, splitTagInput, incollaElencoTag } from './utils/tagCase';
+import { hasTagIgnoringCase, uniqueTagsIgnoringCase, countNewTagsIgnoringCase, hasTagsBeyondTriggers, splitTagInput, incollaElencoTag, perCercare } from './utils/tagCase';
 import { scriviZip, ERRORE_LETTURA_ZIP, type VoceZip } from './utils/zipWriter';
 import { scanDirectoryHandle, fileDiMac } from './utils/folderScan';
 import { eFileImmagine } from './utils/imageFile';
@@ -1609,10 +1609,10 @@ export default function App() {
         //          e.g. "open eyes", so I do NOT split on spaces). An image passes if it contains ALL the
         //          terms (case-insensitive substring). This way "Select all" (which works on
         //          displayedImages) selects ONLY the filtered ones.
-        const terms = tagSearch.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+        const terms = tagSearch.split(',').map(perCercare).filter(Boolean);
         if (terms.length > 0) {
             sorted = sorted.filter(img => {
-                const lower = (img.tags || []).map((tg: string) => tg.toLowerCase());
+                const lower = (img.tags || []).map(perCercare);
                 return terms.every(term => lower.some((tg: string) => tg.includes(term)));
             });
         }
@@ -4578,19 +4578,25 @@ export default function App() {
                     // ITALIANO: dopo il recupero restano nella sorgente le voci delle foto della cartella ancora in arrivo
                     //           da un import in corso (gia' aperte, ma senza id: non si considerano), recuperabili
                     //           riaprendo la cartella a import finito. Prima usciva la sorgente intera e le loro modifiche
-                    //           non salvate si perdevano in silenzio. Con la spunta tolta esce intera, come annunciato
-                    //           dal riepilogo, che contava anche loro.
+                    //           non salvate si perdevano in silenzio. Con la spunta tolta escono anche loro, come annunciato
+                    //           dal riepilogo, che le contava. Per le foto sciolte (impronta che comincia con «|», vedi
+                    //           sorgentiDaTenere in tagBackup.ts) restano sempre le voci delle foto che questa scelta non
+                    //           ha: 1-3-4 e 1-2-4 hanno la stessa impronta, e la modifica della 3, mai annunciata, spariva.
                     // ENGLISH: after the recovery the entries of the folder's photos still coming in from a running
                     //          import (already open, but with no id: not considered) stay in the source, recoverable by
                     //          reopening the folder once the import ends. The whole source used to leave and their
-                    //          unsaved edits were lost silently. Unticked it leaves whole, as the summary announced,
-                    //          which counted them too.
+                    //          unsaved edits were lost silently. Unticked they leave too, as the summary announced, which
+                    //          counted them. For loose photos (a fingerprint starting with "|", see sorgentiDaTenere in
+                    //          tagBackup.ts) the entries of the photos this choice does not have always stay: 1-3-4 and
+                    //          1-2-4 share the fingerprint, and the edit of 3, never announced, used to vanish.
                     const fogliaQui = makeBackupKeyer(d.folderOf, null);
                     const inArrivo = recuperaBackup !== false
                         ? ([...doppi.entries()] as any[]).filter(([, a]) => !a || !a.id).flatMap(([f]) => [chiaveQui(f), fogliaQui(f)]) : null;
                     if (b) {
                         try {
-                            const senza = senzaSorgenteDellImport(grezzo, firma, chiavi, inArrivo, lottiInMemoria);
+                            const nellaScelta = new Set([...doppi.keys()].flatMap((f: any) => [chiaveQui(f), fogliaQui(f)]));
+                            const fuoriScelta = firma.startsWith('|') ? Object.keys(b.voci).filter(k => !nellaScelta.has(k)) : [];
+                            const senza = senzaSorgenteDellImport(grezzo, firma, chiavi, [...(inArrivo || []), ...fuoriScelta], lottiInMemoria);
                             if (senza === null) localStorage.removeItem('tagBackup');
                             else if (senza !== grezzo) localStorage.setItem('tagBackup', senza);
                         } catch (_) { /* ignore */ }
@@ -4731,11 +4737,26 @@ export default function App() {
                 const interoLotto = [...tutteAperte, ...imagesRef.current
                     .filter((img: any) => String(img.lottoImport || '') === lotto && img.backupKey && !nellaScelta.has(String(img.id)))
                     .map((img: any) => ({ id: String(img.id), nome: String(img.file.name), chiave: String(img.backupKey) }))];
+                // ITALIANO: ...e quelle del lotto chiuse con la X: il file e' ancora sul disco e costruisciBackup le conta
+                //           nell'impronta. Prima qui no: con 1-2-3 nella copia, 1-2 aperte e la 2 chiusa, caricando 1-3 non si
+                //           annunciava niente, e la scrittura dopo toglieva le voci della 1 e della 3. Una chiave conta una
+                //           volta sola (ripresa, o chiusa due volte), come la'. Non si rimette niente su una foto chiusa.
+                // ENGLISH: ...and those of the batch closed with the X: the file is still on disk and costruisciBackup counts them
+                //          in the fingerprint. Not here before: with 1-2-3 in the backup, 1-2 open and 2 closed, loading 1-3
+                //          announced nothing, and the next write removed the entries of 1 and 3. A key counts only once
+                //          (taken back, or closed twice), as there. Nothing is put back on a closed photo.
+                const chiaviLotto = new Set([...nuove.map(chiaveDi), ...interoLotto.map(v => v.chiave)]);
+                const chiuseNelLotto = new Map<string, { id: string; nome: string; chiave: string }>();
+                for (const c of fotoChiuseRef.current.values()) {
+                    const chiave = String((c.foto as any)?.backupKey || '');
+                    if (String(c.lotto || '') !== lotto || !chiave || chiave.startsWith(BACKUP_KEY_SEP) || chiaviLotto.has(chiave)) continue;
+                    chiuseNelLotto.set(chiave, { id: String(c.id), nome: c.name, chiave });
+                }
                 // ITALIANO: se con tutte non si trova niente, come prima: la copia puo' avere le sole foto di questa
                 //           scelta, o le sole nuove.
                 // ENGLISH: when nothing is found with all of them, as before: the backup may hold this choice's photos only,
                 //          or the new ones only.
-                for (const aperte of [interoLotto, tutteAperte, aperteImpronta]) {
+                for (const aperte of [[...interoLotto, ...chiuseNelLotto.values()], interoLotto, tutteAperte, aperteImpronta]) {
                     recuperoNuove = cerca(aperte);
                     if (recuperoNuove) { aperteRecupero = aperte; break; }
                 }
@@ -4754,12 +4775,14 @@ export default function App() {
                     //           scelta), e la stessa modifica puo' stare anche sotto la sottocartella: la sorgente vecchia
                     //           restava, e le modifiche scartate tornavano in un'altra sessione. Con la casella tolta
                     //           escono le voci di queste foto, da ogni sorgente (con la casella si decide piu' sotto).
+                    //           Non quella di una foto chiusa con la X: il riepilogo non l'aveva annunciata.
                     // ENGLISH: the batch coming in may have another fingerprint (the source found with this choice's photos
                     //          alone), and the same edit may sit under the subfolder too: the old source stayed, and the
                     //          discarded edits came back in another session. With the box unticked the entries of these
                     //          photos leave, from every source (with the box ticked it is decided further down).
+                    //          Not that of a photo closed with the X: the summary had not announced it.
                     const queste = new Set([...chiaviCon(aperteRecupero), ...aperteRecupero.map(v => v.chiave)]);
-                    decise.push(...Object.entries(b.voci).filter(([k, v]) => queste.has(k) && v && v.da).map(([, v]) => String(v.da)));
+                    decise.push(...Object.entries(b.voci).filter(([k, v]) => queste.has(k) && !chiuseNelLotto.has(k) && v && v.da).map(([, v]) => String(v.da)));
                 }
                 const nonDecise = new Set<string>();
                 if (recuperoNuove && aperteConId.length > 0) {
@@ -10004,9 +10027,9 @@ export default function App() {
                                 </div>
                                 <div className={`flex-1 min-h-0 overflow-y-auto flex flex-wrap content-start gap-3.5 lightbox-scroll p-[10px] border-y ${isDarkMode ? 'border-gray-800' : 'border-gray-200'}`} style={{ scrollbarGutter: 'stable' }}>
                                     {(() => {
-                                        const q = bulkSearch.trim().toLowerCase();
+                                        const q = perCercare(bulkSearch);
                                         const displayTags = [...new Set([...allUniqueTags, ...stagedBulkTags])]
-                                            .filter(tag => !q || tag.toLowerCase().includes(q))
+                                            .filter(tag => !q || perCercare(tag).includes(q))
                                             .sort((a, b) => a.localeCompare(b));
                                         // ITALIANO: PRESTAZIONI — l'insieme dei tag presenti su almeno una foto selezionata si
                                         //           calcola UNA volta sola (ricerca istantanea in un Set), non per ogni pillola.
@@ -10261,12 +10284,12 @@ export default function App() {
 
                                 // ITALIANO: senza gli spazi ai bordi, come le altre ricerche: «smile » non trovava «smile».
                                 // ENGLISH: without the spaces at the ends, like the other searches: "smile " did not find "smile".
-                                const cercaStat = deferredStatsSearch.trim().toLowerCase();
+                                const cercaStat = perCercare(deferredStatsSearch);
                                 // ITALIANO: lista COMPLETA dei tag (anche quelli mai usati = 0), filtrata e ordinata
                                 // ENGLISH: FULL tag list (including never-used ones = 0), filtered and sorted
                                 const fullTagList = statsUniqueTags
                                     .map(tag => ({ tag, count: tagUsage.get(tag) || 0 }))
-                                    .filter(x => x.tag.toLowerCase().includes(cercaStat))
+                                    .filter(x => perCercare(x.tag).includes(cercaStat))
                                     .sort((a, b) => statsSort === 'name'
                                         ? a.tag.localeCompare(b.tag)
                                         : (b.count - a.count) || a.tag.localeCompare(b.tag));

@@ -23,7 +23,7 @@ import { translateTag } from '../utils/tagTranslation';
 import { TagSuggestionsPanel } from './TagSuggestionsPanel';
 import { buildTagFileName, dividiNomeFile, sidecarTagFileName } from '../utils/pathUtils';
 import { copiaNegliAppunti, creaRiscontroCopia, statoPulsanteCopia, testoMotivoCopia, type RiscontroCopia } from '../utils/riscontroCopia';
-import { hasTagIgnoringCase, splitTagInput, countNewTagsIgnoringCase, incollaElencoTag } from '../utils/tagCase';
+import { hasTagIgnoringCase, splitTagInput, countNewTagsIgnoringCase, incollaElencoTag, perCercare } from '../utils/tagCase';
 import { qualityWarningText } from '../utils/imageQuality';
 import { useChiusuraSfondo } from '../utils/backdropClose';
 import type { Strings } from '../constants';
@@ -123,7 +123,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
     if (!image) return null;
 
     const currentTags = image.tags || [];
-    const filterLc = filterText.trim().toLowerCase();
+    const filterLc = perCercare(filterText);
     // ITALIANO: Pannello a due zone (3.8.0): SOPRA i tag già su questa immagine,
     //           SOTTO i tag delle ALTRE immagini del progetto non ancora messi qui.
     //           La zona "sotto" deriva da allTags (unione dei tag di tutte le immagini)
@@ -143,7 +143,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
         ...globalTriggers.filter((tag: string) => tags.includes(tag)),
         ...tags.filter((tag: string) => !globalTriggers.includes(tag)).sort((a: string, b: string) => a.localeCompare(b))
     ];
-    const appliedTags = orderTags(currentTags).filter((tag: string) => tag.toLowerCase().includes(filterLc));
+    const appliedTags = orderTags(currentTags).filter((tag: string) => perCercare(tag).includes(filterLc));
     // ITALIANO: "Smile" di un'altra foto non si offre a questa, che ha gia' "smile" (vedi tagCase).
     //           Un Set in minuscolo, fatto una volta: l'elenco del progetto puo' avere migliaia di tag
     //           e si ricalcola a ogni lettera scritta nel filtro.
@@ -151,7 +151,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
     //          tagCase). A lowercase Set, built once: the project list can hold thousands of tags and
     //          is recomputed on every letter typed in the filter.
     const giaQui = new Set(currentTags.map((tag: string) => tag.toLowerCase()));
-    const availableTags = allTags.filter((tag: string) => !giaQui.has(tag.toLowerCase()) && tag.toLowerCase().includes(filterLc)).sort((a: string, b: string) => a.localeCompare(b));
+    const availableTags = allTags.filter((tag: string) => !giaQui.has(tag.toLowerCase()) && perCercare(tag).includes(filterLc)).sort((a: string, b: string) => a.localeCompare(b));
 
     const toggleTag = (tag: string) => {
         if (currentTags.includes(tag)) {

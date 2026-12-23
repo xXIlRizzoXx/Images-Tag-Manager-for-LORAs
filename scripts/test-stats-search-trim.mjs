@@ -28,9 +28,14 @@ const frase = fine < 0 ? null : /\{fullTagList\.length === 0 \? \(\s*<p[^>]*>\{(
 if (!frase) { console.log('NO  elenco dei tag delle Statistiche non trovato in src/App.tsx'); process.exit(1); }
 const blocco = (await esbuild.transform(sorgente.slice(inizio, fine), { loader: 'ts' })).code;
 const t = { statsNoTagsMatch: 'nessuno corrisponde', noTagsInProject: 'nessun tag' };
-const statistiche = new Function('statsImages', 'statsUniqueTags', 'totalImages', 'taggedImages', 'lang', 'deferredStatsSearch', 'statsSort', 't',
+// ITALIANO: la regola vera delle ricerche per tag (tagCase.ts), che questo testo usa.
+// ENGLISH: the real rule of the tag searches (tagCase.ts), which this text uses.
+const { perCercare } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
+    entryPoints: [path.join(radice, 'src/utils/tagCase.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+})).outputFiles[0].text).toString('base64'));
+const statistiche = new Function('perCercare', 'statsImages', 'statsUniqueTags', 'totalImages', 'taggedImages', 'lang', 'deferredStatsSearch', 'statsSort', 't',
     `${blocco}\nreturn { elenco: fullTagList.map(x => x.tag), frase: fullTagList.length === 0 ? (${frase[1]}) : null };`);
-const cerca = (testo, tags = ['smile', 'red hair']) => statistiche([{ tags }], tags, 1, tags.length ? 1 : 0, 'it', testo, 'name', t);
+const cerca = (testo, tags = ['smile', 'red hair']) => statistiche(perCercare, [{ tags }], tags, 1, tags.length ? 1 : 0, 'it', testo, 'name', t);
 
 console.log('\n--- spazi ai bordi ---');
 for (const testo of ['smile', 'smile ', ' smile', 'SMILE  ', '\u00a0smile']) dice(`«${testo}» trova smile`, { elenco: ['smile'], frase: null }, cerca(testo));
