@@ -118,7 +118,7 @@ const SCHEDE = [
         occhiello: 'Optional AI',
         titolo: 'Let Gemini write<br>the first draft', badge: 'BETA',
         testo: 'Turn it on only if you want to. Your key stays encrypted with Windows data protection.',
-        punti: ['Off by default: nothing leaves your PC', 'Bring your own Google Gemini key', 'Automatic picks the newest free model'],
+        punti: ['Off by default: nothing leaves your PC', 'Bring your own Google Gemini key', 'Automatic picks the newest free Flash model'],
     },
     {
         file: '16-ai-models.png', nome: '16-ai-models',
