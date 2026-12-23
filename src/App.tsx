@@ -1989,7 +1989,7 @@ export default function App() {
             const esito = await aggiornaModelloAutomatico(geminiApiKey, aiModel, rotto, ancoraValido);
             if (!ancoraValido()) return;
             tieniElenco(esito.disponibili);
-            if (esito.esito !== 'nonRaggiungibile' && esito.esito !== 'chiaveNonValida' && esito.esito !== 'progettoRifiutato' && esito.esito !== 'occupato') segnaControllo();
+            if (esito.esito !== 'nonRaggiungibile' && esito.esito !== 'chiaveNonValida' && esito.esito !== 'progettoRifiutato' && esito.esito !== 'creditoFinito' && esito.esito !== 'occupato') segnaControllo();
 
             // ITALIANO: mentre Google rispondeva (da pochi secondi a qualche minuto: elenco e fino a tre prove da 60 s)
             //           l'utente ha scelto a mano un modello preciso, ed e' ancora bloccato: vale
@@ -2055,6 +2055,7 @@ export default function App() {
                 if (esito.esito === 'nonRaggiungibile') showNotification(t.aiModelCheckFailed, 'error');
                 else if (esito.esito === 'chiaveNonValida') showNotification(t.aiModelCheckKeyInvalid, 'error');
                 else if (esito.esito === 'progettoRifiutato') showNotification(t.aiModelCheckProjectRefused, 'error');
+                else if (esito.esito === 'creditoFinito') showNotification(t.aiCreditExhausted, 'error');
                 else if (esito.esito === 'occupato') showNotification(t.aiModelCheckBusy, 'info');
                 else if (esito.esito === 'nessunoValido') showNotification(t.aiModelNoneWorking, 'error');
                 else showNotification(t.aiModelUpToDate.replace('{a}', esito.modello), 'success');
@@ -2070,9 +2071,10 @@ export default function App() {
             // ENGLISH: ...nor is a refused project, too many requests or Google overloaded: the same
             //          sentences as the automatic round. "Unreachable" stays for the network.
             if (dilloComunque && ancoraValido()) {
-                const { kind } = classifyGeminiError(err);
+                const { kind, creditoFinito } = classifyGeminiError(err);
                 if (kind === 'invalid_key') showNotification(t.aiModelCheckKeyInvalid, 'error');
                 else if (kind === 'billing_required') showNotification(t.aiModelCheckProjectRefused, 'error');
+                else if (creditoFinito) showNotification(t.aiCreditExhausted, 'error');
                 else if (kind === 'rate_limit' || kind === 'busy') showNotification(t.aiModelCheckBusy, 'info');
                 else showNotification(t.aiModelCheckFailed, 'error');
             }
@@ -2122,6 +2124,7 @@ export default function App() {
             } else if (r.esito === 'nessunModello') showNotification(t.aiProbeNoneFound, 'error');
             else if (r.esito === 'chiaveNonValida') showNotification(t.aiModelCheckKeyInvalid, 'error');
             else if (r.esito === 'progettoRifiutato') showNotification(t.aiModelCheckProjectRefused, 'error');
+            else if (r.esito === 'creditoFinito') showNotification(t.aiCreditExhausted, 'error');
             // ITALIANO: una frase sua: quella del controllo del modello prometteva "verra' ripetuto piu'
             //           avanti", ma la prova parte solo dal pulsante e niente la ripete da sola.
             // ENGLISH: a sentence of its own: the model check's one promised "will be repeated later",

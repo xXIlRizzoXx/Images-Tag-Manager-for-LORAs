@@ -4,6 +4,8 @@
    diceva "Limite di velocita' superato", e "Tagga tutte con AI" faceva nove richieste con minuti di
    attese per poi dire "Riprova tra qualche minuto". Ora il lotto si ferma alla prima risposta e tutti
    e due dicono di controllare il credito e il tetto di spesa.
+   Lo stesso vale per "Controlla ora" (diceva "Google e' sovraccarico: verra' ripetuto piu' avanti") e
+   per la prova dei modelli recenti (li interrogava tutti e li metteva fra quelli da riprovare).
    I due testi di Google sono citati a memoria (le prove non vanno in rete).
    Si eseguono i testi VERI presi da src/App.tsx (vedi ai-batch-harness.mjs) e il servizio vero.
    Uso:  node scripts/test-ai-credit-exhausted.mjs      (esce con codice 1 se qualcosa non torna)
@@ -14,6 +16,8 @@
    say "Rate limit exceeded", and "Auto-tag all with AI" made nine requests with minutes of waits only
    to say "Try again in a few minutes". Now the batch stops at the first answer and both say to check
    the credit and the spending cap.
+   The same goes for "Check now" (it said "Google is overloaded: it will be repeated later") and for the
+   test of the recent models (it asked them all and listed them all as to be tried again).
    The two Google texts are quoted from memory (tests never go online).
    The REAL code taken from src/App.tsx (see ai-batch-harness.mjs) and the real service are run.
    Usage:  node scripts/test-ai-credit-exhausted.mjs      (exits with code 1 if anything is off) */
@@ -65,11 +69,51 @@ const unaFoto = async (err) => {
     return [notifiche, app.riparazioni, app.finestraChiave];
 };
 
+// ITALIANO: "Controlla ora" e "Prova i modelli recenti": i testi veri di controllaModello e di
+//           provaModelliChiave, con il servizio vero davanti al Google finto.
+// ENGLISH: "Check now" and "Test recent models": the real texts of controllaModello and
+//          provaModelliChiave, with the real service in front of the fake Google.
+const ritaglia = (inizio) => {
+    const i = sorgenteApp.indexOf(inizio);
+    const chiusura = /\r?\n    \};\r?\n/g;
+    chiusura.lastIndex = Math.max(i, 0);
+    const f = i < 0 ? null : chiusura.exec(sorgenteApp);
+    if (!f) { console.log(`NO  non trovato in src/App.tsx: ${inizio.trim()}`); process.exit(1); }
+    return sorgenteApp.slice(i, f.index + f[0].length);
+};
+const codiceModelli = (await esbuild.transform(ritaglia('    const controllaModello = async (') + ritaglia('    const provaModelliChiave = async () => {'), { loader: 'ts' })).code;
+const CHIAVE = 'AIza' + 'x'.repeat(35);
+const ELENCO = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.6-flash-lite'];
+const elenco = async () => ({ async *[Symbol.asyncIterator]() { for (const n of ELENCO) yield { name: 'models/' + n, displayName: n, supportedActions: ['generateContent'] }; } });
+const google = (generate, list = elenco) => { globalThis.__GOOGLE__ = { chiamate: 0, generate, list }; };
+const chiamate = () => globalThis.__GOOGLE__.chiamate;
+const pulsanti = async (azione, { fissato = false, aiModel = 'gemini-3.6-flash' } = {}) => {
+    const app = { notifiche: [], modello: aiModel, fissato, scritti: [], salvata: null };
+    const dip = {
+        t, geminiApiKey: CHIAVE, geminiApiKeyRef: { current: CHIAVE }, aiEnabledRef: { current: true }, improntaChiave: 'impronta',
+        aiModel, aiModelloFissato: fissato, aiModelloFissatoRef: { current: fissato }, sceltaManualeRef: { current: 0 }, ultimaSceltaRef: { current: '' },
+        controlloModelloRef: { current: false }, provaModelliRef: { current: null }, setControlloModelloInCorso: () => { }, setModelloControllatoIl: () => { },
+        setModelliDisponibili: () => { }, setProvaModelliStato: () => { }, setModelliChiave: (v) => { app.salvata = v; },
+        setAiModel: (v) => { app.modello = v; }, setAiModelloFissato: (v) => { app.fissato = v; },
+        showNotification: (testo, tipo) => app.notifiche.push([testo, tipo]),
+        elencaModelliRemoti: S.elencaModelliRemoti, aggiornaModelloAutomatico: S.aggiornaModelloAutomatico, classifyGeminiError: S.classifyGeminiError,
+        confrontaVersioni: S.confrontaVersioni, versioneDi: S.versioneDi,
+        provaTuttiIModelli: (chiave, avanzamento, segnale) => S.provaTuttiIModelli(chiave, avanzamento, segnale, 0),
+        localStorage: { getItem: () => null, setItem: (k) => app.scritti.push(k) }, console: { log() { }, warn() { }, error() { } },
+    };
+    await azione(new Function(...Object.keys(dip), codiceModelli + '\nreturn { controllaModello, provaModelliChiave };')(...Object.values(dip)));
+    return { ...app, controllato: app.scritti.includes('aiModelloControllatoIl') };
+};
+const controllaOra = (rotto, dillo, opzioni) => pulsanti(p => p.controllaModello(rotto, dillo), opzioni);
+const provaRecenti = () => pulsanti(p => p.provaModelliChiave());
+const fraseModelli = [t.aiCreditExhausted, 'error'];
+console.warn = () => { };
+
 for (const [nome, crea] of Object.entries(FINITI)) {
     console.log(`\n--- ${nome} ---`);
     const c = S.classifyGeminiError(crea());
     dice('resta un limite di Google, con il segno del credito', ['rate_limit', true], [c.kind, c.creditoFinito === true]);
-    dice('la prova dei modelli dice "occupato": nessun modello segnato "a pagamento"', { stato: 'occupato' }, S.statoDaErrore(crea()));
+    dice('la prova di un modello ferma tutto: nessun modello segnato "a pagamento" o da riprovare', { ferma: 'creditoFinito' }, S.statoDaErrore(crea()));
     dice('una foto: dice il credito, non "limite di velocita\'"; niente riparazione ne\' finestra della chiave', [[frase], 0, false], await unaFoto(crea()));
     {
         const app = nuovaApp(CINQUE, () => { throw crea(); });
@@ -82,6 +126,51 @@ for (const [nome, crea] of Object.entries(FINITI)) {
         dice('finisce a meta\': ci si ferma li\', le foto gia\' taggate tengono i loro tag', [3, [frase], [2, 2, 0, 0, 0]],
             [app.chiamate(), app.notifiche, app.foto.map(f => f.tags.length)]);
     }
+    const rifiuta = () => { throw crea(); };
+    for (const rotto of [false, true]) {
+        const come = rotto ? 'riparazione' : 'controllo normale';
+        google(rifiuta);
+        const e = await S.aggiornaModelloAutomatico(CHIAVE, 'gemini-3.6-flash', rotto);
+        dice(`${come}: esito "creditoFinito", modello fermo, una sola richiesta`, ['creditoFinito', 'gemini-3.6-flash', false, 1],
+            [e.esito, e.modello, e.cambiato, chiamate()]);
+        google((n) => { if (n === 1) throw new ApiError(JSON.stringify({ error: { code: 404, status: 'NOT_FOUND', message: 'model not found' } }), 404); throw crea(); });
+        dice(`${come}: finisce al secondo modello, ci si ferma li'`, ['creditoFinito', 2],
+            [(await S.aggiornaModelloAutomatico(CHIAVE, 'gemini-3.6-flash', rotto)).esito, chiamate()]);
+        google(rifiuta);
+        const r = await controllaOra(rotto, true);
+        dice(`${come}, l'avviso dice il credito; modello e "ultimo controllo" restano com'erano`, [[fraseModelli], 'gemini-3.6-flash', false],
+            [r.notifiche, r.modello, r.controllato]);
+        // ITALIANO: il rifiuto arriva gia' dall'elenco. ENGLISH: the refusal already comes from the list.
+        google(rifiuta, async () => { throw crea(); });
+        dice(`${come}, elenco rifiutato: esito "creditoFinito"`, ['creditoFinito', 0],
+            [(await S.aggiornaModelloAutomatico(CHIAVE, 'gemini-3.6-flash', rotto)).esito, chiamate()]);
+        for (const fissato of [false, true]) {
+            const x = await controllaOra(rotto, true, { fissato });
+            dice(`${come}, elenco rifiutato, ${fissato ? 'modello bloccato' : 'Automatico'}: l'avviso dice il credito`,
+                [[fraseModelli], fissato, false], [x.notifiche, x.fissato, x.controllato]);
+        }
+    }
+    for (const list of [elenco, async () => { throw crea(); }]) {
+        google(rifiuta, list);
+        const r = await controllaOra(false, false);
+        dice('controllo silenzioso all\'avvio: nessun avviso, "ultimo controllo" non segnato', [[], false], [r.notifiche, r.controllato]);
+    }
+    {
+        google(rifiuta);
+        const r = await S.provaTuttiIModelli(CHIAVE, undefined, undefined, 0);
+        dice('prova dei modelli: ferma alla prima richiesta, nessun modello con uno stato', ['creditoFinito', 1, [undefined, undefined, undefined, undefined]],
+            [r.esito, chiamate(), r.modelli.map(m => m.stato)]);
+        google(rifiuta);
+        const p = await provaRecenti();
+        dice('"Prova i modelli recenti": l\'avviso dice il credito, niente salvato fra quelli da riprovare', [[fraseModelli], 0],
+            [p.notifiche, p.salvata.modelli.filter(m => m.stato).length]);
+        google((n) => { if (n <= 2) return BUONA; throw crea(); });
+        const q = await provaRecenti();
+        dice('"Prova i modelli recenti", finisce a meta\': i modelli gia\' provati restano utilizzabili', [[fraseModelli], ['utilizzabile', 'utilizzabile', undefined, undefined]],
+            [q.notifiche, q.salvata.modelli.map(m => m.stato)]);
+        google(rifiuta, async () => { throw crea(); });
+        dice('"Prova i modelli recenti", elenco rifiutato: l\'avviso dice il credito', [fraseModelli], (await provaRecenti()).notifiche);
+    }
 }
 
 console.log('\n--- quello che NON deve cambiare (anche questi testi dicono "billing details") ---');
@@ -91,6 +180,16 @@ for (const [nome, crea] of Object.entries({ minuto, giorno, senzaGratuito })) {
 dice('limite 0: ancora "a pagamento"', { stato: 'aPagamento' }, S.statoDaErrore(senzaGratuito()));
 dice('una foto, limite al minuto: la frase di prima', [[[`${t.aiError}: ${t.aiRateLimit}`, 'error']], 0, false], await unaFoto(minuto()));
 dice('una foto, quota del giorno: la frase di prima', [[[`${t.aiError}: ${t.aiDailyQuota}`, 'error']], 0, false], await unaFoto(giorno()));
+for (const [nome, crea] of Object.entries({ minuto, giorno })) {
+    dice(`${nome}: la prova di un modello lo lascia da riprovare`, { stato: 'occupato' }, S.statoDaErrore(crea()));
+    google(() => { throw crea(); });
+    dice(`${nome}: "Controlla ora" dice ancora "occupato, si ripete piu' avanti"`, [[t.aiModelCheckBusy, 'info']], (await controllaOra(false, true)).notifiche);
+    google(() => { throw crea(); }, async () => { throw crea(); });
+    dice(`${nome}: ...anche con il modello bloccato e l'elenco rifiutato`, [[t.aiModelCheckBusy, 'info']], (await controllaOra(false, true, { fissato: true })).notifiche);
+    google(() => { throw crea(); });
+    const r = await S.provaTuttiIModelli(CHIAVE, undefined, undefined, 0);
+    dice(`${nome}: la prova dei modelli li interroga ancora tutti`, ['fatto', 4, 4], [r.esito, chiamate(), r.modelli.filter(m => m.stato === 'occupato').length]);
+}
 {
     const app = nuovaApp(CINQUE, () => { throw minuto(); });
     await app.tutte();

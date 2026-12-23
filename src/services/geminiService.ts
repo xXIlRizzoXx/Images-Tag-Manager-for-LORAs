@@ -690,7 +690,7 @@ export const elencaModelliRemoti = async (apiKey: string): Promise<ModelloTrovat
 //           'sovraccarico' quando Google ha risposto ma il modello e' sovraccarico (503/500).
 // ENGLISH: the real probe. 'incerto' when the outcome says nothing about the model itself;
 //          'sovraccarico' when Google answered but the model is overloaded (503/500).
-export const provaModello = async (apiKey: string, id: string, tempoMs: number = PROVA_TIMEOUT_MS): Promise<'ok' | 'no' | 'occupato' | 'sovraccarico' | 'incerto'> => {
+export const provaModello = async (apiKey: string, id: string, tempoMs: number = PROVA_TIMEOUT_MS): Promise<'ok' | 'no' | 'occupato' | 'creditoFinito' | 'sovraccarico' | 'incerto'> => {
     const tempo = AbortSignal.timeout(tempoMs);
     try {
         const ai = new GoogleGenAI({ apiKey });
@@ -717,8 +717,8 @@ export const provaModello = async (apiKey: string, id: string, tempoMs: number =
         //          network: as in the all-models probe. Before, it became 'incerto' and "Check now"
         //          said "Google unreachable" with the network working.
         if (tempo.aborted) return 'sovraccarico';
-        const { kind } = classifyGeminiError(err);
-        if (kind === 'rate_limit') return 'occupato';
+        const { kind, creditoFinito } = classifyGeminiError(err);
+        if (kind === 'rate_limit') return creditoFinito ? 'creditoFinito' : 'occupato';
         if (kind === 'busy') return 'sovraccarico';
         // ITALIANO: uno stato HTTP 4xx sconosciuto (400 INVALID_ARGUMENT: niente JSON o niente
         //           immagini) e' Google che ha risposto: il modello non fa questo lavoro e si prova
@@ -751,7 +751,11 @@ export type EsitoModello = {
     //           API Gemini spenta): anche qui Google ha risposto, e il problema non e' la rete.
     // ENGLISH: 'progettoRifiutato' = Google refuses the key's Google Cloud project (suspended, Gemini
     //          API turned off): here too Google answered, and the network is not the problem.
-    esito: 'invariato' | 'aggiornato' | 'riparato' | 'nonRaggiungibile' | 'chiaveNonValida' | 'progettoRifiutato' | 'occupato' | 'nessunoValido';
+    // ITALIANO: 'creditoFinito' = credito prepagato finito o tetto di spesa raggiunto: aspettare non
+    //           serve, quindi non e' 'occupato' ("verra' ripetuto piu' avanti").
+    // ENGLISH: 'creditoFinito' = prepaid credit used up or spending cap reached: waiting is pointless,
+    //          so it is not 'occupato' ("will be repeated later").
+    esito: 'invariato' | 'aggiornato' | 'riparato' | 'nonRaggiungibile' | 'chiaveNonValida' | 'progettoRifiutato' | 'creditoFinito' | 'occupato' | 'nessunoValido';
     disponibili: ModelloTrovato[];
 };
 
@@ -785,9 +789,10 @@ export const aggiornaModelloAutomatico = async (
         //           non e' "non raggiungibile". Quella frase resta per la rete che non risponde.
         // ENGLISH: Google answered (project suspended or API off, too many requests, overloaded): it
         //          is not "unreachable". That sentence stays for a network that does not answer.
-        const { kind } = classifyGeminiError(err);
+        const { kind, creditoFinito } = classifyGeminiError(err);
         if (kind === 'invalid_key') return fermo('chiaveNonValida');
         if (kind === 'billing_required') return fermo('progettoRifiutato');
+        if (creditoFinito) return fermo('creditoFinito');
         if (kind === 'rate_limit' || kind === 'busy') return fermo('occupato');
         return fermo('nonRaggiungibile');
     }
@@ -803,7 +808,7 @@ export const aggiornaModelloAutomatico = async (
         const esito = await provaModello(apiKey, c.id);
         // ITALIANO: non si sa niente del modello: ci si ferma dove si e', dicendo il perche'.
         // ENGLISH: nothing is known about the model: stay put, and say why.
-        if (esito === 'occupato') return { ...fermo('occupato', candidati), disponibili: candidati };
+        if (esito === 'occupato' || esito === 'creditoFinito') return { ...fermo(esito, candidati), disponibili: candidati };
         // ITALIANO: un modello sovraccarico. Nel controllo normale si resta dove si e' (niente
         //           discesa). In una RIPARAZIONE invece il modello di adesso e' gia' morto: restare
         //           vuol dire restare rotti, quindi si prova il candidato dopo. Se nessuno passa,
@@ -841,16 +846,16 @@ export const aggiornaModelloAutomatico = async (
    - 'senzaAccesso': il modello non esiste per questa chiave o non e' permesso;
    - 'nonAdatto': risponde, ma non a questo lavoro (niente immagini o niente JSON);
    - 'occupato': troppe richieste o Google sovraccarico: non dice niente, si riprova poi.
-   Se la chiave e' rifiutata, il progetto e' spento o la rete non risponde, la prova si ferma
-   tutta: ogni modello darebbe la stessa risposta, e non sarebbe colpa sua.
+   Se la chiave e' rifiutata, il progetto e' spento, il credito e' finito o la rete non risponde, la
+   prova si ferma tutta: ogni modello darebbe la stessa risposta, e non sarebbe colpa sua.
 
    ENGLISH: ALL THE KEY'S MODELS, PROBED ONE BY ONE
    The automatic choice only looks at the stable flash line. Here instead Google is asked for
    the FULL list of models the key can call, and each is probed with the tagging's own job (a
    tiny image, a JSON answer). The outcome tells the user what they can really pick,
    instead of guessing it from the name (the states are listed above). If the key is refused,
-   the project is off or the network does not answer, the whole round stops: every model would
-   give the same answer, and it would not be the model's fault. */
+   the project is off, the credit is used up or the network does not answer, the whole round stops:
+   every model would give the same answer, and it would not be the model's fault. */
 
 export type StatoModello = 'utilizzabile' | 'aPagamento' | 'senzaAccesso' | 'nonAdatto' | 'occupato';
 export type ModelloChiave = { id: string; label: string; versione: number[]; stato?: StatoModello };
@@ -913,12 +918,13 @@ export const ultimeGenerazioni = <T extends { versione?: number[] }>(modelli: T[
 
 // ITALIANO: da un errore della prova allo stato del modello, oppure al motivo per fermare tutto.
 // ENGLISH: from a probe error to the model's state, or to the reason for stopping everything.
-export type FermaProva = 'chiaveNonValida' | 'progettoRifiutato' | 'nonRaggiungibile';
+export type FermaProva = 'chiaveNonValida' | 'progettoRifiutato' | 'creditoFinito' | 'nonRaggiungibile';
 export const statoDaErrore = (err: any): { stato?: StatoModello; ferma?: FermaProva } => {
     const e = classifyGeminiError(err);
     if (e.kind === 'invalid_key') return { ferma: 'chiaveNonValida' };
     if (e.kind === 'billing_required') return e.progetto ? { ferma: 'progettoRifiutato' } : { stato: 'aPagamento' };
     if (e.kind === 'model_unavailable') return { stato: e.senzaGratuito ? 'aPagamento' : 'senzaAccesso' };
+    if (e.creditoFinito) return { ferma: 'creditoFinito' };
     if (e.kind === 'rate_limit' || e.kind === 'busy') return { stato: 'occupato' };
     if (e.kind === 'blocked') return { stato: 'nonAdatto' };
     // ITALIANO: uno stato HTTP 4xx che non e' nessuno dei casi sopra (400 INVALID_ARGUMENT: niente
