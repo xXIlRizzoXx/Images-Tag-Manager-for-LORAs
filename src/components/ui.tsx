@@ -14,6 +14,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, TriangleAlert, Info, Check, Download, FileArchive, Images, FileText } from 'lucide-react';
 import { soundManager } from '../utils/soundManager';
+import { useIgnoraClicDiApertura, fermaClicDiSeguito } from '../utils/backdropClose';
 
 // ITALIANO: Levetta stile Apple per attivare/disattivare opzioni
 // ENGLISH: Apple-style toggle to turn options on/off
@@ -460,9 +461,14 @@ export const UpdateDialog = ({ isOpen, title, message, confirmLabel, cancelLabel
 // ENGLISH: `sopra` = a question that comes during "Save and close" (z-[500], see SaveBeforeCloseDialog):
 //          it goes above it, otherwise it stayed hidden underneath and the save waited forever.
 export const CustomConfirmDialog = ({ isOpen, title, message, onConfirm, onCancel, t, isDarkMode, sopra = false }: { t: Strings; [chiave: string]: any }) => {
+    // ITALIANO: il secondo clic di un doppio clic sul pulsante che apre la domanda (la X «Elimina dal disco» del
+    //           cestino) cadeva sul pulsante rosso appena comparso e confermava senza che si fosse letta.
+    // ENGLISH: the second click of a double click on the button that opens the question (the trash's "Delete from
+    //          disk" X) landed on the red button just appeared and confirmed before it could be read.
+    const ignoraApertura = useIgnoraClicDiApertura(isOpen);
     if (!isOpen) return null;
     return (
-        <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in p-4" style={sopra ? { zIndex: 510 } : undefined}>
+        <div onClickCapture={ignoraApertura} className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in p-4" style={sopra ? { zIndex: 510 } : undefined}>
             <div className={`${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} rounded-2xl shadow-2xl border w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200`}>
                 <div className="p-6">
                     <div className="flex items-center gap-3 mb-3 text-red-500 dark:text-red-400">
@@ -611,8 +617,10 @@ export const ImportSummaryDialog = ({ isOpen, summary, onConfirm, onCancel, t, i
                     )}
                 </div>
                 <div className={`${isDarkMode ? 'bg-gray-900/50 border-gray-700' : 'bg-gray-50 border-gray-100'} px-6 py-4 flex justify-end gap-3 border-t`}>
-                    <button onClick={onCancel} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{t.cancel}</button>
-                    <button ref={importaRef} onClick={() => onConfirm(recupero ? recupera : true)} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-500/20 transition-all active:scale-95">{t.importButton}</button>
+                    {/* ITALIANO: la finestra sparisce al primo clic: il secondo di un doppio clic cadeva sulla scheda sotto.
+                        ENGLISH: the window goes away at the first click: the second one of a double click landed on the card underneath. */}
+                    <button onClick={() => { fermaClicDiSeguito(); onCancel(); }} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{t.cancel}</button>
+                    <button ref={importaRef} onClick={() => { fermaClicDiSeguito(); onConfirm(recupero ? recupera : true); }} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-500/20 transition-all active:scale-95">{t.importButton}</button>
                 </div>
             </div>
         </div>

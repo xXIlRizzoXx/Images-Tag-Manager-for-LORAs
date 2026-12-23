@@ -71,6 +71,9 @@ const trova = (nodo, prova, fuori = []) => {
 
 const t = new Proxy({}, { get: (_, k) => String(k) });
 const riepilogo = (n) => ({ imagesCount: n, textFilesCount: 0, imagesWithText: 0, imagesWithoutText: n, recupero: null });
+// ITALIANO: i due pulsanti mettono su window la guardia del doppio clic (test-import-summary-double-click.mjs): qui non serve.
+// ENGLISH: the two buttons put the double-click guard on window (test-import-summary-double-click.mjs): not needed here.
+globalThis.window = { addEventListener() { }, removeEventListener() { } };
 // ITALIANO: una finestra con i suoi stati; `attivo` e' l'elemento col fuoco. A ogni disegno i pulsanti
 //           veri si montano (ref e autoFocus) e poi girano gli effetti.
 // ENGLISH: a dialog with its own states; `attivo` is the focused element. At each render the real

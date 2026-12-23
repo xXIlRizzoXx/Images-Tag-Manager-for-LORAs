@@ -28,9 +28,10 @@ const foto = (id, tags, originalTags = tags) => ({ id, file: { name: 'a.' + id, 
    ENGLISH: the app with a.png and a.jpg and their a.txt. `riquadro(l)` = the triggers typed in the box; `salva()` =
    the Save of a.jpg (and of the twins still in the gallery), outside the history; `svuota()` = a.png into the trash
    and out; `annulla()` = Undo the emptying; `vista()` = box, a.png's tags, a.jpg's tags. */
-const nuova = async (tags = ['cat'], png = tags) => {
+const nuova = async (tags = ['cat'], png = tags, conB = false) => {
     const a = { disco: tags.join(', ') };
-    const app = creaApp([foto('png', png, tags), foto('jpg', tags)], { api: apiFinta({ txtSulDisco: () => a.disco }) });
+    const altra = { ...foto('b', tags), file: { name: 'b.png', percorso: D + 'b.png' } };
+    const app = creaApp([foto('png', png, tags), foto('jpg', tags), ...(conB ? [altra] : [])], { api: apiFinta({ txtSulDisco: () => a.disco }) });
     await app.attendi();
     const fai = async (f) => { f(); await app.attendi(); };
     a.riquadro = (l) => fai(() => app.render().handleGlobalTagsChange(l));
@@ -44,7 +45,10 @@ const nuova = async (tags = ['cat'], png = tags) => {
     a.indietro = () => fai(() => app.render().handleUndo());
     a.avanti = () => fai(() => app.render().handleRedo());
     a.foto = (id) => app.stato.images.find(i => i.id === id);
-    a.vista = () => [app.stato.globalTriggers, (a.foto('png') || {}).tags, a.foto('jpg').tags];
+    // ITALIANO: «Chiudi immagine» e l'import sono passi della cronologia.  ENGLISH: "Close image" and the import are history steps.
+    a.chiudi = (id) => fai(() => app.modifica(p => p.filter(i => i.id !== id)));
+    a.apri = (f) => fai(() => app.modifica(p => [...p, f]));
+    a.vista = () => [app.stato.globalTriggers, (a.foto('png') || {}).tags, (a.foto('jpg') || {}).tags];
     return a;
 };
 const uguali = (trigger, tags) => [trigger, tags, tags];
@@ -91,6 +95,121 @@ console.log('\n--- la trigger cambiata e salvata mentre a.png era svuotata ---')
     dice('Ctrl+Z: ohwx dappertutto', uguali(['ohwx'], ['ohwx', 'cat']), a.vista());
 }
 
+// ITALIANO: una trigger salvata nel .txt e poi cambiata o tolta senza salvare: a.png la riprendeva dal file, a.jpg no, e il
+//           Salva rifiutava tutte e due. E una trigger che era gia' nel .txt: tornando a prima di lei la riprendeva solo a.jpg.
+// ENGLISH: a trigger saved in the .txt and then changed or removed without saving: a.png took it back from the file, a.jpg did
+//          not, and Save refused both. And a trigger that was already in the .txt: going back to before it only a.jpg had it again.
+console.log('\n--- la trigger salvata e poi cambiata o tolta senza salvare ---');
+{
+    const a = await nuova();
+    await a.svuota(); await a.riquadro(['ohwx']); await a.salva(); await a.riquadro(['sks']); await a.annulla();
+    dice('ohwx, Salva, sks: a.png torna senza ohwx, da salvare', [uguali(['sks'], ['sks', 'cat']), ['ohwx', 'cat']], [a.vista(), a.foto('png').originalTags]);
+    await a.indietro();
+    dice('Ctrl+Z: ohwx dappertutto', uguali(['ohwx'], ['ohwx', 'cat']), a.vista());
+    await a.indietro();
+    dice('due Ctrl+Z: nessuna trigger', uguali([], ['cat']), a.vista());
+    await a.avanti(); await a.avanti();
+    dice('due Ctrl+Shift+Z: di nuovo sks', uguali(['sks'], ['sks', 'cat']), a.vista());
+}
+{
+    const a = await nuova();
+    await a.svuota(); await a.riquadro(['ohwx']); await a.salva(); await a.riquadro([]); await a.annulla();
+    dice('ohwx, Salva, tolta: a.png torna senza', uguali([], ['cat']), a.vista());
+    await a.indietro();
+    dice('Ctrl+Z: ohwx dappertutto', uguali(['ohwx'], ['ohwx', 'cat']), a.vista());
+}
+{
+    const a = await nuova();
+    await a.svuota(); await a.riquadro(['ohwx']); await a.salva(); await a.indietro(); await a.annulla();
+    dice('ohwx, Salva, Ctrl+Z: a.png torna senza', uguali([], ['cat']), a.vista());
+    await a.avanti();
+    dice('Ctrl+Shift+Z: ohwx dappertutto', uguali(['ohwx'], ['ohwx', 'cat']), a.vista());
+}
+{
+    const a = await nuova(['ohwx', 'cat']);
+    await a.svuota(); await a.tag('jpg', (l) => [...l, 'dog']); await a.salva(); await a.riquadro(['ohwx']); await a.riquadro(['sks']); await a.annulla();
+    dice('ohwx gia\' nel .txt, «dog» salvato, ohwx, sks: a.png come a.jpg', uguali(['sks'], ['sks', 'cat', 'dog']), a.vista());
+    await a.indietro(); await a.indietro();
+    dice('due Ctrl+Z, prima della trigger: ohwx del .txt su tutte e due', uguali([], ['ohwx', 'cat', 'dog']), a.vista());
+}
+{
+    const a = await nuova();
+    await a.svuota(); await a.riquadro(['ohwx']); await a.salva(); await a.riquadro(['sks']);
+    await a.tag('jpg', () => ['sks', 'ohwx', 'cat']); await a.salva(); await a.annulla();
+    dice('ohwx riscritta a mano su a.jpg e salvata: a.png la tiene, salvata', [uguali(['sks'], ['sks', 'ohwx', 'cat']), ['sks', 'ohwx', 'cat']], [a.vista(), a.foto('png').originalTags]);
+}
+{
+    // ITALIANO: dopo Ctrl+Z una modifica taglia il passo con la trigger: il .txt salvato allora la contiene ancora.
+    // ENGLISH: after Ctrl+Z an edit cuts the step with the trigger: the .txt saved then still holds it.
+    const a = await nuova();
+    await a.svuota(); await a.riquadro(['ohwx']); await a.salva(); await a.indietro(); await a.tag('jpg', (l) => [...l, 'dog']); await a.annulla();
+    dice('ohwx, Salva, Ctrl+Z e una modifica: a.png torna senza ohwx', [[], ['cat'], ['cat', 'dog']], a.vista());
+}
+{
+    const a = await nuova();
+    await a.riquadro(['sks']); await a.salva(); await a.svuota(); await a.riquadro([]); await a.salva(); await a.riquadro(['sks']); await a.annulla();
+    dice('sks tolta e salvata, poi riscritta: a.png la ha come a.jpg', uguali(['sks'], ['sks', 'cat']), a.vista());
+    await a.indietro();
+    dice('Ctrl+Z: via da tutte e due', uguali([], ['cat']), a.vista());
+}
+{
+    // ITALIANO: a.jpg chiusa con la X prima dell'annullamento: nel passo a schermo non c'e' gemella, valgono le regole delle altre foto.
+    // ENGLISH: a.jpg closed with the X before the undo: the step on screen has no twin, the rules of the other photos apply.
+    const a = await nuova(['cat'], undefined, true);
+    const dueFoto = () => [a.vista()[0], a.foto('png').tags, a.foto('b').tags];
+    await a.svuota(); await a.riquadro(['ohwx']); await a.salva(); await a.riquadro(['sks']); await a.chiudi('jpg'); await a.annulla();
+    dice('gemella chiusa, ohwx salvata e poi sks: a.png come b.png', uguali(['sks'], ['sks', 'cat']), dueFoto());
+    await a.indietro(); await a.indietro();
+    dice('Ctrl+Z fino a ohwx: dappertutto', uguali(['ohwx'], ['ohwx', 'cat']), dueFoto());
+    await a.indietro();
+    dice('e ancora: nessuna', uguali([], ['cat']), dueFoto());
+}
+{
+    // ITALIANO: a.jpg aperta dopo: nei passi prima non c'e'.  ENGLISH: a.jpg opened later: it is not in the steps before.
+    const a = await nuova(['ohwx', 'cat'], undefined, true);
+    const dueFoto = () => [a.vista()[0], a.foto('png').tags, a.foto('b').tags];
+    const jpg = foto('jpg2', ['ohwx', 'cat']);
+    await a.chiudi('jpg'); await a.riquadro(['ohwx']); await a.svuota();
+    await a.apri({ ...jpg, id: 'jpg', file: { name: 'a.jpg', percorso: D + 'a.jpg' } });
+    await a.riquadro(['sks']); await a.salva(); await a.annulla();
+    dice('gemella aperta dopo: a.png come b.png', uguali(['sks'], ['sks', 'cat']), dueFoto());
+    await a.indietro(); await a.indietro(); await a.indietro();
+    dice('tre Ctrl+Z, prima della trigger e senza gemella: ohwx del .txt su tutte e due', uguali([], ['ohwx', 'cat']), dueFoto());
+}
+
+console.log('\n--- la trigger era gia\' nel .txt: tornare a prima di lei ---');
+{
+    const a = await nuova(['ohwx', 'cat']);
+    await a.riquadro(['ohwx']); await a.svuota(); await a.riquadro(['sks']); await a.salva(); await a.annulla();
+    await a.indietro(); await a.indietro();
+    dice('sks al posto di ohwx, due Ctrl+Z: ohwx del .txt su tutte e due', uguali([], ['ohwx', 'cat']), a.vista());
+    await a.avanti();
+    dice('Ctrl+Shift+Z: ohwx come trigger', uguali(['ohwx'], ['ohwx', 'cat']), a.vista());
+    await a.avanti();
+    dice('e poi sks', uguali(['sks'], ['sks', 'cat']), a.vista());
+}
+{
+    const a = await nuova(['ohwx', 'cat']);
+    await a.riquadro(['ohwx']); await a.svuota(); await a.riquadro([]); await a.riquadro(['sks']); await a.salva(); await a.annulla();
+    await a.indietro();
+    dice('tolta e poi sks, un Ctrl+Z: nessuna delle due', uguali([], ['cat']), a.vista());
+    await a.indietro(); await a.indietro();
+    dice('tre Ctrl+Z: ohwx del .txt su tutte e due', uguali([], ['ohwx', 'cat']), a.vista());
+}
+{
+    const a = await nuova(['ohwx', 'cat']);
+    await a.svuota(); await a.riquadro(['ohwx', 'sks']); await a.riquadro([]); await a.salva(); await a.annulla();
+    dice('trigger scritte e tolte dopo lo svuotamento: a.png senza, come a.jpg', uguali([], ['cat']), a.vista());
+    await a.indietro(); await a.indietro();
+    dice('due Ctrl+Z: ohwx del .txt su tutte e due', uguali([], ['ohwx', 'cat']), a.vista());
+}
+{
+    const a = await nuova(['cat', 'OHWX', 'dog']);
+    await a.riquadro(['ohwx']); await a.svuota(); await a.tag('jpg', (l) => [...l, 'red']); await a.salva(); await a.annulla();
+    await a.indietro(); await a.indietro();
+    dice('«OHWX» in mezzo al .txt: riprende grafia e posto', [[], ['cat', 'OHWX', 'dog'], true], [a.vista()[0], a.vista()[2], a.vista()[1].join().startsWith('cat,OHWX,dog')]);
+}
+
 console.log('\n--- quello che NON deve cambiare ---');
 {
     const a = await nuova();
@@ -110,6 +229,11 @@ console.log('\n--- quello che NON deve cambiare ---');
     await a.tag('png', (l) => l.filter(x => x !== 'ohwx'));
     await a.svuota(); await a.riquadro(['sks']); await a.salva(); await a.annulla(); await a.indietro();
     dice('ohwx tolta a mano da a.png prima dello svuotamento: Ctrl+Z non gliela rimette, a.jpg la riprende', [['ohwx'], ['cat'], ['ohwx', 'cat']], a.vista());
+}
+{
+    const a = await nuova(['ohwx', 'cat']);
+    await a.riquadro(['ohwx']); await a.svuota(); await a.indietro(); await a.tag('jpg', () => ['cat']); await a.salva(); await a.annulla();
+    dice('ohwx tolta a mano da a.jpg e salvata: a.png non la riprende', uguali([], ['cat']), a.vista());
 }
 {
     const a = await nuova();

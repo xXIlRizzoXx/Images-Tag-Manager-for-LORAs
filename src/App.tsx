@@ -832,6 +832,14 @@ export default function App() {
     //          not tell: the step they entered in may have left the bottom (past 50), and a change with an empty gallery
     //          rewrites every step's box. For "Undo the emptying" (see nonAncoraTolte).
     const triggerEntrateRef = useRef<string[][]>([]);
+    // ITALIANO: tutte le trigger passate dal riquadro da quando il programma e' aperto. I passi non bastano: con Ctrl+Z e
+    //           poi una modifica quelli con la trigger sono tagliati, ma il .txt salvato allora la contiene ancora. Serve ad
+    //           "Annulla lo svuotamento" (vedi comeLaGemella).
+    // ENGLISH: every trigger that went through the box since the program was opened. The steps are not enough: with Ctrl+Z
+    //          and then an edit those with the trigger are cut, but the .txt saved then still holds it. For "Undo the
+    //          emptying" (see comeLaGemella).
+    const triggerVisteRef = useRef<Set<string>>(new Set());
+    useEffect(() => { globalTriggers.forEach(x => triggerVisteRef.current.add(x)); }, [globalTriggers]);
     // ITALIANO: lo stesso per l'elenco dei tag del progetto («Visualizza tutti i tag»): l'elenco di ogni
     //           passo (customTagsHistoryRef), quello di adesso (customProjectTagsRef) e l'ultimo
     //           registrato in un passo o rimesso da Ctrl+Z (elencoRegistratoRef). Prima la cronologia non
@@ -3927,12 +3935,7 @@ export default function App() {
                 const allineate = new Map<string, { foto: any; trigger: string[] }>();
                 const conRiquadro = (riquadro: string[], sempre: string[]) => comeAllora.map((f: any) => {
                     const a = allineate.get(f.id);
-                    // ITALIANO: una foto presa dal .txt condiviso ha i tag salvati dopo: una trigger entrata e uscita nel frattempo,
-                    //           se nel file c'e', l'utente l'ha riscritta a mano sulla gemella e resta.
-                    // ENGLISH: a photo taken from the shared .txt has the tags saved afterwards: a trigger that came and went meanwhile,
-                    //          if it is in the file, was typed again by hand on the twin and stays.
-                    return conRiquadroTrigger(a ? a.foto : f, a ? a.trigger : triggerDelleFoto, riquadro, tagDelleTriggerRef.current, txtAllImportRef.current,
-                        dalDisco.has(f.id) ? sempre.filter(x => hasTagIgnoringCase(triggerDelleFoto, x)) : sempre);
+                    return conRiquadroTrigger(a ? a.foto : f, a ? a.trigger : triggerDelleFoto, riquadro, tagDelleTriggerRef.current, txtAllImportRef.current, sempre);
                 });
                 // ITALIANO: le trigger delle foto che il passo `j`, con il suo `riquadro`, non ha piu' ma un passo
                 //           PRIMA di lui, con delle foto, ha ancora: le ha tolte un passo, quindi escono anche dalle
@@ -3962,7 +3965,7 @@ export default function App() {
                 //           senza il segno: non li ha messi una trigger. Con la trigger ancora nel riquadro allo svuotamento
                 //           la foto il tag ce l'ha, ma scritto e messo come la trigger («OHWX» davanti): riprende la grafia
                 //           e il posto di prima. Si sposta solo lui, gli altri tag tengono il loro ordine; se nel .txt non
-                //           c'e' resta dov'e'. Le foto `allineate` hanno gia' la loro regola.
+                //           c'e' resta dov'e'. Le foto in `dalDisco` seguono la gemella (comeLaGemella).
                 // ENGLISH: the opposite case: the tags the photos already had (in the .txt) before the equal trigger, and that
                 //          left with it before the emptying (`tolteConLaTrigger`, see handleEmptyTrash). In a step BEFORE that
                 //          trigger they are still there: the two boxes do not say so, and Ctrl+Z gave "ohwx, cat" back to
@@ -3970,7 +3973,7 @@ export default function App() {
                 //          and with no mark: no trigger put them there. With the trigger still in the box at the emptying the
                 //          photo does have the tag, but spelled and placed like the trigger ("OHWX" in front): it takes back
                 //          the spelling and the place of before. Only that tag moves, the others keep their order; if it is
-                //          not in the .txt it stays where it is. The `allineate` photos already have their own rule.
+                //          not in the .txt it stays where it is. The photos in `dalDisco` follow their twin (comeLaGemella).
                 // ITALIANO: che un passo venga PRIMA di quella trigger lo dice un passo dopo che la ha, oppure triggerEntrateRef:
                 //           con Ctrl+Z e poi una modifica i passi con la trigger sono stati cancellati, e la foto tornava senza
                 //           il tag che ha nel suo .txt, da salvare.
@@ -3983,8 +3986,8 @@ export default function App() {
                     && !passi.some((passo, k) => k < j && passo.length > 0 && hasTagIgnoringCase(triggerHistoryRef.current[k] || [], x))
                     && (!hasTagIgnoringCase(triggerEntrateRef.current[j] || [], x)
                         || passi.some((passo, k) => k > j && passo.length > 0 && hasTagIgnoringCase(triggerHistoryRef.current[k] || [], x))));
-                const ridai = (foto: any[], riquadro: string[], tag: string[]) => (tag.length === 0 ? foto : foto.map((f: any) => {
-                    const suoi = dalDisco.has(f.id) ? [] : (uscite.get(f.id) || []).filter(x => hasTagIgnoringCase(tag, x));
+                const ridai = (foto: any[], riquadro: string[], tag: string[], ancheDalDisco = false) => (tag.length === 0 ? foto : foto.map((f: any) => {
+                    const suoi = dalDisco.has(f.id) && !ancheDalDisco ? [] : (uscite.get(f.id) || []).filter(x => hasTagIgnoringCase(tag, x));
                     const letto = txtAllImportRef.current.get(f.id);
                     const delTxt: string[] = Array.isArray(letto) ? letto as string[] : [];
                     const nelTxt = suoi.filter(x => hasTagIgnoringCase(delTxt, x));
@@ -3997,9 +4000,72 @@ export default function App() {
                     return tags.every((x, k) => x === f.tags[k]) && tags.length === f.tags.length ? f : portaSegno(f, { ...f, tags }, tagDelleTriggerRef.current);
                 }));
                 const { passi: passiAdesso, indice } = cronologiaRef.current;
+                // ITALIANO: una foto presa dal .txt condiviso (dalDisco) ha i tag che il Salva ha scritto dopo lo svuotamento, e il
+                //           file non dice se una trigger c'e' perche' era nel riquadro in quel momento o perche' l'utente l'ha
+                //           scritta a mano. Lo dice la gemella che usa lo stesso .txt, in ogni passo: di un tag che e' stato una
+                //           trigger e che il riquadro del passo non ha, la foto tornata segue lei. Lo perde se la gemella non lo
+                //           ha (e la foto non lo aveva allo svuotamento); lo riprende, con la grafia e il posto di lei, se la
+                //           gemella lo ha e sta nel file, oppure la foto lo aveva e nessun passo prima l'ha tolto. Prima una
+                //           trigger salvata e poi cambiata restava solo sulla foto tornata, e una gia' nel .txt tornava con
+                //           Ctrl+Z solo sulla gemella: Salva rifiutava tutte e due. Gli altri tag non si toccano. Senza gemella
+                //           nel passo valgono le regole delle altre foto; `ridate` = i tag da ridare (a schermo nessuno: li'
+                //           comanda il file). Una trigger che il riquadro del passo ha manca solo se il Salva l'aveva tolta dal
+                //           file e poi e' stata riscritta: torna, se la foto l'aveva allo svuotamento.
+                // ENGLISH: a photo taken from the shared .txt (dalDisco) has the tags Save wrote after the emptying, and the file
+                //          does not say whether a trigger is there because it was in the box at that moment or because the
+                //          user typed it by hand. The twin using the same .txt says so, in every step: for a tag that has been
+                //          a trigger and that the step's box does not have, the returned photo follows it. It loses the tag if
+                //          the twin does not have it (and the photo did not have it at the emptying); it takes it back, with
+                //          the twin's spelling and place, if the twin has it and it is in the file, or the photo had it and no
+                //          earlier step removed it. A trigger saved and then changed used to stay only on the returned photo,
+                //          and one already in the .txt came back with Ctrl+Z only on the twin: Save refused both. The other
+                //          tags are not touched. With no twin in the step the rules of the other photos apply; `ridate` = the
+                //          tags to give back (none on screen: there the file rules). A trigger the step's box has is missing
+                //          only if Save had taken it out of the file and it was typed again: it comes back, if the photo had
+                //          it at the emptying.
+                const txtDi = new Map<string, string>();
+                if (dalDisco.size > 0) {
+                    const txt = (i: any) => String(percorsiSuDisco(i).txtPath || '').replace(/\//g, '\\').toLowerCase();
+                    const cercati = new Set(tornate.filter((v: any) => dalDisco.has(v.img.id)).map((v: any) => txt(v.img)));
+                    new Map<string, any>([...passiAdesso.flat(), ...imagesRef.current, ...tornate.map((v: any) => v.img)].map((i: any) => [i.id, i]))
+                        .forEach((i, id) => { const k = txt(i); if (k && cercati.has(k)) txtDi.set(id, k); });
+                }
+                const stateTrigger = uniqueTagsIgnoringCase([...tutteUscite, ...triggerDelleFoto, ...triggerHistoryRef.current.flat(), ...triggerVisteRef.current]);
+                const comeLaGemella = (foto: any[], riquadro: string[], tolte: string[], ridate: string[], passo: any[]) => {
+                    if (dalDisco.size === 0) return foto;
+                    const gemelle = new Map<string, any[]>();
+                    passo.forEach((i: any) => {
+                        const k = uscite.has(i.id) ? undefined : txtDi.get(i.id);
+                        if (k) gemelle.set(k, [...(gemelle.get(k) || []), i]);
+                    });
+                    return foto.map((f: any, k: number) => {
+                        if (!dalDisco.has(f.id)) return f;
+                        const sue = gemelle.get(txtDi.get(f.id) || '');
+                        if (!sue) return ridai([f], riquadro, ridate, true)[0];
+                        const allora = [...tornate[k].img.tags, ...(uscite.get(f.id) || [])];
+                        const rimesse = riquadro.filter(x => !hasTagIgnoringCase(f.tags, x) && hasTagIgnoringCase(tornate[k].img.tags, x));
+                        const tags = stateTrigger.filter(x => !hasTagIgnoringCase(riquadro, x) || hasTagIgnoringCase(rimesse, x)).reduce((elenco: string[], x) => {
+                            const lei = sue.find((i: any) => hasTagIgnoringCase(i.tags, x));
+                            const senza = elenco.filter(y => !hasTagIgnoringCase([x], y));
+                            if (!lei) return hasTagIgnoringCase(allora, x) ? elenco : senza;
+                            const qui = lei.tags.findIndex((y: string) => hasTagIgnoringCase([x], y));
+                            if (elenco.includes(lei.tags[qui])) return elenco;
+                            if (senza.length === elenco.length && !hasTagIgnoringCase(comeAllora[k].tags, x)
+                                && (hasTagIgnoringCase(tolte, x) || !hasTagIgnoringCase(allora, x))) return elenco;
+                            const posto = senza.reduce((n, y, j) => (hasTagIgnoringCase(lei.tags.slice(0, qui), y) ? j + 1 : n), 0);
+                            return [...senza.slice(0, posto), lei.tags[qui], ...senza.slice(posto)];
+                        }, f.tags);
+                        if (tags.length === f.tags.length && tags.every((x, j) => x === f.tags[j])) return f;
+                        const copia = portaSegno(f, { ...f, tags }, tagDelleTriggerRef.current);
+                        const segno = tagDelleTriggerRef.current.get(tornate[k].img) || [];
+                        const segnate = tags.filter(x => hasTagIgnoringCase(rimesse, x) && hasTagIgnoringCase(segno, x));
+                        if (segnate.length > 0) tagDelleTriggerRef.current.set(copia, [...(tagDelleTriggerRef.current.get(copia) || []), ...segnate]);
+                        return copia;
+                    });
+                };
                 const tolteAdesso = tolteDaUnPasso(passiAdesso, indice, triggerAdesso);
                 const ridateAdesso = nonAncoraTolte(passiAdesso, indice, triggerAdesso);
-                const rientrate = ridai(conRiquadro(triggerAdesso, tolteAdesso), triggerAdesso, ridateAdesso);
+                const rientrate = comeLaGemella(ridai(conRiquadro(triggerAdesso, tolteAdesso), triggerAdesso, ridateAdesso), triggerAdesso, tolteAdesso, [], imagesRef.current);
                 // ITALIANO: il .txt condiviso riscritto dal Salva dell'altra foto contiene gia' le trigger di ADESSO, non
                 //           quelle dello svuotamento. Partendo da quelle, il passo con il riquadro di allora lasciava la
                 //           foto com'era: Ctrl+Z toglieva ohwx dal riquadro e da a.jpg ma non da a.png. Per gli altri
@@ -4074,7 +4140,7 @@ export default function App() {
                         const ridate = nonAncoraTolte(prev, j, riquadri[j]);
                         const chiave = chiaveDi(riquadri[j], tolte, ridate);
                         if (!perRiquadro.has(chiave)) perRiquadro.set(chiave, ridai(conRiquadro(riquadri[j], tolte), riquadri[j], ridate));
-                        const delPasso = perRiquadro.get(chiave)!;
+                        const delPasso = j === indice ? perRiquadro.get(chiave)! : comeLaGemella(perRiquadro.get(chiave)!, riquadri[j], tolte, ridate, prev[j]);
                         return passo.map(f => (posto.has(f) ? delPasso[posto.get(f)!] : f));
                     });
                 });

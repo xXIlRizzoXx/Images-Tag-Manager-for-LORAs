@@ -184,6 +184,9 @@ const NOMI = ['images', 'trashedImages', 'history', 'historyIndex', 'ultimoSvuot
     // ITALIANO: e le trigger entrate nel riquadro fino a ogni passo (il codice di prima non le aveva).
     // ENGLISH: and the triggers that entered the box up to every step (the previous code did not have them).
     'triggerEntrateRef',
+    // ITALIANO: e tutte quelle passate dal riquadro (il codice di prima non le aveva).
+    // ENGLISH: and all those that went through the box (the previous code did not have them).
+    'triggerVisteRef',
     // ITALIANO: le foto di un import in corso, che usano anche loro il loro .txt (txtUsatoDaAltre).
     // ENGLISH: the photos of a running import, which use their .txt too (txtUsatoDaAltre).
     'importInCorsoRef',
@@ -283,7 +286,7 @@ export const creaApp = (immagini, { api = null, importInCorsoRef = { current: []
     };
     const r = { stato, notifiche: [], revocati: [], avvisi: [] };
     const refs = { imagesRef: { current: immagini }, isUndoRedoAction: { current: false }, fotoChiuseRef: { current: new Map() }, ripristinoInCorsoRef: { current: false }, discoNotoRef: { current: new Map() },
-        globalTriggersRef: { current: [] }, triggerHistoryRef: { current: [] }, triggerEntrateRef: { current: [] }, progettoGenRef: { current: 0 },
+        globalTriggersRef: { current: [] }, triggerHistoryRef: { current: [] }, triggerEntrateRef: { current: [] }, triggerVisteRef: { current: new Set() }, progettoGenRef: { current: 0 },
         aiCancelRequestedRef: { current: false }, aiAbortControllerRef: { current: null }, svuotamentoInCorsoRef: { current: false },
         customTagsHistoryRef: { current: [] }, customProjectTagsRef: { current: [] }, elencoRegistratoRef: { current: [] },
         tagDelleTriggerRef: { current: new WeakMap() }, txtAllImportRef: { current: new Map() }, passoElencoChiestoRef: { current: false }, svuotamentiRef: { current: 0 },
@@ -306,6 +309,8 @@ export const creaApp = (immagini, { api = null, importInCorsoRef = { current: []
             // ITALIANO: e cosi' le due finestre. ENGLISH: and so do the two dialogs.
             refs.confirmDialogRef.current = stato.confirmDialog;
             refs.saveCloseDialogRef.current = stato.saveCloseDialog;
+            // ITALIANO: e l'effetto che ricorda le trigger passate dal riquadro. ENGLISH: and the effect that remembers the triggers that went through the box.
+            stato.globalTriggers.forEach(x => refs.triggerVisteRef.current.add(x));
             if (stato.images !== prima) {
                 // ITALIANO: gli effetti su [images], nell'ordine di App.tsx: cronologia, imagesRef, ricordo
                 //           del disco, .txt letto all'import.
@@ -338,7 +343,7 @@ export const creaApp = (immagini, { api = null, importInCorsoRef = { current: []
         refs.customTagsHistoryRef, refs.customProjectTagsRef, refs.elencoRegistratoRef,
         H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef, H.portaSegno || ((da, copia) => copia), refs.passoElencoChiestoRef,
         H.conRiquadroTrigger || ((x) => x), C.uniqueTagsIgnoringCase, C.hasTagIgnoringCase, H.segnaTagDelleTrigger || nulla,
-        refs.svuotamentiRef, refs.cronologiaRef, H.fotoNeiPassi, H.triggerTolteNeiPassi || (() => new Map()), refs.triggerEntrateRef, importInCorsoRef,
+        refs.svuotamentiRef, refs.cronologiaRef, H.fotoNeiPassi, H.triggerTolteNeiPassi || (() => new Map()), refs.triggerEntrateRef, refs.triggerVisteRef, importInCorsoRef,
         refs.confirmDialogRef, refs.saveCloseDialogRef, imposta('saveCloseDialog'), nulla);
     // ITALIANO: il montaggio: l'effetto della cronologia gira una volta con l'elenco iniziale.
     // ENGLISH: the mount: the history effect runs once with the initial list.
