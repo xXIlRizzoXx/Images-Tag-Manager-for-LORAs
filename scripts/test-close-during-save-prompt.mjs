@@ -1,7 +1,7 @@
 /* ITALIANO: PROVA DELLA X DELLA FINESTRA CON LA DOMANDA «SOVRASCRIVERE?» APERTA
    «Salva Modifiche» chiede «Sovrascrivere?» se un .txt e' cambiato da fuori, e mentre aspetta la
    risposta tiene acceso isSaving. Chiudendo la finestra con la X in quel momento compariva
-   closeWhileWriting: «Il programma sta ancora scrivendo dei file. Aspetta che la barra di avanzamento
+   closeWhileWriting, che allora diceva: «Il programma sta ancora scrivendo dei file. Aspetta che la barra di avanzamento
    sparisca...». Ma non si scrive niente e la barra non sparisce da sola: aspetta la risposta. Ora la
    prima X dice di rispondere prima alla domanda (closeWhileAsking, nelle nove lingue); una seconda X
    chiude comunque, come per la scrittura (le modifiche sono gia' nel backup).
@@ -22,7 +22,7 @@
 
    ENGLISH: TEST OF THE WINDOW'S X WITH THE "OVERWRITE?" QUESTION OPEN
    "Save Changes" asks "Overwrite?" when a .txt changed from outside, and keeps isSaving on while
-   waiting for the answer. Closing the window with the X at that moment showed closeWhileWriting:
+   waiting for the answer. Closing the window with the X at that moment showed closeWhileWriting, which then said:
    "Files are still being written. Wait until the progress bar is gone...". But nothing is being
    written and the bar does not go away by itself: it waits for the answer. Now the first X says to
    answer the question first (closeWhileAsking, in the nine languages); a second X closes anyway, as
@@ -204,7 +204,7 @@ for (const [risposta, nome] of [['onConfirm', 'Sovrascrivi'], ['onCancel', 'Annu
     const b = finestra({ immagini: app2.stato.images, scrittura: true, domanda: app2.refs.domandaSovrascritturaRef, chiusura });
     const fermata = b.chiudi();
     await attendi();
-    dice(`${nome}: durante la scrittura una sola X non chiude, e dice di aspettare la barra`, [true, true, [[testo('closeWhileWriting'), 'info']]],
+    dice(`${nome}: durante la scrittura una sola X non chiude, e dice di aspettare`, [true, true, [[testo('closeWhileWriting'), 'info']]],
         [scrive, fermata, b.notifiche]);
     dice(`${nome}: una seconda X chiude comunque, come promette l'avviso`, false, b.chiudi());
     await p2;

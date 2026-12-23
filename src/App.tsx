@@ -6162,11 +6162,11 @@ export default function App() {
         const sovrascrivi = await new Promise<boolean>(risolviPromessa => {
             // ITALIANO: chiusa la domanda di Salva, una X premuta mentre era aperta non conta piu': la
             //           scrittura che segue (Sovrascrivi, o le altre foto con "no") riceve di nuovo il suo
-            //           avviso «aspetta la barra». Prima chiusuraInScritturaRef restava vero (isSaving passa
+            //           avviso «aspetta che finisca». Prima chiusuraInScritturaRef restava vero (isSaving passa
             //           da spento ad acceso nello stesso giro, nessun render lo azzera) e una sola X chiudeva.
             // ENGLISH: once Save's question is closed, an X pressed while it was open no longer counts: the
-            //          write that follows (Overwrite, or the other photos with "no") gets its own "wait for
-            //          the bar" notice again. chiusuraInScritturaRef used to stay true (isSaving goes off and
+            //          write that follows (Overwrite, or the other photos with "no") gets its own "wait
+            //          until it is done" notice again. chiusuraInScritturaRef used to stay true (isSaving goes off and
             //          on in the same batch, no render resets it) and a single X closed.
             const risolvi = (si: boolean) => {
                 if (perSalva) chiusuraInScritturaRef.current = false;
