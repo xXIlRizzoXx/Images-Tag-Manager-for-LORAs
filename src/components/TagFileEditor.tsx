@@ -15,7 +15,7 @@ import { X, FilePlus2, FolderOpen, Save, Tag as TagIcon, ListPlus, FileX2 } from
 import { getTagCategory, getActiveCategoryColor } from '../utils/tagCategorization';
 import { translateTag } from '../utils/tagTranslation';
 import { soundManager } from '../utils/soundManager';
-import { uniqueTagsIgnoringCase, hasTagIgnoringCase } from '../utils/tagCase';
+import { uniqueTagsIgnoringCase, hasTagIgnoringCase, countNewTagsIgnoringCase } from '../utils/tagCase';
 import { leggiTestoSidecar } from '../utils/sidecarTags';
 import { scriviFileScelto } from '../utils/scriviFileScelto';
 import type { Strings } from '../constants';
@@ -187,7 +187,7 @@ export const fileTagCambiato = async (handle: any, nome: string, ricordo: string
     return chiave(letti) !== chiave(puliti);
 };
 
-export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', showNotification, onFileSaved, projectTags = [], onImportTagsToProject, onDirtyChange }: { t: Strings; [chiave: string]: any }) => {
+export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', showNotification, onFileSaved, projectTags = [], onImportTagsToProject, onDirtyChange, scritturaInCorso }: { t: Strings; [chiave: string]: any }) => {
     const [tags, setTags] = useState<string[]>([]);
     const [fileName, setFileName] = useState<string>('');
     const [inputValue, setInputValue] = useState('');
@@ -300,18 +300,31 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                 triggersRef.current = parseTagTriggers(testo, file.name);
                 const formaLetta = parseTagShape(testo, file.name);
                 formaJsonRef.current = formaLetta ? { nome: file.name, forma: formaLetta } : null;
+                const prima = savedTagsRef.current;
                 savedTagsRef.current = [...nuoviTag];
                 setFileName(file.name);
-                // ITALIANO: se nel frattempo l'utente ha gia' aggiunto qualcosa (tipicamente col tasto
-                //           "Aggiungi tag del progetto", che non e' disabilitato durante la lettura),
-                //           il suo lavoro NON si butta: tengo i suoi tag e lascio acceso "modificato".
-                //           Il contenuto del disco diventa comunque il punto di ritorno per lo scarto,
-                //           perche' savedTagsRef qui sopra e' gia' stato aggiornato.
-                // ENGLISH: if the user has already added something meanwhile (typically via the "Add
-                //          project tags" button, which is not disabled during the read), their work is
-                //          NOT thrown away: I keep their tags and leave "modified" on. The disk content
-                //          still becomes the discard baseline, since savedTagsRef above is updated.
-                if (dirtyRef.current) return;
+                // ITALIANO: se nel frattempo l'utente ha gia' toccato qualcosa (la casella, le pillole e
+                //           "Aggiungi tag del progetto" non sono disabilitati durante la lettura), il suo
+                //           lavoro NON si butta: i tag che ha aggiunto e tolto rispetto a prima (`prima`) si
+                //           riportano su quelli appena letti, e "modificato" resta acceso. Prima restavano a
+                //           schermo i tag vecchi con i suoi sopra, mentre savedTagsRef era gia' quello del
+                //           disco: Salva non chiedeva niente e toglieva dal .txt i tag piu' recenti. Lo scarto
+                //           torna al contenuto del disco. Una grafia gia' nel file non si raddoppia.
+                // ENGLISH: if the user has already touched something meanwhile (the box, the pills and "Add
+                //          project tags" are not disabled during the read), their work is NOT thrown away:
+                //          the tags they added and removed compared with before (`prima`) are carried over
+                //          onto the ones just read, and "modified" stays on. The old tags with theirs on top
+                //          used to stay on screen, while savedTagsRef was already the disk's: Save asked
+                //          nothing and removed the newer tags from the .txt. Discarding goes back to the disk
+                //          content. A spelling already in the file is not doubled.
+                if (dirtyRef.current) {
+                    setTags(attuali => {
+                        const tolti = prima.filter(x => !attuali.includes(x));
+                        const restano = nuoviTag.filter(x => attuali.includes(x) || !hasTagIgnoringCase(tolti, x));
+                        return [...restano, ...attuali.filter(x => !prima.includes(x) && !hasTagIgnoringCase(restano, x))];
+                    });
+                    return;
+                }
                 setTags(nuoviTag);
                 setDirty(false);
             } catch (_) { /* file non piu' leggibile: tengo il contenuto in memoria */ }
@@ -494,6 +507,20 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
         // ENGLISH: if a re-read from disk is still running do NOT save: it would write the stale
         //          in-memory version over the newer one.
         if (rileggendo) return false;
+        // ITALIANO: e nemmeno mentre «Salva Modifiche» (o un'esportazione) sta scrivendo: se il file e' il .txt di
+        //           una foto, il programma ci riscriveva sopra i tag di prima (vedi handleSaveSingleTxt in
+        //           Lightbox.tsx). L'avviso dice di riprovare; le modifiche restano qui, da salvare. Si riguarda
+        //           anche dopo la domanda «Sovrascrivere?», che aspetta.
+        // ENGLISH: nor while "Save Changes" (or an export) is writing: when the file is a photo's .txt, the
+        //          program wrote the earlier tags back over it (see handleSaveSingleTxt in Lightbox.tsx). The
+        //          notice says to try again; the edits stay here, unsaved. It is checked again after the
+        //          "Overwrite?" question, which waits.
+        const siScrive = () => {
+            if (typeof scritturaInCorso !== 'function' || !scritturaInCorso()) return false;
+            showNotification(t.saveWaitForWrite, 'info');
+            return true;
+        };
+        if (siScrive()) return false;
         const nome = fileName || 'tags.txt';
         // ITALIANO: FOTOGRAFIA dei tag al momento del salvataggio. La scrittura e' asincrona e puo'
         //           durare (OneDrive, cartella di rete, antivirus che scansiona): se nel frattempo
@@ -571,6 +598,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
             //          "Save and close" does not close. A handle that cannot be read back is not checked.
             const ricordo = savedTagsRef.current;
             if (typeof bersaglio.getFile === 'function' && await fileTagCambiato(bersaglio, nome, ricordo) && !(await chiediSovrascrittura())) return false;
+            if (siScrive()) return false;
             let writable: any = null;
             try {
                 writable = await bersaglio.createWritable();
@@ -686,6 +714,11 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
     const aggiungiTag = () => {
         const nuovi = inputValue.split(/[,\n]+/).map(s => s.trim()).filter(Boolean);
         if (!nuovi.length) return;
+        // ITALIANO: ci sono gia' tutti: si svuota solo la casella. Prima il file risultava modificato senza
+        //           esserlo, e la X chiedeva di scartare modifiche mai fatte.
+        // ENGLISH: they are all there already: only the box is emptied. The file used to look modified without
+        //          being so, and the X asked to discard edits never made.
+        if (countNewTagsIgnoringCase(tagsRef.current, nuovi) === 0) { setInputValue(''); return; }
         // ITALIANO: "Smile" su un file con "smile" non entra: come nel resto dell'app, i tag che
         //           differiscono solo per le maiuscole sono uno, e resta la grafia gia' presente.
         //           Prima Salva scriveva "smile, Smile,". I tag gia' nel file non si toccano.
@@ -703,6 +736,9 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
     const aggiungiTagProgetto = () => {
         const nuovi = [...new Set((projectTags as any[]).map(s => String(s).trim()).filter(Boolean))];
         if (!nuovi.length) { showNotification(t.noTagsInProject, 'info'); return; }
+        // ITALIANO: ci sono gia' tutti (vedi aggiungiTag): lo si dice, e il file non risulta modificato.
+        // ENGLISH: they are all there already (see aggiungiTag): say so, and the file does not look modified.
+        if (countNewTagsIgnoringCase(tagsRef.current, nuovi) === 0) { showNotification(t.tagEditorNothingNew, 'info'); return; }
         // ITALIANO: stessa regola di aggiungiTag: niente seconda grafia di un tag gia' presente.
         // ENGLISH: same rule as aggiungiTag: no second spelling of a tag already there.
         setTags(prev => [...prev, ...uniqueTagsIgnoringCase(nuovi).filter(n => !hasTagIgnoringCase(prev, n))]);

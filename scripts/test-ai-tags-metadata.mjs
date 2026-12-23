@@ -89,6 +89,9 @@ const exifConOrientamento = (o) => {
         [0x00, 0x00, 0x00, 0x00]);
     return B('Exif\0\0', 'II', [0x2A, 0x00, 0x08, 0x00, 0x00, 0x00], ifd, testo);
 };
+// ITALIANO: l'Exif minimo che parte: il solo orientamento (26 byte), senza "Exif\0\0".
+// ENGLISH: the minimal Exif that is sent: the orientation alone (26 bytes), without "Exif\0\0".
+const EXIF_MINIMO = (o) => B('MM', [0x00, 0x2A], be32(8), [0x00, 0x01], [0x01, 0x12, 0x00, 0x03], be32(1), [0x00, o, 0x00, 0x00], be32(0));
 const JFIF = seg(0xE0, B('JFIF\0', [1, 1, 0, 0, 1, 0, 1, 0, 0]));
 // ITALIANO: un profilo colore vero (il piu' piccolo che si usa: 132 byte con la firma 'acsp'); uno finto
 //           non parte piu' (revisione 2 del 23/11/2026, come nel PNG).
@@ -132,7 +135,7 @@ console.log('\n--- JPEG del telefono: parte solo l\'immagine ---');
         dice('nessun dato nascosto nella richiesta', contieneSegreto(r.dati).length === 0, 'trovati: ' + contieneSegreto(r.dati).join(', '));
         dice('nessun XMP, Photoshop o commento', !r.dati.includes(Buffer.from([0xFF, 0xED])) && !r.dati.includes(Buffer.from([0xFF, 0xFE])) && !r.dati.includes(Buffer.from('http://ns.adobe.com')));
         const atteso = B([0xFF, 0xD8], JFIF,
-            seg(0xE1, B('Exif\0\0', 'MM', [0x00, 0x2A], be32(8), [0x00, 0x01], [0x01, 0x12, 0x00, 0x03], be32(1), [0x00, 6, 0x00, 0x00], be32(0))),
+            seg(0xE1, B('Exif\0\0', EXIF_MINIMO(6))),
             ICC, ADOBE, DQT, SOF, DHT, SOS, DATI, EOI);
         dice('restano JFIF, profilo colore, Adobe, tabelle e dati dell\'immagine identici, e l\'orientamento 6', r.dati.equals(atteso),
             'atteso ' + atteso.toString('hex') + '\n        avuto  ' + r.dati.toString('hex'));
@@ -211,6 +214,10 @@ console.log('\n--- JPEG del telefono: parte solo l\'immagine ---');
 // =============================================================================
 console.log('\n--- PNG ---');
 const chunk = (tipo, corpo) => B(be32(Buffer.from(corpo).length), tipo, corpo, [0, 0, 0, 0]);
+// ITALIANO: la parte eXIf rimessa, con il suo CRC giusto (chi legge scarta una parte col CRC sbagliato).
+// ENGLISH: the eXIf part put back, with its right CRC (whoever reads it drops a part with a wrong CRC).
+const eXIf = (o) => { const c = B('eXIf', EXIF_MINIMO(o)); return B(be32(26), c, be32(zlib.crc32 ? zlib.crc32(c) : crcPng(c))); };
+const crcPng = (c) => { let r = 0xFFFFFFFF; for (const x of c) { r ^= x; for (let k = 0; k < 8; k++) r = r & 1 ? (r >>> 1) ^ 0xEDB88320 : r >>> 1; } return (r ^ 0xFFFFFFFF) >>> 0; };
 {
     const FIRMA = B([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
     const IHDR = chunk('IHDR', B(be32(16), be32(16), [8, 6, 0, 0, 0]));
@@ -227,8 +234,19 @@ const chunk = (tipo, corpo) => B(be32(Buffer.from(corpo).length), tipo, corpo, [
     const r = await invia(file, 'foto.png', 'image/png');
     dice('la richiesta parte', r.chiamate === 1 && !r.errore, String(r.errore));
     dice('nessun dato nascosto nella richiesta', !!r.dati && contieneSegreto(r.dati).length === 0, r.dati ? 'trovati: ' + contieneSegreto(r.dati).join(', ') : '');
-    dice('restano firma, IHDR, iCCP, pHYs, IDAT e IEND identici', !!r.dati && r.dati.equals(B(FIRMA, IHDR, ICCP, PHYS, IDAT, IEND)));
+    dice('restano firma, IHDR, iCCP, pHYs, IDAT e IEND identici, e l\'orientamento 6', !!r.dati && r.dati.equals(B(FIRMA, IHDR, ICCP, eXIf(6), PHYS, IDAT, IEND)), r.dati?.toString('hex'));
     dice('il tipo mandato e\' image/png', r.mime === 'image/png', String(r.mime));
+    // ITALIANO: l'orientamento negli altri casi. `con(...)` = la foto con quelle parti prima dei pixel.
+    // ENGLISH: the orientation in the other cases. `con(...)` = the photo with those parts before the pixels.
+    const con = async (prima, dopo = []) => (await invia(B(FIRMA, IHDR, ...prima, IDAT, ...dopo, IEND), 'girata.png', 'image/png')).dati;
+    const uguale = (cosa, dati, ...parti) => dice(cosa, !!dati && dati.equals(B(FIRMA, IHDR, ...parti, IEND)), dati?.toString('hex'));
+    const EXIF = (o, prefisso = false) => chunk('eXIf', exifConOrientamento(o).subarray(prefisso ? 0 : 6));
+    uguale('eXIf con "Exif\\0\\0" davanti: l\'orientamento resta', await con([EXIF(8, true)]), eXIf(8), IDAT);
+    uguale('eXIf dopo i pixel: l\'orientamento resta, dopo i pixel', await con([], [EXIF(3)]), IDAT, eXIf(3));
+    uguale('due eXIf: conta la prima, e ne parte una sola', await con([EXIF(6), EXIF(8)]), eXIf(6), IDAT);
+    uguale('orientamento normale (1): nessun Exif rimesso', await con([EXIF(1)]), IDAT);
+    uguale('orientamento fuori misura (9): nessun Exif rimesso', await con([EXIF(9)]), IDAT);
+    uguale('eXIf rovinata o vuota: la foto parte senza', await con([chunk('eXIf', B('II', [0x2A, 0, 0xFF, 0xFF, 0xFF, 0xFF], GPS)), chunk('eXIf', B([]))]), IDAT);
 }
 {
     // ITALIANO: PNG incompleti che Chromium mostra lo stesso (copia interrotta, programma che non
@@ -285,8 +303,25 @@ const riff = (...chunks) => { const corpo = B('WEBP', ...chunks); return B('RIFF
     const r = await invia(file, 'foto.webp', 'image/webp');
     dice('la richiesta parte', r.chiamate === 1 && !r.errore, String(r.errore));
     dice('nessun dato nascosto nella richiesta', !!r.dati && contieneSegreto(r.dati).length === 0);
-    dice('restano VP8X (senza i segni EXIF e XMP), ICCP e VP8, con la lunghezza RIFF giusta', !!r.dati && r.dati.equals(riff(VP8X(0x20), ICCP, VP8)),
+    const EXIF6 = wchunk('EXIF', EXIF_MINIMO(6));
+    dice('restano VP8X (senza il segno XMP), ICCP, VP8 e l\'orientamento 6, con la lunghezza RIFF giusta', !!r.dati && r.dati.equals(riff(VP8X(0x20 | 0x08), ICCP, VP8, EXIF6)),
         r.dati?.toString('hex'));
+    // ITALIANO: l'orientamento negli altri casi.  ENGLISH: the orientation in the other cases.
+    const uguale = async (cosa, foto, atteso) => { const { dati } = await invia(foto, 'girata.webp', 'image/webp'); dice(cosa, !!dati && dati.equals(atteso), dati?.toString('hex')); };
+    const EXIF = (o, prefisso = false) => wchunk('EXIF', exifConOrientamento(o).subarray(prefisso ? 0 : 6));
+    await uguale('EXIF con "Exif\\0\\0" davanti: l\'orientamento resta', riff(VP8X(0x08), VP8, EXIF(6, true)), riff(VP8X(0x08), VP8, EXIF6));
+    await uguale('due EXIF: conta il primo, e ne parte uno solo', riff(VP8X(0x08), VP8, EXIF(6), EXIF(8)), riff(VP8X(0x08), VP8, EXIF6));
+    await uguale('orientamento normale (1): nessun Exif, e il segno si toglie', riff(VP8X(0x08), VP8, EXIF(1)), riff(VP8X(0), VP8));
+    await uguale('EXIF rovinato: nessun Exif, e il segno si toglie', riff(VP8X(0x08), VP8, wchunk('EXIF', B('MM', [0, 42, 0xFF, 0xFF, 0xFF, 0xFF], GPS))), riff(VP8X(0), VP8));
+    await uguale('EXIF senza il suo segno in VP8X (chi disegna non lo legge): non parte', riff(VP8X(0), VP8, EXIF(6)), riff(VP8X(0), VP8));
+    await uguale('WebP semplice con un EXIF in coda: parte la sola immagine', riff(VP8, EXIF(6)), riff(VP8));
+    // ITALIANO: EXIF prima di un'immagine dispari a cui manca il byte finale: l'Exif rimesso in fondo deve
+    //           cominciare a un posto pari, o nessuno legge piu' il file.
+    // ENGLISH: EXIF before an odd image lacking the final byte: the Exif put back at the end must start at
+    //          an even place, or nobody can read the file any more.
+    const VP8L = wchunk('VP8L', VP8L_DISPARI);
+    const senzaPad = riff(VP8X(0x08), EXIF(6), VP8L);
+    await uguale('EXIF prima di un\'immagine dispari senza il byte finale: il file resta leggibile', senzaPad.subarray(0, senzaPad.length - 1), riff(VP8X(0x08), VP8L, EXIF6));
     const semplice = riff(VP8);
     const r2 = await invia(semplice, 'semplice.webp', 'image/webp');
     dice('un WebP semplice parte identico', !!r2.dati && r2.dati.equals(semplice));

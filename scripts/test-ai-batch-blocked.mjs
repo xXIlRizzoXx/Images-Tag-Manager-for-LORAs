@@ -36,7 +36,7 @@ dice('annullato alla terza foto: il motivo delle prime due resta', [[riepilogo(t
 
 console.log('\n--- quello che NON deve cambiare ---');
 dice('nessuna rifiutata: la frase non compare', [[riepilogo(t.aiBatchDone, 2, 0, 4, 0), 'success']], (await lotto(2, () => BUONA)).avvisi);
-dice('un 400 di Google su una foto non passa per il filtro', [[riepilogo(t.aiBatchDone, 1, 1, 2, 0), 'info']],
+dice('un 400 di Google su una foto non passa per il filtro', [[riepilogo(t.aiBatchDone, 1, 1, 2, 0) + ' ' + String(t.aiBatchRefused).replace('{n}', '1'), 'info']],
     (await lotto(2, (k) => { if (k === 1) return BUONA; const e = new Error('{"error":{"code":400,"status":"INVALID_ARGUMENT"}}'); e.status = 400; throw e; })).avvisi);
 
 process.exit(esito());

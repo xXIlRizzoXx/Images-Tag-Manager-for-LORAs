@@ -95,6 +95,7 @@ const CITAZIONI = [
     ['zipPhotoUnreadable', 'closeImageTitle'],
     ['aiPhotoUnreadable', 'closeImageTitle'],
     ['aiBatchUnreadable', 'closeImageTitle'],
+    ['aiBatchRefused', 'settings', { ru: 'Настройках' }],
     ['undoEmptyTxtNotBack', 'saveChanges'],
     ['undoEmptyTxtNotBack', 'restore'],
     ['undoEmptyTxtNotBackOne', 'saveChanges'],

@@ -92,12 +92,13 @@ const nonPulibile = (): Error => Object.assign(new Error('Hidden data cannot be 
 
 // ITALIANO: l'orientamento e' l'unico dato dell'Exif che cambia COME si vede la foto: una foto del
 //           telefono tenuto in verticale e' spesso salvata di lato con "ruota di 90 gradi". Si
-//           legge da IFD0 e si rimette in un Exif minimo che contiene solo quello.
+//           legge da IFD0 e si rimette in un Exif minimo che contiene solo quello, in JPEG, PNG
+//           (eXIf) e WebP (EXIF). `tiff` = dove comincia l'Exif vero, dopo "Exif\0\0" se c'e'.
 // ENGLISH: orientation is the only Exif datum that changes HOW the photo looks: a photo taken with
 //          the phone upright is often stored sideways with "rotate by 90 degrees". It is read from
-//          IFD0 and put back in a minimal Exif that holds nothing else.
-const readExifOrientation = (b: Uint8Array, start: number, end: number): number | null => {
-    const tiff = start + 6; // dopo / after "Exif\0\0"
+//          IFD0 and put back in a minimal Exif that holds nothing else, in JPEG, PNG (eXIf) and
+//          WebP (EXIF). `tiff` = where the Exif proper starts, after "Exif\0\0" when it is there.
+const readExifOrientation = (b: Uint8Array, tiff: number, end: number): number | null => {
     if (end - tiff < 8) return null;
     const little = b[tiff] === 0x49 && b[tiff + 1] === 0x49;
     const big = b[tiff] === 0x4D && b[tiff + 1] === 0x4D;
@@ -133,14 +134,25 @@ const iccMisura = (p: Uint8Array): number => {
     return misura >= 132 && misura <= p.length ? misura : -1;
 };
 
-const minimalExifSegment = (orientation: number): number[] => [
-    0xFF, 0xE1, 0x00, 0x22,
-    0x45, 0x78, 0x69, 0x66, 0x00, 0x00,             // "Exif\0\0"
+const minimalExif = (orientation: number): number[] => [
     0x4D, 0x4D, 0x00, 0x2A, 0x00, 0x00, 0x00, 0x08, // "MM", 42, IFD0 a 8 / at 8
     0x00, 0x01,                                     // una voce / one entry
     0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, orientation, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00,                         // nessun altro IFD / no next IFD
 ];
+const minimalExifSegment = (orientation: number): number[] => [
+    0xFF, 0xE1, 0x00, 0x22,
+    0x45, 0x78, 0x69, 0x66, 0x00, 0x00,             // "Exif\0\0"
+    ...minimalExif(orientation),
+];
+// ITALIANO: l'Exif minimo di una parte eXIf (PNG) o EXIF (WebP), o null se la foto e' gia' dritta o l'Exif
+//           non si legge. Li' "Exif\0\0" non ci dovrebbe essere, ma alcuni programmi lo scrivono.
+// ENGLISH: the minimal Exif for an eXIf (PNG) or EXIF (WebP) part, or null when the photo is already
+//          upright or the Exif cannot be read. "Exif\0\0" should not be there, but some programs write it.
+const exifDiParte = (b: Uint8Array, da: number, a: number): Uint8Array | null => {
+    const o = readExifOrientation(b, a - da >= 6 && ascii(b, da, 6) === 'Exif\0\0' ? da + 6 : da, a);
+    return o === null ? null : new Uint8Array(minimalExif(o));
+};
 
 // ITALIANO: copia di un segmento con i soli primi `campi` byte dopo la lunghezza, che viene riscritta;
 //           `zeri` = da dove azzerare (le misure della miniatura JFIF). Il file di partenza non cambia.
@@ -276,7 +288,7 @@ const stripJpeg = (b: Uint8Array): Uint8Array => {
         if (m === 0xE1) {
             if (!orientationDone && ascii(b, i + 4, 6) === 'Exif\0\0') {
                 orientationDone = true;
-                const o = readExifOrientation(b, i + 4, end);
+                const o = readExifOrientation(b, i + 10, end);
                 if (o !== null) out.push(new Uint8Array(minimalExifSegment(o)));
             }
         } else if (m === 0xE2) {
@@ -1340,7 +1352,8 @@ const vp8Parti = (b: Uint8Array, da: number, a: number): { inizio: number; fine:
 
 // ITALIANO: PNG. Restano le parti che servono a disegnare la foto (quelle obbligatorie e quelle
 //           di colore, trasparenza, dimensione dei pixel e animazione APNG); via testi (tEXt, zTXt,
-//           iTXt: autore, programma, a volte percorsi), eXIf, data (tIME), C2PA, parti private, le
+//           iTXt: autore, programma, a volte percorsi), eXIf (se ne rimette una col solo
+//           orientamento, se la foto va girata: vedi exifDiParte), data (tIME), C2PA, parti private, le
 //           tavolozze suggerite sPLT e l'istogramma hIST (chi disegna non li usa, e sPLT ha un nome
 //           libero).
 //           Delle parti tenute parte solo quello che chi disegna legge davvero (le regole di libpng,
@@ -1366,7 +1379,8 @@ const vp8Parti = (b: Uint8Array, da: number, a: number): { inizio: number; fine:
 //           libpng: la foto non parte.
 // ENGLISH: PNG. Kept: the parts needed to draw the photo (the mandatory ones and those for colour,
 //          transparency, pixel size and APNG animation); removed: text (tEXt, zTXt, iTXt: author,
-//          software, sometimes paths), eXIf, date (tIME), C2PA, private parts, the suggested
+//          software, sometimes paths), eXIf (one with the orientation alone is put back, if the photo is
+//          to be rotated: see exifDiParte), date (tIME), C2PA, private parts, the suggested
 //          palettes sPLT and the histogram hIST (the decoder does not use them, and sPLT has a free
 //          name).
 //          Of the kept parts only what the decoder really reads goes (libpng's rules, Chromium's
@@ -1509,6 +1523,7 @@ const stripPng = (b: Uint8Array): Uint8Array => {
     let voci = 0;          // colori della tavolozza tenuti / palette colours kept
     let tavolozza = false; // PLTE gia' vista (colore 3) / PLTE already seen (colour type 3)
     let animata = false;   // acTL prima del primo IDAT / acTL before the first IDAT
+    let exifVisto = false; // conta solo la prima eXIf, come nel JPEG / only the first eXIf counts, as in JPEG
     let bitPixel = 0, interlacciata = false;
     let attesi = Infinity;          // byte decompressi dell'immagine / decompressed bytes of the image
     let attesiFotogramma = NaN;     // del fotogramma dell'ultima fcTL / of the frame of the last fcTL
@@ -1558,6 +1573,10 @@ const stripPng = (b: Uint8Array): Uint8Array => {
         } else if (type === 'iCCP') {
             const parte = pngIccp(b, i, len);
             if (parte) out.push(parte);
+        } else if (type === 'eXIf') {
+            const exif = exifVisto ? null : exifDiParte(b, i + 8, i + 8 + len);
+            exifVisto = true;
+            if (exif) out.push(pngParte('eXIf', exif));
         } else if (type === 'fdAT') {
             // ITALIANO: le fdAT di seguito dopo una fcTL sono il flusso del suo fotogramma; altre non si leggono.
             // ENGLISH: the consecutive fdAT parts after an fcTL are the stream of its frame; others are not read.
@@ -1587,10 +1606,12 @@ const stripPng = (b: Uint8Array): Uint8Array => {
 };
 
 // ITALIANO: WebP. Via le parti EXIF e XMP, ogni parte sconosciuta e i loro segni nell'intestazione
-//           VP8X; delle altre parte solo quello che chi disegna legge (vedi sotto, prima di stripWebp).
+//           VP8X (dell'EXIF si rimette in fondo il solo orientamento, se la foto va girata: vedi
+//           exifDiParte); delle altre parte solo quello che chi disegna legge (vedi sotto, prima di stripWebp).
 //           Di VP8X partono solo i suoi 10 byte: quelli in piu' chi disegna non li legge.
-// ENGLISH: WebP. The EXIF and XMP parts, every unknown part and their flags in the VP8X header go;
-//          of the others only what the decoder reads goes (see below, before stripWebp).
+// ENGLISH: WebP. The EXIF and XMP parts, every unknown part and their flags in the VP8X header go (of
+//          the EXIF the orientation alone is put back at the end, if the photo is to be rotated: see
+//          exifDiParte); of the others only what the decoder reads goes (see below, before stripWebp).
 //          Of VP8X only its 10 bytes go: the decoder does not read any extra ones.
 const WEBP_KEEP = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP']);
 // ITALIANO: alcuni programmi contano nella lunghezza RIFF il byte di riempimento dell'ultima parte
@@ -1728,7 +1749,9 @@ const stripWebp = (b: Uint8Array): Uint8Array => {
     //          not a usable profile (iccMisura) it is not sent; the flag stays only if an ICCP goes.
     const icc = (flag & 0x20) !== 0 ? parti.find(y => y.type === 'ICCP') : undefined;
     const misuraIcc = icc ? iccMisura(b.subarray(icc.i + 8, icc.i + 8 + icc.len)) : -1;
-    const viaSegni = 0x08 | 0x04 | (misuraIcc < 0 ? 0x20 : 0);
+    const parteExif = (flag & 0x08) !== 0 ? parti.find(y => y.type === 'EXIF') : undefined;
+    const exif = parteExif ? exifDiParte(b, parteExif.i + 8, parteExif.i + 8 + parteExif.len) : null;
+    const viaSegni = (exif ? 0 : 0x08) | 0x04 | (misuraIcc < 0 ? 0x20 : 0);
     const out: Uint8Array[] = [];
     let alfaPresa = false;
     let profiloPreso = false;
@@ -1757,6 +1780,12 @@ const stripWebp = (b: Uint8Array): Uint8Array => {
         if (type === 'VP8X' && len > 10) { chunk[4] = 10; chunk[5] = 0; chunk[6] = 0; chunk[7] = 0; }
         if (type === 'VP8X' && len >= 1) chunk[8] &= ~viaSegni;
         out.push(chunk);
+    }
+    if (exif) {
+        // ITALIANO: l'ultima parte puo' essere dispari e senza il byte di riempimento (vedi sopra): ora serve.
+        // ENGLISH: the last part may be odd and without its pad byte (see above): now it is needed.
+        if (concat(out).length & 1) out.push(new Uint8Array(1));
+        out.push(webpParte('EXIF', exif));
     }
     const body = concat(out);
     const head = new Uint8Array(12);

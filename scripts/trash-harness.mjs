@@ -175,7 +175,10 @@ const NOMI = ['images', 'trashedImages', 'history', 'historyIndex', 'ultimoSvuot
     //           per Annulla lo svuotamento (il codice di prima non li aveva).
     // ENGLISH: the count of the emptyings done, for whoever was reading a folder; and the history as it is now, for
     //          Undo the emptying (the previous code did not have them).
-    'svuotamentiRef', 'cronologiaRef'];
+    'svuotamentiRef', 'cronologiaRef',
+    // ITALIANO: le foto di un import in corso, che usano anche loro il loro .txt (txtUsatoDaAltre).
+    // ENGLISH: the photos of a running import, which use their .txt too (txtUsatoDaAltre).
+    'importInCorsoRef'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...FUNZIONI, ...nomiFacoltativi, 'handleUndo', ...(redo ? ['handleRedo'] : []), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport'].join(', ') + ' };');
 
@@ -258,7 +261,9 @@ export const apiFinta = ({ esitoDi = () => 'ok', prima = null, ripristino = null
    ENGLISH: the fake app with these photos. render() gives the real functions as seen from the
    current state; stato is the state; notifiche and revocati record what the user sees and which
    thumbnails were released; attendi() lets time pass (calls to the main process, updates). */
-export const creaApp = (immagini, { api = null } = {}) => {
+// ITALIANO: `importInCorsoRef` = quello del banco dell'import, per provare i due insieme (test-trash-during-import).
+// ENGLISH: `importInCorsoRef` = the import bench's one, to test the two together (test-trash-during-import).
+export const creaApp = (immagini, { api = null, importInCorsoRef = { current: [] } } = {}) => {
     const stato = {
         images: immagini, history: [], historyIndex: -1, ultimoSvuotamento: null, ripristinoInCorso: false, globalTriggers: [],
         isEmptyingTrash: false, selectedForBulk: [], confirmDialog: { isOpen: false }, isTrashOpen: true,
@@ -317,7 +322,7 @@ export const creaApp = (immagini, { api = null } = {}) => {
         refs.customTagsHistoryRef, refs.customProjectTagsRef, refs.elencoRegistratoRef,
         H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef, H.portaSegno || ((da, copia) => copia), refs.passoElencoChiestoRef,
         H.conRiquadroTrigger || ((x) => x), C.uniqueTagsIgnoringCase, C.hasTagIgnoringCase, H.segnaTagDelleTrigger || nulla,
-        refs.svuotamentiRef, refs.cronologiaRef);
+        refs.svuotamentiRef, refs.cronologiaRef, importInCorsoRef);
     // ITALIANO: il montaggio: l'effetto della cronologia gira una volta con l'elenco iniziale.
     // ENGLISH: the mount: the history effect runs once with the initial list.
     render().effettoCronologia();

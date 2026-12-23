@@ -74,7 +74,7 @@ console.log('\n--- quello che NON deve cambiare ---');
     const app = nuovaApp(DIECI.slice(0, 5), () => { throw nonValida(); });
     await app.tutte();
     dice('Google risponde 400 a cinque foto: non e\' "rete assente", si provano tutte', 5, app.chiamate());
-    dice('...e il riepilogo dice "Non riuscite: 5"', [[riepilogo({ ok: 0, err: 5, tag: 0 }), 'error']], app.notifiche);
+    dice('...e il riepilogo dice "Non riuscite: 5", con il motivo', [[riepilogo({ ok: 0, err: 5, tag: 0 }) + ' ' + t.aiBatchRefused.replace('{n}', '5'), 'error']], app.notifiche);
 }
 {
     // ITALIANO: quattro foto piu' grandi di 20 MB: non partono, e non e' colpa della rete.

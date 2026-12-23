@@ -28,7 +28,7 @@ import { qualityWarningText } from '../utils/imageQuality';
 import { useChiusuraSfondo } from '../utils/backdropClose';
 import type { Strings } from '../constants';
 
-export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPrev, hasNext, hasPrev, slideDirection, showNotification, updateOriginalTags, dirHandle, isDarkMode, onMoveToTrash, imageIndex = -1, imageCount = 0, lang, globalTriggers = [], aiEnabled = false, aiBusy = false, onAITagSingle, addProjectTag, copiedTags = null, onCopyTags, tastiBloccati = false, confermaSovrascrittura }: { t: Strings; [chiave: string]: any }) => {
+export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPrev, hasNext, hasPrev, slideDirection, showNotification, updateOriginalTags, dirHandle, isDarkMode, onMoveToTrash, imageIndex = -1, imageCount = 0, lang, globalTriggers = [], aiEnabled = false, aiBusy = false, onAITagSingle, addProjectTag, copiedTags = null, onCopyTags, tastiBloccati = false, confermaSovrascrittura, scritturaInCorso }: { t: Strings; [chiave: string]: any }) => {
     const [zoomLevel, setZoomLevel] = useState(0);
     const [filterText, setFilterText] = useState('');
     const [zoomOrigin, setZoomOrigin] = useState('center');
@@ -245,6 +245,22 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
     };
 
     const handleSaveSingleTxt = async () => {
+        // ITALIANO: mentre «Salva Modifiche» (o un'esportazione) sta scrivendo non si salva la foto da sola: il
+        //           programma arrivava dopo e riscriveva il .txt coi tag del suo clic, oppure ricordava quelli
+        //           come contenuto del disco, e un tag tolto dopo restava nel .txt («Nessuna modifica da
+        //           salvare»). L'avviso dice di riprovare; i tag restano sulla foto, da salvare. Si riguarda
+        //           anche dopo la domanda «Sovrascrivere?», che aspetta.
+        // ENGLISH: while "Save Changes" (or an export) is writing, the single photo is not saved: the program
+        //          got there later and rewrote the .txt with the tags of its own click, or remembered those as
+        //          the disk content, and a tag removed later stayed in the .txt ("No changes to save"). The
+        //          notice says to try again; the tags stay on the photo, unsaved. It is checked again after the
+        //          "Overwrite?" question, which waits.
+        const siScrive = () => {
+            if (typeof scritturaInCorso !== 'function' || !scritturaInCorso()) return false;
+            if (showNotification) showNotification(t.saveWaitForWrite, 'info');
+            return true;
+        };
+        if (siScrive()) return;
         const orderedTags = orderTags(currentTags);
         const tagString = orderedTags.length > 0 ? orderedTags.join(', ') + ',' : '';
         const fileName = buildTagFileName(image.file.name);
@@ -278,6 +294,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                 if (showNotification) showNotification(t.saveTxtChangedOne.replace('{names}', () => image.file.name), 'info');
                 return;
             }
+            if (siScrive()) return;
             if (dirHandle) {
                 // ITALIANO: accanto alla foto va il .txt che l'import rilegge e Kohya usa, col nome
                 //           non ripulito (vedi sidecarTagFileName); `fileName` resta per il download.

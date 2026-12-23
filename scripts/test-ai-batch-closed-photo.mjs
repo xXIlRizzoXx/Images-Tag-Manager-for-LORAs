@@ -37,7 +37,56 @@ console.log('\n--- 3 foto: la seconda si chiude mentre la sua richiesta e\' in v
         [[riepilogo({ ok: 2, err: 0, skip: 1, tag: 4 }), 'success']], app.notifiche);
 }
 
+// ITALIANO: fra un tentativo e l'altro il lotto aspetta 15 e 45 secondi. Una foto tolta in quel momento (chiusa
+//           con la X o nel cestino) ripartiva verso Google fino a due volte, e se Google rifiutava ancora
+//           contava fra le «Non riuscite», con il consiglio di riprovare.
+//           Due foto: f1 fallisce le prime `guasti` volte, f2 va bene. `togli` si fa nell'attesa dopo la
+//           richiesta numero `quando`, o con `inVolo` durante quella richiesta. `diF1` = le richieste di f1.
+// ENGLISH: between one attempt and the next the batch waits 15 and 45 seconds. A photo removed at that moment
+//          (closed with the X or trashed) left again towards Google up to twice, and when Google still refused
+//          it counted as "Failed", with the advice to try again.
+//          Two photos: f1 fails the first `guasti` times, f2 is fine. `togli` happens in the wait after request
+//          number `quando`, or with `inVolo` during that request. `diF1` = f1's requests.
+const errore = (stato, message = 'The model is overloaded.') => Object.assign(new Error(JSON.stringify({ error: { code: stato, message } })), { status: stato });
+const chiudi = (app) => { app.imagesRef.current = app.imagesRef.current.filter(f => f.id !== 'f1'); };
+const cestina = (app) => { app.imagesRef.current = app.imagesRef.current.map(f => { if (f.id === 'f1') f.isTrashed = true; return f; }); };
+const conAttese = async (togli, { guasti = 9, quando = 1, inVolo = false, guasto = () => errore(503) } = {}) => {
+    let app, diF1 = 0;
+    app = nuovaApp([{ id: 'f1' }, { id: 'f2' }], (n) => {
+        const ultimo = app.progressi[app.progressi.length - 1];
+        if (ultimo && ultimo.done >= 1) return BUONA;
+        diF1++;
+        if (togli && n === quando) {
+            const partita = app.tempo();
+            const nellAttesa = (giri) => { if (app.tempo() > partita + 5000) togli(app); else if (giri > 0) queueMicrotask(() => nellAttesa(giri - 1)); };
+            if (inVolo) togli(app); else nellAttesa(5000);
+        }
+        if (diF1 <= guasti) throw guasto();
+        return BUONA;
+    });
+    await app.tutte();
+    return { diF1, avvisi: app.notifiche, tagF1: app.foto[0].tags };
+};
+const SALTATA = [[riepilogo({ ok: 1, err: 0, skip: 1, tag: 2 }), 'success']];
+
+console.log('\n--- la foto si toglie mentre si aspetta di riprovare ---');
+dice('chiusa dopo il primo 503: non riparte ed e\' saltata', { diF1: 1, avvisi: SALTATA, tagF1: [] }, await conAttese(chiudi));
+dice('nel cestino dopo il primo 503, poi Google risponderebbe: lo stesso, senza tag', { diF1: 1, avvisi: SALTATA, tagF1: [] }, await conAttese(cestina, { guasti: 1 }));
+dice('chiusa nella seconda attesa', { diF1: 2, avvisi: SALTATA, tagF1: [] }, await conAttese(chiudi, { quando: 2 }));
+dice('con un 429 al minuto: lo stesso', { diF1: 1, avvisi: SALTATA, tagF1: [] }, await conAttese(chiudi, { guasto: () => errore(429, 'RESOURCE_EXHAUSTED') }));
+
+console.log('\n--- la foto si toglie durante una richiesta che poi fallisce ---');
+dice('durante la terza: saltata, non «non riuscita»', { diF1: 3, avvisi: SALTATA, tagF1: [] }, await conAttese(chiudi, { quando: 3, inVolo: true }));
+dice('durante la prima: non si riprova', { diF1: 1, avvisi: SALTATA, tagF1: [] }, await conAttese(chiudi, { inVolo: true }));
+dice('rifiutata dal filtro di Google: saltata, e il riepilogo non parla di foto rifiutate', { diF1: 1, avvisi: SALTATA, tagF1: [] },
+    await conAttese(chiudi, { inVolo: true, guasto: () => Object.assign(new Error('blocked'), { geminiKind: 'blocked' }) }));
+dice('quota del giorno finita: il lotto si ferma lo stesso e lo dice', { diF1: 1, avvisi: [[`${t.aiError}: ${t.aiDailyQuota}`, 'error']], tagF1: [] },
+    await conAttese(chiudi, { inVolo: true, guasto: () => errore(429, 'GenerateRequestsPerDayPerProjectPerModel') }));
+
 console.log('\n--- quello che NON deve cambiare ---');
+dice('foto rimasta: dopo un 503 si riprova e si tagga', { diF1: 2, avvisi: [[riepilogo({ ok: 2, err: 0, skip: 0, tag: 4 }), 'success']], tagF1: ['cat', 'sofa'] }, await conAttese(null, { guasti: 1 }));
+dice('foto rimasta e Google sempre sovraccarico: tre tentativi e non riuscita', { diF1: 3, avvisi: [[riepilogo({ ok: 1, err: 1, skip: 0, tag: 2 }) + ' ' + t.aiBatchGoogle.replace('{n}', '1'), 'info']], tagF1: [] }, await conAttese(null));
+dice('nel cestino mentre arriva una risposta buona: i tag restano sulla foto', { diF1: 1, avvisi: [[riepilogo({ ok: 2, err: 0, skip: 0, tag: 4 }), 'success']], tagF1: ['cat', 'sofa'] }, await conAttese(cestina, { inVolo: true, guasti: 0 }));
 {
     let app;
     app = nuovaApp(TRE, (n) => {

@@ -3020,7 +3020,15 @@ export default function App() {
             // ENGLISH: photos closed with the card's X too: they are still on disk and Ctrl+Z brings them
             //          back; their shared .txt used to leave (for good on USB sticks and SD cards).
             const chiuse = [...fotoChiuseRef.current.values()].map((c: any) => c && c.foto).filter(Boolean);
-            for (const altra of [...imagesRef.current, ...chiuse]) {
+            // ITALIANO: e le foto di un import ancora in corso in questo progetto (importInCorsoRef), che in
+            //           galleria entrano solo alla fine: svuotando a.png mentre a.jpg arrivava, a.txt se ne
+            //           andava e a.jpg entrava "salvata" ma senza il suo .txt sul disco. Non hanno un id.
+            // ENGLISH: and the photos of an import still running in this project (importInCorsoRef), which enter
+            //          the gallery only at the end: emptying a.png while a.jpg was on its way in, a.txt left
+            //          and a.jpg came in "saved" but with no .txt on disk. They have no id.
+            const inArrivo = importInCorsoRef.current.filter(v => v.progetto === progettoGenRef.current)
+                .flatMap(v => v.foto).map((f: any) => ({ file: f.file, filePath: f.percorso, dirHandle: f.cartella }));
+            for (const altra of [...imagesRef.current, ...chiuse, ...inArrivo] as any[]) {
                 if (!altra || altra.id === img.id || (giaTolte && giaTolte.has(altra.id))) continue;
                 if (!altra.file || sidecarTagFileName(altra.file.name).toLowerCase() !== nome) continue;
                 // ITALIANO: lo stesso nome INTERO (a.png e a.png) non e' un'altra foto che usa il .txt:
@@ -3629,8 +3637,15 @@ export default function App() {
                 //          moment of the emptying (saved in the record). A record with no box uses the current one.
                 const triggerAdesso: string[] = globalTriggersRef.current;
                 const triggerDelleFoto: string[] = Array.isArray(ultimoSvuotamento.trigger) ? ultimoSvuotamento.trigger : triggerAdesso;
-                const conRiquadro = (riquadro: string[], sempre: string[]) => comeAllora.map((f: any) =>
-                    conRiquadroTrigger(f, triggerDelleFoto, riquadro, tagDelleTriggerRef.current, txtAllImportRef.current, sempre));
+                // ITALIANO: `allineate` = le foto prese dal .txt condiviso cambiato (dalDisco), com'entrano adesso, e le
+                //           trigger con cui sono d'accordo (vedi sotto): gli altri passi partono da li'.
+                // ENGLISH: `allineate` = the photos taken from the changed shared .txt (dalDisco), as they enter now, and
+                //          the triggers they agree with (see below): the other steps start from there.
+                const allineate = new Map<string, { foto: any; trigger: string[] }>();
+                const conRiquadro = (riquadro: string[], sempre: string[]) => comeAllora.map((f: any) => {
+                    const a = allineate.get(f.id);
+                    return conRiquadroTrigger(a ? a.foto : f, a ? a.trigger : triggerDelleFoto, riquadro, tagDelleTriggerRef.current, txtAllImportRef.current, sempre);
+                });
                 // ITALIANO: le trigger delle foto che il passo `j`, con il suo `riquadro`, non ha piu' ma un passo
                 //           PRIMA di lui, con delle foto, ha ancora: le ha tolte un passo, quindi escono anche dalle
                 //           foto tornate (Ctrl+Z le ridà). Un cambio a galleria vuota le toglie dai riquadri di tutti
@@ -3644,6 +3659,30 @@ export default function App() {
                 const { passi: passiAdesso, indice } = cronologiaRef.current;
                 const tolteAdesso = tolteDaUnPasso(passiAdesso, indice, triggerAdesso);
                 const rientrate = conRiquadro(triggerAdesso, tolteAdesso);
+                // ITALIANO: il .txt condiviso riscritto dal Salva dell'altra foto contiene gia' le trigger di ADESSO, non
+                //           quelle dello svuotamento. Partendo da quelle, il passo con il riquadro di allora lasciava la
+                //           foto com'era: Ctrl+Z toglieva ohwx dal riquadro e da a.jpg ma non da a.png. Per gli altri
+                //           passi si parte quindi dalla foto di adesso: una trigger che allora non aveva e' delle
+                //           trigger (il segno). Fra quelle con cui e' d'accordo restano le trigger di allora che ha
+                //           ancora, e quelle che le erano state tolte a mano: nei passi vecchi non tornano.
+                // ENGLISH: the shared .txt rewritten by the other photo's Save already holds the CURRENT triggers, not
+                //          those of the emptying. Starting from those, the step with the box of then left the photo as
+                //          it was: Ctrl+Z took ohwx off the box and off a.jpg but not off a.png. So the other steps
+                //          start from the current photo: a trigger it did not have then belongs to the triggers (the
+                //          mark). Among those it agrees with stay the triggers of then it still has, and those removed
+                //          from it by hand: they do not come back in the old steps.
+                rientrate.forEach((f: any, k: number) => {
+                    if (!dalDisco.has(f.id)) return;
+                    const allora = tornate[k].img;
+                    const nuove = f.tags.filter((x: string) => hasTagIgnoringCase(triggerAdesso, x)
+                        && !hasTagIgnoringCase(allora.tags, x) && !hasTagIgnoringCase(allora.originalTags || [], x));
+                    if (nuove.length > 0) {
+                        if (!tagDelleTriggerRef.current.has(f)) segnaTagDelleTrigger([[f]], [triggerDelleFoto], triggerDelleFoto, tagDelleTriggerRef.current, txtAllImportRef.current);
+                        tagDelleTriggerRef.current.set(f, uniqueTagsIgnoringCase([...(tagDelleTriggerRef.current.get(f) || []), ...nuove]));
+                    }
+                    allineate.set(f.id, { foto: f, trigger: [...triggerAdesso, ...triggerDelleFoto.filter(x => !hasTagIgnoringCase(triggerAdesso, x)
+                        && (hasTagIgnoringCase(f.tags, x) || !hasTagIgnoringCase(allora.tags, x)))] });
+                });
                 isUndoRedoAction.current = true;
                 setImages(prev => {
                     const presenti = new Set(prev.map(i => i.id));
@@ -4176,9 +4215,11 @@ export default function App() {
         const importFolder = (d.handle && d.handle.name) ? String(d.handle.name) : '';
         // ITALIANO: dimensione e data di modifica servono alla coppia mista di rete (vedi stessaFotoMista in alreadyOpen.ts).
         // ENGLISH: size and modified date serve the mixed network pair (see stessaFotoMista in alreadyOpen.ts).
-        const descritte = new Map<any, { percorso: string; nome: string; cartella: any; dimensione?: number; modificata?: number }>(d.imgFiles.map((f: any) => [f, {
+        // ITALIANO: e il file vero serve a txtUsatoDaAltre: il .txt di una foto in arrivo resta sul disco.
+        // ENGLISH: and the real file serves txtUsatoDaAltre: the .txt of a photo on its way in stays on disk.
+        const descritte = new Map<any, { percorso: string; nome: string; cartella: any; dimensione?: number; modificata?: number; file: any }>(d.imgFiles.map((f: any) => [f, {
             percorso: percorsoDi(f), nome: String(f.name || ''), cartella: asDirHandle(d.folderOf && d.folderOf.get(f)) || d.handle || null,
-            dimensione: f.size, modificata: f.lastModified,
+            dimensione: f.size, modificata: f.lastModified, file: f,
         }]));
         const aperte = [
             ...imagesRef.current.map((img: any) => ({
@@ -7492,6 +7533,11 @@ export default function App() {
         // ITALIANO: foto senza tag perche' il filtro di Google le ha rifiutate o la risposta non si leggeva: il riepilogo lo dice.
         // ENGLISH: photos with no tags because Google's filter refused them or the answer could not be read: the summary says so.
         let bloccateCount = 0;
+        // ITALIANO: foto la cui richiesta Google non ha accettato (errore 400: un modello che non legge le immagini,
+        //           o una foto che non sa elaborare): prima il riepilogo diceva solo «Non riuscite: N».
+        // ENGLISH: photos whose request Google did not accept (error 400: a model that does not read images, or a
+        //          photo it cannot process): the summary used to say only "Failed: N".
+        let rifiutateCount = 0;
         // ITALIANO: la chiave salvata durante il lotto non e' piu' quella con cui e' partito (o e'
         //           stata tolta): ci si ferma come un annullamento, come il controllo del modello e la
         //           prova dei modelli. Prima le foto rimaste partivano con la chiave VECCHIA.
@@ -7499,6 +7545,8 @@ export default function App() {
         //          removed): stop like a cancel, as the model check and the model test do. The
         //          remaining photos used to go out with the OLD key.
         const chiaveCambiata = () => geminiApiKeyRef.current !== geminiApiKey;
+        // ITALIANO: la foto non e' piu' nel progetto, o e' nel cestino.  ENGLISH: the photo is no longer in the project, or is in the trash.
+        const fotoTolta = (id: string) => { const viva = imagesRef.current.find(im => im.id === id); return !viva || viva.isTrashed; };
         try {
             for (let i = 0; i < daTaggare.length; i++) {
                 if (aiCancelRequestedRef.current || chiaveCambiata()) { cancelled = true; break; }
@@ -7549,6 +7597,11 @@ export default function App() {
                 // ENGLISH: Retry on rate-limit, max 2 extra attempts with progressive wait
                 for (let attempt = 0; attempt < 3; attempt++) {
                     if (aiCancelRequestedRef.current || chiaveCambiata()) { cancelled = true; break; }
+                    // ITALIANO: chiusa o messa nel cestino durante l'attesa (15 e 45 secondi): non si rimanda a
+                    //           Google e conta fra le saltate, come quella tolta prima della sua richiesta.
+                    // ENGLISH: closed or trashed during the wait (15 and 45 seconds): it is not sent to Google
+                    //          again and counts as skipped, like one removed before its request.
+                    if (attempt > 0 && fotoTolta(current.id)) { removedMidRequest = true; break; }
                     try {
                         const tags = await getGeminiTags(current, {
                             apiKey: geminiApiKey,
@@ -7589,8 +7642,13 @@ export default function App() {
                         if (aiCancelRequestedRef.current || chiaveCambiata()) { cancelled = true; break; }
                         const { kind, message, quotaGiorno, creditoFinito, progetto } = classifyGeminiError(err);
                         console.warn(`[AI] ${i + 1}/${daTaggare.length} ${current.file.name} (attempt ${attempt + 1}): ${kind} — ${message}`);
-                        if (err?.geminiKind === 'photo' && err?.motivoFoto === 'metadati') nonPulibiliCount++;
-                        if (kind === 'blocked') bloccateCount++;
+                        // ITALIANO: tolta mentre la richiesta poi fallita era in volo: saltata, non «non riuscita», e
+                        //           nessuna frase parla di lei. Un errore che ferma tutto lo ferma comunque (sotto).
+                        // ENGLISH: removed while the request that then failed was in flight: skipped, not "failed", and
+                        //          no sentence talks about it. An error that stops everything still does (below).
+                        const tolta = fotoTolta(current.id);
+                        if (!tolta && err?.geminiKind === 'photo' && err?.motivoFoto === 'metadati') nonPulibiliCount++;
+                        if (!tolta && kind === 'blocked') bloccateCount++;
                         if (kind === 'invalid_key') {
                             // ITALIANO: si apre la finestra della chiave, ma senza una riga di
                             //           spiegazione la taggatura in blocco si fermava in silenzio e
@@ -7630,6 +7688,7 @@ export default function App() {
                             fatalAbort = true;
                             break;
                         }
+                        if (tolta) { removedMidRequest = true; break; }
                         // ITALIANO: Google sovraccarico (503/500) passa da solo: si riprova come per il
                         //           limite di frequenza. Una foto rifiutata ('blocked') invece no.
                         // ENGLISH: Google overloaded (503/500) passes on its own: retry as for the rate
@@ -7651,7 +7710,10 @@ export default function App() {
                         //          An unnamed error with no HTTP status (no network, timeout) means
                         //          Google was not reached: not a photo that cannot be sent, nor an
                         //          answer from Google.
-                        if (kind === 'unknown' && typeof err?.status !== 'number' && err?.geminiKind !== 'photo') erroreRete = true;
+                        if (kind === 'unknown' && err?.geminiKind !== 'photo') {
+                            if (typeof err?.status === 'number') rifiutateCount++;
+                            else erroreRete = true;
+                        }
                         if (err?.geminiKind === 'photo') {
                             erroreFoto = true;
                             maiMandata = attempt === 0;
@@ -7765,6 +7827,7 @@ export default function App() {
             const summary = base
                 + (googleCount > 0 ? spazio + t.aiBatchGoogle.replace('{n}', String(googleCount)) : '')
                 + (bloccateCount > 0 ? spazio + t.aiBatchBlocked.replace('{n}', String(bloccateCount)) : '')
+                + (rifiutateCount > 0 ? spazio + t.aiBatchRefused.replace('{n}', String(rifiutateCount)) : '')
                 + (illeggibiliCount > 0 ? spazio + t.aiBatchUnreadable.replace('{n}', String(illeggibiliCount)) : '')
                 + (nonValideCount > 0 ? spazio + t.aiBatchNotSupported.replace('{n}', String(nonValideCount)) : '')
                 + (nonPulibiliCount > 0 ? spazio + (nonPulibiliCount === 1 ? t.aiBatchHiddenDataOne : t.aiBatchHiddenData.replace('{n}', String(nonPulibiliCount))) : '');
@@ -8358,6 +8421,7 @@ export default function App() {
                 showNotification={showNotification}
                 onFileSaved={handleTagEditorSaved}
                 onDirtyChange={segnaEditorSporco}
+                scritturaInCorso={() => isSavingRef.current}
                 projectTags={allUniqueTags}
                 onImportTagsToProject={(tagsFromEditor: string[]) => {
                     // ITALIANO: i tag aperti/importati nell'editor entrano anche nella palette del
@@ -8664,6 +8728,7 @@ export default function App() {
                     showNotification={showNotification}
                     updateOriginalTags={updateOriginalTags}
                     confermaSovrascrittura={confermaSovrascrittura}
+                    scritturaInCorso={() => isSavingRef.current}
                     dirHandle={lightboxImages.find(img => img.id === selectedImageId)?.dirHandle || null}
                     isDarkMode={isDarkMode}
                     onMoveToTrash={handleTrashFromLightbox}
