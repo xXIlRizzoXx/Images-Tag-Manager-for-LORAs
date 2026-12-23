@@ -149,7 +149,7 @@ console.log('\n--- ricarico di B dopo un ritocco esterno, poi A esce dal disco -
         let cronologiaR = [[A0, B0], [A0, B1], [At, B1]];
         let immagini = [At, B1];
         const ricontrolla = new Function(...NOMI_R, js + '\nreturn ricontrolla;')(
-            'B', { current: false }, { current: immagini }, async () => ({ url: 'blob:nuova', width: 10, height: 10 }), { current: new Set() },
+            'B', { current: new Set() }, { current: immagini }, async () => ({ url: 'blob:nuova', width: 10, height: 10 }), { current: new Set() },
             { current: false }, (f) => { immagini = f(immagini); }, (f) => { cronologiaR = f(cronologiaR); }, () => { }, t,
             cronologia.portaSegno || ((da, copia) => copia), { current: new WeakMap() });
         await ricontrolla();

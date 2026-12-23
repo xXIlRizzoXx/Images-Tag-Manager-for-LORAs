@@ -51,7 +51,7 @@ const pezzo = (testa) => {
 const codiceGestore = (await esbuild.transform(pezzo('    mcpAvvisoRef.current = () => {') + pezzo('    mcpGestoreRef.current = async (r: McpRichiesta) => {'), { loader: 'ts' })).code;
 const NOMI = ['mcpGestoreRef', 'eseguiStrumentoMcp', 'imagesRef', 'globalTriggersRef', 'setImages', 'fotoPerMcp', 'fileDiAdesso', 'console',
     'window', 'showNotification', 't', 'setToast', 'fotoDaSalvare', 'mcpCambiateRef', 'mcpFineRef', 'mcpAvvisoRef', 'handleGlobalTagsChange',
-    'mcpTurnoTriggerRef', 'aspettaDisegno'];
+    'mcpTurnoTriggerRef', 'aspettaDisegno', 'aggiungiModificaAi', 'modificaAiRimasta'];
 const muto = { log() { }, warn() { }, error() { } };
 
 // ITALIANO: collega il gestore MCP vero all'app finta del banco. Come in App.tsx il gestore nasce a ogni
@@ -77,6 +77,7 @@ const conMcp = (r) => {
             mcpFineRef: { current: { inizio: () => 0, fine: (c) => m.fine.push(c), ferma: () => { } } },
             mcpAvvisoRef: avviso, handleGlobalTagsChange: funzioni.handleGlobalTagsChange,
             mcpTurnoTriggerRef: turnoTrigger, aspettaDisegno: funzioni.aspettaDisegno,
+            aggiungiModificaAi: B.aggiungiModificaAi, modificaAiRimasta: B.modificaAiRimasta,
         };
         new Function(...NOMI, codiceGestore)(...NOMI.map(n => dip[n]));
         return rif.current;

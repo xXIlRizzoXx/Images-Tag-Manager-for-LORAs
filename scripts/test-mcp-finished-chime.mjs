@@ -229,7 +229,7 @@ console.log('\n--- il gestore MCP vero di src/App.tsx ---');
         'window', 'showNotification', 't', 'setToast', 'fotoDaSalvare', 'mcpCambiateRef', 'mcpFineRef', 'mcpAvvisoRef',
         // ITALIANO: il turno delle chiamate sulle trigger e l'attesa del disegno (qui nessuna chiamata sulle trigger).
         // ENGLISH: the turn of the trigger calls and the wait for the redraw (no trigger call here).
-        'mcpTurnoTriggerRef', 'aspettaDisegno'];
+        'mcpTurnoTriggerRef', 'aspettaDisegno', 'aggiungiModificaAi', 'modificaAiRimasta'];
     const rif = { current: null };
     const chiamate = [];
     const dip = {
@@ -241,6 +241,7 @@ console.log('\n--- il gestore MCP vero di src/App.tsx ---');
         mcpFineRef: { current: { inizio: () => { chiamate.push('arriva'); return 7; }, fine: (c, g) => chiamate.push(g === 7 ? c : 'giro sbagliato'), ferma: () => { } } },
         mcpAvvisoRef: { current: () => chiamate.push('avviso') },
         mcpTurnoTriggerRef: { current: null }, aspettaDisegno: async () => { },
+        aggiungiModificaAi: B.aggiungiModificaAi, modificaAiRimasta: B.modificaAiRimasta,
     };
     new Function(...NOMI, codice)(...NOMI.map(n => dip[n]));
     await rif.current({ id: 1, strumento: 'list_photos', argomenti: {} });

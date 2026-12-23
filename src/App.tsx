@@ -13,8 +13,8 @@
 *******************************************************************************/
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useDeferredValue } from 'react';
 import { Folder, Trash, Trash2, RefreshCw, Tag, Tags, Save, SaveAll, ImageIcon, Settings, Volume2, VolumeX, Globe, LayoutGrid, Grid3X3, ZoomOut, ZoomIn, X, Check, ArrowDownUp, Sun, Moon, PieChart, BarChart3, AlertTriangle, Sparkles, Loader2, Wand2, KeyRound, BookOpen, ChevronUp, ChevronDown, ExternalLink, Download, Upload, Copy, ClipboardPaste, Search, Ungroup, Undo2, Plug, Eye, EyeOff } from 'lucide-react';
-import { eseguiStrumentoMcp, fotoPerMcp } from './utils/mcpBridge';
-import type { RispostaMcp } from './utils/mcpBridge';
+import { aggiungiModificaAi, eseguiStrumentoMcp, fotoPerMcp, modificaAiRimasta } from './utils/mcpBridge';
+import type { ModificaAi, RispostaMcp } from './utils/mcpBridge';
 import { creaFineLavoroMcp } from './utils/mcpFineLavoro';
 import { creaEstensioneClaude, NOME_FILE_ESTENSIONE, improntaPonte, ponteDaAggiornare } from './utils/claudeExtension';
 import { scriviFileScelto } from './utils/scriviFileScelto';
@@ -737,10 +737,12 @@ export default function App() {
     const [chiaveApiCaricata, setChiaveApiCaricata] = useState(false);
 
     const folderInputRef = useRef<HTMLInputElement>(null);
-    // ITALIANO: una cartella si sta aprendo ("Carica Cartella" o trascinata): fino al riepilogo una
-    //           seconda apertura non parte (vedi handleLoadFolderClick e apriCartellaTrascinata).
-    // ENGLISH: a folder is being opened ("Load Folder" or dropped): until the summary a second
-    //          opening does not start (see handleLoadFolderClick and apriCartellaTrascinata).
+    // ITALIANO: una cartella ("Carica Cartella" o trascinata) o delle foto sciolte si stanno aprendo: fino
+    //           al riepilogo una seconda apertura non parte (vedi handleLoadFolderClick, apriCartellaTrascinata,
+    //           handleImagesUpload e handleDroppedFiles), o il suo riepilogo prenderebbe il posto del primo.
+    // ENGLISH: a folder ("Load Folder" or dropped) or loose photos are being opened: until the summary a
+    //          second opening does not start (see handleLoadFolderClick, apriCartellaTrascinata,
+    //          handleImagesUpload and handleDroppedFiles), or its summary would take the first one's place.
     const aperturaCartellaRef = useRef(false);
     const settingsRef = useRef<HTMLDivElement>(null);
     // ITALIANO: Specchio sempre aggiornato di `images` per i loop async (evita snapshot stantii che sovrascrivono le modifiche manuali)
@@ -1202,6 +1204,10 @@ export default function App() {
     const domandaSovrascritturaRef = useRef<{ dialogo: any; prima: any; risolvi: (si: boolean) => void; perSalva: boolean } | null>(null);
     const confirmDialogRef = useRef(confirmDialog);
     confirmDialogRef.current = confirmDialog;
+    // ITALIANO: lo stesso per il riepilogo dell'importazione (vedi handleDroppedFiles).
+    // ENGLISH: the same for the import summary (see handleDroppedFiles).
+    const importSummaryRef = useRef(importSummary);
+    importSummaryRef.current = importSummary;
     const chiusuraInScritturaRef = useRef(false);
     if (!isSaving) chiusuraInScritturaRef.current = false;
     // ITALIANO: un'esportazione sta scrivendo il suo .zip su disco (createWritable): la seconda X non chiude
@@ -2212,13 +2218,13 @@ export default function App() {
     //          an AI tagging 40 photos makes 40 calls, and the notice said the last call's number (1).
     //          For each photo the originalTags of the moment of the change is kept: every save puts a
     //          new one there, so a photo saved and then retouched by hand no longer counts.
-    // ITALIANO: si tengono anche i tag di prima e quelli messi dall'AI: originalTags cambia oggetto pure
-    //           senza salvare la modifica (AI durante "Salva Modifiche", editor dei file di tag), e allora
-    //           la foto resta nel conto solo se la modifica dell'AI non e' ancora in originalTags.
-    // ENGLISH: the tags before and those set by the AI are kept too: originalTags changes object even
-    //          without saving the change (AI during "Save Changes", tag file editor), and then the photo
-    //          stays in the count only if the AI's change is not in originalTags yet.
-    const mcpCambiateRef = useRef<Map<string, { originali: unknown; prima: string[]; ai: string[] }>>(new Map());
+    // ITALIANO: si tiene anche cosa ha cambiato l'AI (ModificaAi): originalTags cambia oggetto pure senza
+    //           salvare la modifica (AI durante "Salva Modifiche", editor dei file di tag), e allora la foto
+    //           resta solo se la modifica dell'AI non e' ancora in originalTags. Ctrl+Z invece non lo cambia.
+    // ENGLISH: what the AI changed is kept too (ModificaAi): originalTags changes object even without saving
+    //          the change (AI during "Save Changes", tag file editor), and then the photo stays only if the
+    //          AI's change is not in originalTags yet. Ctrl+Z, instead, does not change it.
+    const mcpCambiateRef = useRef<Map<string, ModificaAi & { originali: unknown }>>(new Map());
     // ITALIANO: l'avviso "foto cambiate dall'AI, non ancora salvate", dopo ogni modifica e di nuovo a
     //           fine lavoro. Si contano le foto cambiate dall'AI ancora da salvare (salvate, chiuse o
     //           nel cestino escono), ognuna una volta. L'avviso non copre un errore ancora a schermo
@@ -2230,7 +2236,7 @@ export default function App() {
     const mcpAvvisoRef = useRef<() => void>(() => { });
     mcpAvvisoRef.current = () => {
         const vive = new Map(imagesRef.current.map(img => [img.id, img]));
-        const ha = (lista: unknown, tag: string) => Array.isArray(lista) && lista.some(x => String(x).toLowerCase() === String(tag).toLowerCase());
+        const presente = (m: ModificaAi) => m.messi.length > 0 || m.tolti.length > 0;
         const rimaste = [...mcpCambiateRef.current].filter(([id, voce]) => {
             const img = vive.get(id);
             if (!img || img.isTrashed || !fotoDaSalvare(img, globalTriggersRef.current)) return false;
@@ -2239,13 +2245,15 @@ export default function App() {
             //           e non e' in originalTags, o uno tolto dall'AI manca ancora ed e' in originalTags.
             // ENGLISH: originalTags is new: the photo stays only if a tag added by the AI is still there
             //          and not in originalTags, or one removed by the AI is still missing and in originalTags.
-            const ancora = voce.ai.some(tg => !ha(voce.prima, tg) && ha(img.tags, tg) && !ha(img.originalTags, tg))
-                || voce.prima.some(tg => !ha(voce.ai, tg) && !ha(img.tags, tg) && ha(img.originalTags, tg));
-            if (ancora) voce.originali = img.originalTags;
-            return ancora;
+            Object.assign(voce, modificaAiRimasta(voce, img.tags, Array.isArray(img.originalTags) ? img.originalTags : []), { originali: img.originalTags });
+            return presente(voce);
         });
         mcpCambiateRef.current = new Map(rimaste);
-        const ancora = rimaste.map(([id]) => id);
+        // ITALIANO: una foto a cui Ctrl+Z ha tolto la modifica dell'AI, da salvare solo per i ritocchi a mano,
+        //           non si conta; la voce resta, perche' Ctrl+Shift+Z puo' rimettere la modifica.
+        // ENGLISH: a photo whose AI change Ctrl+Z removed, unsaved only because of retouches by hand, is not
+        //          counted; its entry stays, because Ctrl+Shift+Z may put the change back.
+        const ancora = rimaste.filter(([id, voce]) => presente(modificaAiRimasta(voce, vive.get(id).tags))).map(([id]) => id);
         if (ancora.length > 0) {
             const message = ancora.length === 1 ? t.mcpEditedNoticeOne : t.mcpEditedNotice.replace('{n}', String(ancora.length));
             setToast(prev => (prev.show && prev.type === 'error' ? prev : { show: true, message, type: 'info', id: Date.now() }));
@@ -2288,11 +2296,12 @@ export default function App() {
         const ricordaCambiate = (tagPrima: Map<string, string[]>, nuovi: Map<string, string[]>) => {
             imagesRef.current.forEach(img => {
                 if (!nuovi.has(img.id)) return;
-                // ITALIANO: senza salvataggi in mezzo, "prima" resta quello della prima modifica dell'AI.
-                // ENGLISH: with no save in between, "before" stays the one of the AI's first change.
-                const voce = mcpCambiateRef.current.get(img.id);
-                const prima = voce && voce.originali === img.originalTags ? voce.prima : (tagPrima.get(img.id) || []);
-                mcpCambiateRef.current.set(img.id, { originali: img.originalTags, prima, ai: nuovi.get(img.id) || [] });
+                // ITALIANO: le modifiche dell'AI si sommano; dopo un salvataggio restano solo quelle non salvate.
+                // ENGLISH: the AI's changes add up; after a save only the unsaved ones stay.
+                const voce = mcpCambiateRef.current.get(img.id), prima = tagPrima.get(img.id) || [];
+                const giaSue = !voce ? { messi: [], tolti: [] } : voce.originali === img.originalTags ? voce
+                    : modificaAiRimasta(voce, prima, Array.isArray(img.originalTags) ? img.originalTags : []);
+                mcpCambiateRef.current.set(img.id, { originali: img.originalTags, ...aggiungiModificaAi(giaSue, prima, nuovi.get(img.id) || []) });
             });
         };
         let risposta: RispostaMcp;
@@ -5335,6 +5344,14 @@ export default function App() {
         }
     };
 
+    // ITALIANO: il pulsante "Carica Immagini": non mentre una cartella o altre foto si stanno aprendo. Il loro
+    //           riepilogo si apriva dietro il selettore, e quello delle foto scelte ne prendeva il posto.
+    // ENGLISH: the "Load Images" button: not while a folder or other photos are being opened. Their summary
+    //          opened behind the picker, and the one of the picked photos took its place.
+    const handleLoadImagesClick = () => {
+        if (aperturaCartellaRef.current) { showNotification(t.folderOpenBusy, 'info'); return; }
+        imagesInputRef.current?.click();
+    };
     const handleImagesUpload = async (e: any) => {
         // ITALIANO: senza i file nascosti del Mac ("._nome"), come "Carica cartella".
         // ENGLISH: without the Mac hidden files ("._name"), as in "Load folder".
@@ -5348,7 +5365,11 @@ export default function App() {
             // ITALIANO: i .txt non si scelgono a mano: li trovo io accanto alle immagini
             // ENGLISH: .txt files are not picked by hand: I find them next to the images
             const svuotamentiAllInizio = svuotamentiRef.current;
-            const { txtFiles, folderOf } = await loadSidecarTxtFiles(imgFiles);
+            // ITALIANO: una apertura alla volta, come le cartelle (vedi aperturaCartellaRef).
+            // ENGLISH: one opening at a time, like folders (see aperturaCartellaRef).
+            if (aperturaCartellaRef.current) { showNotification(t.folderOpenBusy, 'info'); return; }
+            aperturaCartellaRef.current = true;
+            const { txtFiles, folderOf } = await loadSidecarTxtFiles(imgFiles).finally(() => { aperturaCartellaRef.current = false; });
             calculateImportSummary(imgFiles, txtFiles, null, folderOf, null, null, null, svuotamentiAllInizio);
         } finally {
             // ITALIANO: il campo va liberato in ogni caso, anche senza immagini: altrimenti riscegliendo
@@ -5437,6 +5458,13 @@ export default function App() {
         // ENGLISH: a folder dropped on its own opens as with "Load Folder"; several folders, or a
         //          folder together with other files, are not guessed at: the user is told.
         const date = await Promise.all((maniglie || []).map(p => Promise.resolve(p).catch(() => null)));
+        // ITALIANO: con il riepilogo di un'importazione aperto (il velo si vede anche sopra) il nuovo ne prendeva
+        //           il posto: «Importa» faceva entrare solo il secondo gruppo, senza dirlo. Si guarda dopo
+        //           l'attesa qui sopra: il riepilogo puo' essersi aperto nel frattempo.
+        // ENGLISH: with an import's summary open (the overlay shows above it too) the new one took its place:
+        //          "Import" brought in only the second group, without saying so. It is checked after the wait
+        //          above: the summary may have opened meanwhile.
+        if (importSummaryRef.current.isOpen) { showNotification(t.dropCloseWindowFirst, 'info'); return; }
         const cartelle = date.filter((h: any) => h && h.kind === 'directory');
         if (cartelle.length > 0) {
             if (cartelle.length > 1 || date.length > 1) { showNotification(t.dropOneFolder, 'info'); return; }
@@ -5461,7 +5489,11 @@ export default function App() {
             showNotification(t.dropOnlyImages, 'info'); return;
         }
         const droppedTxt = files.filter(f => f.name.toLowerCase().endsWith('.txt'));
-        const { txtFiles: diskTxt, folderOf } = await loadSidecarTxtFiles(imgFiles);
+        // ITALIANO: come "Carica Immagini": una apertura alla volta.
+        // ENGLISH: as "Load Images": one opening at a time.
+        if (aperturaCartellaRef.current) { showNotification(t.folderOpenBusy, 'info'); return; }
+        aperturaCartellaRef.current = true;
+        const { txtFiles: diskTxt, folderOf } = await loadSidecarTxtFiles(imgFiles).finally(() => { aperturaCartellaRef.current = false; });
         if (diskTxt.length > 0 && folderOf) {
             // ITALIANO: si decide foto per foto: il .txt accanto alla foto vince (anche vuoto o illeggibile), le
             //           altre prendono quello trascinato con lo stesso nome, abbinato alla LORO cartella. Prima
@@ -5594,36 +5626,44 @@ export default function App() {
 
     // ITALIANO: se l'immagine APERTA nel visualizzatore viene modificata ESTERNAMENTE su disco (es.
     //           ritoccata in un altro programma), quando si torna sull'app (focus finestra) la
-    //           ri-leggo dal disco e, se e' cambiata (data di modifica piu' recente), aggiorno
+    //           ri-leggo dal disco e, se e' cambiata (data di modifica diversa), aggiorno
     //           anteprima e immagine piena. Funziona per le foto aperte da CARTELLA (che portano il
     //           loro handle scrivibile); il Lightbox rigenera l'immagine perche' dipende da file.
+    //           Lo stesso quando la foto si APRE o ci si arriva con le frecce: ritoccata a visualizzatore
+    //           chiuso, il File dell'import non si legge piu' (vedi freshFile.ts) e una foto buona
+    //           risultava «file danneggiato».
     // ENGLISH: if the image OPEN in the viewer is changed EXTERNALLY on disk (e.g. retouched in
     //          another app), when the user returns to the app (window focus) I re-read it from disk
-    //          and, if it changed (newer modified time), refresh the thumbnail and the full image.
+    //          and, if it changed (different modified time), refresh the thumbnail and the full image.
     //          Works for photos opened from a FOLDER (which carry their writable handle); the Lightbox
     //          regenerates the image because it depends on file.
+    //          The same when the photo is OPENED or reached with the arrows: retouched with the viewer
+    //          closed, the import's File can no longer be read (see freshFile.ts) and a good photo was
+    //          called a "damaged file".
     // ITALIANO: "sto gia' ricontrollando": tornando sull'app due volte di fila (alt-tab veloce) il
     //           secondo controllo partiva mentre il primo stava ancora leggendo il file, entrambi
     //           vedevano la foto vecchia e la ricaricavano — avviso doppio e anteprima generata due
-    //           volte per niente. Con questa guardia il secondo controllo aspetta il suo turno.
+    //           volte per niente. Con questa guardia il secondo controllo della STESSA foto salta;
+    //           un'altra foto (frecce veloci) si controlla comunque.
     // ENGLISH: "already re-checking": returning to the app twice in a row (fast alt-tab) started the
     //          second check while the first was still reading the file, both saw the old photo and
     //          reloaded it — duplicate notification and a thumbnail generated twice for nothing.
-    //          With this guard the second check simply skips.
-    const reloadingRef = useRef(false);
+    //          With this guard the second check of the SAME photo skips; another photo (fast arrows)
+    //          is checked anyway.
+    const reloadingRef = useRef<Set<any>>(new Set());
 
     useEffect(() => {
         const ricontrolla = async () => {
             const id = selectedImageId;
             if (!id) return;
-            if (reloadingRef.current) return;
+            if (reloadingRef.current.has(id)) return;
             const img = imagesRef.current.find(i => i.id === id);
             if (!img || !img.dirHandle || typeof img.dirHandle.getFileHandle !== 'function') return;
-            reloadingRef.current = true;
+            reloadingRef.current.add(id);
             try {
                 const fh = await img.dirHandle.getFileHandle(img.file.name);
                 const fresh = await fh.getFile();
-                if (fresh.lastModified > (img.file.lastModified || 0)) {
+                if (fresh.lastModified !== (img.file.lastModified || 0)) {
                     let thumbData: any = null;
                     try { thumbData = await generateThumbnail(fresh); } catch (_) { /* tengo la vecchia anteprima */ }
                     // ITALIANO: NON revoco la vecchia anteprima (potrebbe essere nella cronologia annulla).
@@ -5674,8 +5714,9 @@ export default function App() {
                     showNotification(t.imageReloaded, 'info');
                 }
             } catch (_) { /* file spostato/illeggibile: ignoro */ }
-            finally { reloadingRef.current = false; }
+            finally { reloadingRef.current.delete(id); }
         };
+        ricontrolla();
         window.addEventListener('focus', ricontrolla);
         return () => window.removeEventListener('focus', ricontrolla);
     }, [selectedImageId, t]);
@@ -9392,7 +9433,7 @@ export default function App() {
                                     <Folder size={16} />
                                     <span>{t.loadFolder}</span>
                                 </button>
-                                <button onClick={() => imagesInputRef.current?.click()} className={`flex-1 h-[42px] flex justify-center items-center gap-2 px-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl shadow-md font-semibold transition-all active:scale-95 whitespace-nowrap text-sm`}>
+                                <button onClick={handleLoadImagesClick} className={`flex-1 h-[42px] flex justify-center items-center gap-2 px-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl shadow-md font-semibold transition-all active:scale-95 whitespace-nowrap text-sm`}>
                                     <ImageIcon size={16} />
                                     <span>{t.loadImages}</span>
                                 </button>

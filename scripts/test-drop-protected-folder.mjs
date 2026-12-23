@@ -56,7 +56,7 @@ if (!fineDrop) { console.log('NO  apriCartellaTrascinata / handleDroppedFiles no
 const js = (await esbuild.transform(pezzoCartella + sorgente.slice(inizioDrop, fineDrop.index + fineDrop[0].length), { loader: 'ts' })).code;
 const fabbrica = new Function('svuotamentiRef', 'svuotamentoInCorsoRef', 'window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle',
     'useCallback', 'loadSidecarTxtFiles', 'isTagEditorOpen', 'isApiKeyDialogOpen', 'fileDiMac', 'aperturaCartellaRef', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'eFileImmagine',
-    'cartellaProtettaOraRef',
+    'cartellaProtettaOraRef', 'importSummaryRef',
     js + '\nreturn { handleDroppedFiles };');
 
 // ITALIANO: l'app finta. `electron` = nella finestra del programma (con onFolderRestricted); `avviso` = il ref
@@ -69,7 +69,7 @@ const ambiente = ({ electron = true } = {}) => {
     r.cartellaProtetta = () => { r.avviso.current = Date.now(); r.notifiche.push([t.folderProtected, 'error']); };
     const fn = fabbrica({ current: 0 }, { current: false }, window, t, (m, tipo) => r.notifiche.push([m, tipo]), () => { r.riepilogo++; },
         { current: { click() { } } }, scanDirectoryHandle, (f) => f, async () => ({ txtFiles: [], folderOf: null }),
-        false, false, fileDiMac, { current: false }, null, { isOpen: false }, { current: { isOpen: false } }, eFileImmagine, r.avviso);
+        false, false, fileDiMac, { current: false }, null, { isOpen: false }, { current: { isOpen: false } }, eFileImmagine, r.avviso, { current: { isOpen: false } });
     return { r, ...fn };
 };
 const voceCartella = { name: 'Windows', type: '' };

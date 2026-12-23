@@ -46,13 +46,13 @@ const fine = inizio < 0 ? null : chiusura.exec(sorgente);
 if (!fine) { console.log('NO  handleDroppedFiles non trovato in src/App.tsx'); process.exit(1); }
 const codice = (await esbuild.transform(sorgente.slice(inizio, fine.index + fine[0].length), { loader: 'ts' })).code;
 
-const trascina = async ({ editor = false, chiave = false, aiuto = null, chiusura = false, domanda = { isOpen: false } } = {}) => {
+const trascina = async ({ editor = false, chiave = false, aiuto = null, chiusura = false, domanda = { isOpen: false }, riepilogo = { current: { isOpen: false } }, maniglie } = {}) => {
     const r = { notifiche: [], riepiloghi: 0 };
     const f = new Function('useCallback', 'showNotification', 't', 'loadSidecarTxtFiles', 'calculateImportSummary', 'isTagEditorOpen', 'isApiKeyDialogOpen',
-        'fileDiMac', 'aiuto', 'saveCloseDialog', 'eFileImmagine', 'cartellaProtettaOraRef', 'svuotamentoInCorsoRef', 'svuotamentiRef', 'confirmDialogRef', codice + '\nreturn handleDroppedFiles;')(
+        'fileDiMac', 'aiuto', 'saveCloseDialog', 'eFileImmagine', 'cartellaProtettaOraRef', 'svuotamentoInCorsoRef', 'svuotamentiRef', 'confirmDialogRef', 'importSummaryRef', 'aperturaCartellaRef', codice + '\nreturn handleDroppedFiles;')(
         (fn) => fn, (m, tipo) => r.notifiche.push([m, tipo]), t, async () => ({ txtFiles: [], folderOf: null }),
-        () => { r.riepiloghi++; }, editor, chiave, fileDiMac, aiuto, { isOpen: chiusura, isSaving: false }, eFileImmagine, { current: 0 }, { current: false }, { current: 0 }, { current: domanda });
-    await f([{ name: 'a.png', type: 'image/png' }, { name: 'a.txt', type: 'text/plain' }]);
+        () => { r.riepiloghi++; }, editor, chiave, fileDiMac, aiuto, { isOpen: chiusura, isSaving: false }, eFileImmagine, { current: 0 }, { current: false }, { current: 0 }, { current: domanda }, riepilogo, { current: false });
+    await f([{ name: 'a.png', type: 'image/png' }, { name: 'a.txt', type: 'text/plain' }], maniglie);
     return r;
 };
 
@@ -93,6 +93,22 @@ console.log('\n--- foto trascinate con la domanda «Sovrascrivere?» aperta ---'
 {
     const r = await trascina({ domanda: { isOpen: true, sopra: true } });
     dice('il riepilogo non si apre, e lo si dice', [0, [[t.dropCloseWindowFirst, 'info']]], [r.riepiloghi, r.notifiche]);
+}
+
+// ITALIANO: con il riepilogo di un'importazione gia' aperto, un secondo rilascio (il velo compare anche li') ne
+//           prendeva il posto: «Importa» faceva entrare solo il secondo gruppo, senza dirlo.
+// ENGLISH: with an import's summary already open, a second drop (the overlay shows there too) took its place:
+//          "Import" brought in only the second group, without saying so.
+console.log('\n--- foto trascinate con il riepilogo di un\'altra importazione aperto ---');
+{
+    const r = await trascina({ riepilogo: { current: { isOpen: true } } });
+    dice('il riepilogo aperto resta quello di prima, e lo si dice', [0, [[t.dropCloseWindowFirst, 'info']]], [r.riepiloghi, r.notifiche]);
+    // ITALIANO: il riepilogo del primo rilascio si apre mentre arrivano le maniglie del secondo.
+    // ENGLISH: the first drop's summary opens while the second drop's handles are arriving.
+    const riepilogo = { current: { isOpen: false } };
+    const m = await trascina({ riepilogo, maniglie: [new Promise(ok => setTimeout(() => { riepilogo.current = { isOpen: true }; ok({ kind: 'file' }); }, 10))] });
+    dice('...anche se si apre durante il rilascio', [0, [[t.dropCloseWindowFirst, 'info']]], [m.riepiloghi, m.notifiche]);
+    dice('App.tsx tiene importSummaryRef uguale al riepilogo di ogni disegno', true, /const importSummaryRef = useRef\(importSummary\);\r?\n\s*importSummaryRef\.current = importSummary;/.test(sorgente));
 }
 
 console.log('\n--- quello che NON deve cambiare ---');

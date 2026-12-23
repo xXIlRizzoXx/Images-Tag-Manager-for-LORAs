@@ -129,6 +129,32 @@ const stessiSenzaOrdine = (a: string[], b: string[]) => stessi([...a].sort(), [.
 // ENGLISH: toLowerCase, not toLocaleLowerCase, like chiave in tagCase.ts: with Windows in Turkish or
 //          Azeri the capital I would become a dotless i and "Indoor" would no longer be "indoor".
 const minuscolo = (s: string) => s.toLowerCase();
+// ITALIANO: cosa ha cambiato l'AI in una foto, chiamata dopo chiamata, per l'avviso "non ancora salvati"
+//           (vedi mcpCambiateRef in App.tsx): i tag messi e quelli tolti, con la grafia esatta. Un tag che
+//           l'AI mette e poi toglie (o il contrario) resta come la prima volta: cosi' vale anche dopo
+//           Ctrl+Z su una sola delle due chiamate.
+// ENGLISH: what the AI changed in a photo, call after call, for the "not saved yet" notice (see
+//          mcpCambiateRef in App.tsx): the tags put in and those taken out, with the exact spelling. A tag
+//          the AI puts in and then takes out (or the other way round) stays as the first time: so it holds
+//          after a Ctrl+Z on only one of the two calls too.
+export type ModificaAi = { messi: string[]; tolti: string[] };
+const haTag = (lista: string[], tag: string) => lista.some(x => minuscolo(x) === minuscolo(tag));
+export const aggiungiModificaAi = ({ messi, tolti }: ModificaAi, prima: string[], ai: string[]): ModificaAi => ({
+    messi: [...messi, ...ai.filter(tg => !prima.includes(tg) && !messi.includes(tg) && !tolti.includes(tg))],
+    tolti: [...tolti, ...prima.filter(tg => !ai.includes(tg) && !tolti.includes(tg) && !haTag(messi, tg))],
+});
+// ITALIANO: la parte di quella modifica che c'e' ancora nei tag di adesso (Ctrl+Z puo' averla tolta) e, con
+//           `salvati` (l'originalTags nuovo), che non e' gia' nel .txt. Un tag di cui l'AI ha cambiato solo
+//           la grafia si riconosce dalla grafia esatta.
+// ENGLISH: the part of that change still in the current tags (Ctrl+Z may have removed it) and, with `salvati`
+//          (the new originalTags), not in the .txt yet. A tag whose spelling only was changed by the AI is
+//          told by its exact spelling.
+export const modificaAiRimasta = ({ messi, tolti }: ModificaAi, tags: string[], salvati: string[] | null = null): ModificaAi => {
+    const messiOra = messi.filter(tg => (haTag(tolti, tg)
+        ? tags.includes(tg) && !(salvati && salvati.includes(tg))
+        : haTag(tags, tg) && !(salvati && haTag(salvati, tg))));
+    return { messi: messiOra, tolti: tolti.filter(tg => haTag(messiOra, tg) || (!tags.includes(tg) && (!salvati || salvati.includes(tg)))) };
+};
 const nomeDi = (f: FotoMcp) => String((f.file && f.file.name) || f.id);
 const cartellaDi = (f: FotoMcp) => [f.cartellaImport, f.cartellaRel].filter(Boolean).join('/');
 const intero = (v: unknown, base: number, min: number, max: number) => {

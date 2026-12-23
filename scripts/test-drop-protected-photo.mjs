@@ -50,7 +50,7 @@ const rilascio = ritaglia('    const handleDroppedFiles = useCallback(async (', 
 const js = (await esbuild.transform(ascolto + rilascio, { loader: 'ts' })).code;
 const fabbrica = new Function('window', 't', 'showNotification', 'calculateImportSummary', 'apriCartellaTrascinata', 'loadSidecarTxtFiles',
     'fileDiMac', 'eFileImmagine', 'useRef', 'useEffect', 'useCallback', 'setIsDragging', 'svuotamentiRef', 'svuotamentoInCorsoRef',
-    'isTagEditorOpen', 'isApiKeyDialogOpen', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', js);
+    'isTagEditorOpen', 'isApiKeyDialogOpen', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'importSummaryRef', 'aperturaCartellaRef', js);
 
 const pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const foto = { name: 'img0.jpg', type: 'image/jpeg' };
@@ -70,7 +70,7 @@ const pagina = ({ editorAperto = false } = {}) => {
     };
     fabbrica(window, t, (m, tipo) => r.notifiche.push([m, tipo]), () => { r.riepiloghi++; }, async () => { },
         async () => ({ txtFiles: [], folderOf: null }), fileDiMac, eFileImmagine, (v) => ({ current: v }), (f) => { f(); }, (f) => f,
-        () => { }, { current: 0 }, { current: false }, editorAperto, false, null, { isOpen: false }, { current: { isOpen: false } });
+        () => { }, { current: 0 }, { current: false }, editorAperto, false, null, { isOpen: false }, { current: { isOpen: false } }, { current: { isOpen: false } }, { current: false });
     r.rilascia = (voci) => eventi.drop({
         preventDefault() { },
         dataTransfer: { files: voci.map((v) => v.file), items: voci.map((v) => ({ kind: 'file', getAsFileSystemHandle: v.maniglia })) },
