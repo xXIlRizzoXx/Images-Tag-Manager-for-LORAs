@@ -63,8 +63,8 @@ const creaApi = (disco) => {
 const salvaNellEditor = async (images, nome, nuovi, { api, trigger = [], handle } = {}) => {
     let stato = images;
     const finestra = api ? { electronAPI: api } : {};
-    const f = new Function('images', 'setImages', 'globalTriggers', 'tagDopoEditor', 'window', 'parseSidecarText', 'txtNonLettoInVigore', codice + '\nreturn handleTagEditorSaved;')(
-        images, (agg) => { stato = typeof agg === 'function' ? agg(stato) : agg; }, trigger, S.tagDopoEditor, finestra, S.parseSidecarText, S.txtNonLettoInVigore);
+    const f = new Function('images', 'setImages', 'globalTriggers', 'tagDopoEditor', 'window', 'parseSidecarText', 'txtNonLettoInVigore', 'fuoriGalleria', 'seguiFuoriGalleria', codice + '\nreturn handleTagEditorSaved;')(
+        images, (agg) => { stato = typeof agg === 'function' ? agg(stato) : agg; }, trigger, S.tagDopoEditor, finestra, S.parseSidecarText, S.txtNonLettoInVigore, () => [], () => { });
     await f(nome, nuovi, handle || { name: nome, isSameEntry: async () => false });
     return stato;
 };

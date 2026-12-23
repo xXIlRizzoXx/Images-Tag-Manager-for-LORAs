@@ -46,12 +46,12 @@ const fine = inizio < 0 ? null : chiusura.exec(sorgente);
 if (!fine) { console.log('NO  handleDroppedFiles non trovato in src/App.tsx'); process.exit(1); }
 const codice = (await esbuild.transform(sorgente.slice(inizio, fine.index + fine[0].length), { loader: 'ts' })).code;
 
-const trascina = async ({ editor = false, chiave = false, aiuto = null, chiusura = false } = {}) => {
+const trascina = async ({ editor = false, chiave = false, aiuto = null, chiusura = false, domanda = { isOpen: false } } = {}) => {
     const r = { notifiche: [], riepiloghi: 0 };
     const f = new Function('useCallback', 'showNotification', 't', 'loadSidecarTxtFiles', 'calculateImportSummary', 'isTagEditorOpen', 'isApiKeyDialogOpen',
-        'fileDiMac', 'aiuto', 'saveCloseDialog', 'eFileImmagine', 'cartellaProtettaOraRef', 'svuotamentoInCorsoRef', 'svuotamentiRef', codice + '\nreturn handleDroppedFiles;')(
+        'fileDiMac', 'aiuto', 'saveCloseDialog', 'eFileImmagine', 'cartellaProtettaOraRef', 'svuotamentoInCorsoRef', 'svuotamentiRef', 'confirmDialogRef', codice + '\nreturn handleDroppedFiles;')(
         (fn) => fn, (m, tipo) => r.notifiche.push([m, tipo]), t, async () => ({ txtFiles: [], folderOf: null }),
-        () => { r.riepiloghi++; }, editor, chiave, fileDiMac, aiuto, { isOpen: chiusura, isSaving: false }, eFileImmagine, { current: 0 }, { current: false }, { current: 0 });
+        () => { r.riepiloghi++; }, editor, chiave, fileDiMac, aiuto, { isOpen: chiusura, isSaving: false }, eFileImmagine, { current: 0 }, { current: false }, { current: 0 }, { current: domanda });
     await f([{ name: 'a.png', type: 'image/png' }, { name: 'a.txt', type: 'text/plain' }]);
     return r;
 };
@@ -85,7 +85,27 @@ console.log('\n--- foto trascinate con «Salvare prima di chiudere?» aperta ---
     dice('il riepilogo non si apre, e lo si dice', [0, [[t.dropCloseWindowFirst, 'info']]], [r.riepiloghi, r.notifiche]);
 }
 
+// ITALIANO: anche la domanda «Sovrascrivere?» (`sopra`, z 510): il riepilogo si apriva nascosto sotto, e un
+//           secondo rilascio prendeva il posto del primo in silenzio.
+// ENGLISH: the "Overwrite?" question too (`sopra`, z 510): the summary opened hidden under it, and a second
+//          drop silently took the first one's place.
+console.log('\n--- foto trascinate con la domanda «Sovrascrivere?» aperta ---');
+{
+    const r = await trascina({ domanda: { isOpen: true, sopra: true } });
+    dice('il riepilogo non si apre, e lo si dice', [0, [[t.dropCloseWindowFirst, 'info']]], [r.riepiloghi, r.notifiche]);
+}
+
 console.log('\n--- quello che NON deve cambiare ---');
+{
+    // ITALIANO: le conferme normali stanno alla stessa altezza del riepilogo (z 300), che si vede sopra; e una
+    //           domanda gia' chiusa puo' tenere `sopra`.
+    // ENGLISH: the ordinary confirms sit at the summary's own height (z 300), which shows above them; and a
+    //          question already closed may keep `sopra`.
+    const r = await trascina({ domanda: { isOpen: true } });
+    dice('una conferma normale aperta: il riepilogo si apre come sempre', [1, []], [r.riepiloghi, r.notifiche]);
+    const c = await trascina({ domanda: { isOpen: false, sopra: true } });
+    dice('la domanda «Sovrascrivere?» gia\' chiusa: il riepilogo si apre', [1, []], [c.riepiloghi, c.notifiche]);
+}
 {
     const r = await trascina();
     dice('nessuna di quelle finestre aperta: si apre il riepilogo come sempre', [1, []], [r.riepiloghi, r.notifiche]);

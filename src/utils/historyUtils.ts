@@ -13,6 +13,7 @@
 *******************************************************************************/
 
 import { hasTagIgnoringCase, uniqueTagsIgnoringCase } from './tagCase';
+import { tagDopoEditor } from './sidecarTags';
 
 // ITALIANO: Toglie da OGNI passo della cronologia le foto con questi id. Si usa quando i loro file
 //   hanno lasciato il disco (Cestino di Windows o cancellazione definitiva): prima la cronologia
@@ -172,6 +173,54 @@ export const withLiveOriginalTags = <T extends { id: string; tags?: string[]; or
         const copia = { ...foto, originalTags: suDisco.get(foto.id) };
         if (segnati) portaSegno(foto as T & { tags: string[] }, copia as T & { tags: string[] }, segnati);
         return copia;
+    });
+
+// ITALIANO: Tutte le foto che stanno nei passi della cronologia, una volta per id, con la versione dell'ultimo
+//   passo che la contiene. Serve a trovare quelle che adesso non sono in galleria ma che Ctrl+Z o
+//   Ctrl+Shift+Z possono riportare. Il risultato si ricorda finche' la cronologia e' la stessa: «Svuota
+//   cestino» lo chiede per ogni foto, e 50 passi con migliaia di foto sono tanti.
+// ENGLISH: All the photos in the history steps, once per id, with the version of the last step that holds
+//   it. It serves to find those that are not in the gallery now but that Ctrl+Z or Ctrl+Shift+Z can bring
+//   back. The result is remembered while the history is the same: "Empty trash" asks for it for every
+//   photo, and 50 steps with thousands of photos are a lot.
+const fotoDeiPassi = new WeakMap<object, Map<string, any>>();
+export const fotoNeiPassi = <T extends { id: string }>(passi: T[][]): Map<string, T> => {
+    let trovate = fotoDeiPassi.get(passi);
+    if (!trovate) {
+        trovate = new Map<string, T>();
+        for (let k = passi.length - 1; k >= 0; k--) for (const foto of passi[k]) if (!trovate.has(foto.id)) trovate.set(foto.id, foto);
+        fotoDeiPassi.set(passi, trovate);
+    }
+    return trovate;
+};
+
+// ITALIANO: Le foto fuori dalla galleria il cui .txt l'ha riscritto qualcun altro (la gemella con lo stesso
+//   .txt, l'editor dei file di tag), dentro i passi della cronologia: `seguite` = id -> i tag scritti, il
+//   ricordo del disco di prima (`prima`) e, se c'e', l'id della foto che ha scritto (`fonte`). In ogni passo
+//   la foto prende i tag che la fonte ha li' (cosi' le gemelle restano d'accordo passo per passo), o quelli
+//   scritti se la fonte non c'e', con sopra le modifiche sue (tagDopoEditor). Prima tornava coi tag vecchi e il
+//   Salva dopo li riscriveva sopra il file. I passi e le foto che non cambiano restano gli stessi oggetti; la
+//   copia porta il segno dei tag delle trigger (portaSegno).
+// ENGLISH: The photos out of the gallery whose .txt someone else rewrote (the twin with the same .txt, the tag
+//   file editor), inside the history steps: `seguite` = id -> the tags written, the earlier record of the disk
+//   (`prima`) and, if any, the id of the photo that wrote (`fonte`). In every step the photo takes the tags the
+//   source has there (so the twins agree step by step), or those written if the source is not there, with its
+//   own edits on top (tagDopoEditor). It used to come back with the old tags and the next Save wrote them over
+//   the file. Steps and photos that do not change stay the same objects; the copy carries the trigger-tag mark
+//   (portaSegno).
+export type TxtSeguito = { tags: string[]; prima: string[]; fonte?: string };
+export const seguiTxtNeiPassi = <T extends { id: string; tags: string[]; originalTags?: unknown; baseTxtNonLetto?: string[] }>(passi: T[][],
+    seguite: Map<string, TxtSeguito>, triggers: string[], segnati: WeakMap<object, string[]>): T[][] =>
+    passi.map(passo => {
+        if (!passo.some(foto => seguite.has(foto.id))) return passo;
+        const tagDi = new Map(passo.map(foto => [foto.id, foto.tags]));
+        return passo.map(foto => {
+            const s = seguite.get(foto.id);
+            if (!s) return foto;
+            const scritti = (s.fonte !== undefined && tagDi.get(s.fonte)) || s.tags;
+            const tags = tagDopoEditor(foto.tags, s.prima, scritti, triggers, foto.baseTxtNonLetto).tags;
+            return JSON.stringify(tags) === JSON.stringify(foto.tags) ? foto : portaSegno(foto, { ...foto, tags, originalTags: [...s.tags] }, segnati);
+        });
     });
 
 // ITALIANO: Per ogni foto di ogni passo della cronologia, i tag che ci ha messo una TRIGGER WORD (e

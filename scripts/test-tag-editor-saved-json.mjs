@@ -52,8 +52,8 @@ const cartella = (nomiSuDisco) => {
 };
 const salvaNellEditor = async (images, nome, nuovi, dir) => {
     let stato = images;
-    const f = new Function('images', 'setImages', 'globalTriggers', 'tagDopoEditor', 'window', 'parseSidecarText', codice + '\nreturn handleTagEditorSaved;')(
-        images, (agg) => { stato = typeof agg === 'function' ? agg(stato) : agg; }, [], S.tagDopoEditor, {}, S.parseSidecarText);
+    const f = new Function('images', 'setImages', 'globalTriggers', 'tagDopoEditor', 'window', 'parseSidecarText', 'fuoriGalleria', 'seguiFuoriGalleria', codice + '\nreturn handleTagEditorSaved;')(
+        images, (agg) => { stato = typeof agg === 'function' ? agg(stato) : agg; }, [], S.tagDopoEditor, {}, S.parseSidecarText, () => [], () => { });
     await f(nome, nuovi, dir.handle(nome));
     return stato;
 };

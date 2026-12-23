@@ -6,8 +6,9 @@
    - su una foto gia' scritta: compariva «Sovrascrivere?» (dava la colpa a un altro programma) e alla fine
      il programma ricordava come contenuto del disco i tag del clic: tolto il tag aggiunto, «Salva» diceva
      «Nessuna modifica da salvare» e quel tag restava nel .txt.
-   Lo stesso con l'editor dei file di tag. Ora i due salvataggi non partono: l'avviso dice di riprovare
-   quando la barra e' sparita, e le modifiche restano da salvare.
+   Lo stesso con l'editor dei file di tag. Ora i due salvataggi non partono: l'avviso dice di riprovare fra
+   poco, e le modifiche restano da salvare. Non nomina la barra di avanzamento: il visualizzatore e l'editor
+   la coprono, e chi non la vedeva riprovava a vuoto.
    Si eseguono i testi VERI di src/App.tsx (undo-harness.mjs), di handleSaveSingleTxt (Lightbox.tsx) e il
    TagFileEditor vero (tag-editor-harness.mjs), con una cartella finta di cui la prova ferma la scrittura.
    Uso:  node scripts/test-save-single-during-save.mjs      (esce con codice 1 se qualcosa non torna)
@@ -20,8 +21,9 @@
    - on a photo already written: "Overwrite?" came up (blaming another program) and at the end the program
      remembered the click's tags as the disk content: with the added tag removed, "Save" said "No changes to
      save" and that tag stayed in the .txt.
-   The same with the tag file editor. Now the two saves do not start: the notice says to try again once the
-   bar is gone, and the edits stay unsaved.
+   The same with the tag file editor. Now the two saves do not start: the notice says to try again shortly,
+   and the edits stay unsaved. It does not name the progress bar: the viewer and the editor cover it, and
+   whoever could not see it kept trying in vain.
    The REAL code of src/App.tsx (undo-harness.mjs), of handleSaveSingleTxt (Lightbox.tsx) and the real
    TagFileEditor (tag-editor-harness.mjs) run, with a fake folder whose write the test holds still.
    Usage:  node scripts/test-save-single-during-save.mjs      (exits with code 1 if anything is off) */
@@ -30,7 +32,7 @@ import * as esbuild from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { creaApp, sorgenteApp, t } from './undo-harness.mjs';
+import { creaApp, lingue, sorgenteApp, t } from './undo-harness.mjs';
 import * as E from './tag-editor-harness.mjs';
 import { creaControlli } from './main-harness.mjs';
 
@@ -144,6 +146,15 @@ console.log('\n--- l\'editor dei file di tag mentre «Salva Modifiche» scrive -
     dice('«Salva e chiudi»: il file resta aperto e il testo nella casella resta', ['z.txt •', 'cat|red', 'blue'], [e.titolo(), e.tag(), e.casella()]);
     await app.finisci();
     dice('z.png: ricordo e disco d\'accordo', ['cat, dog,', true], [app.disco.get('z.txt'), app.dAccordo('Z')]);
+}
+
+console.log('\n--- la frase nelle nove lingue: la barra, da li\', non si vede ---');
+{
+    const BARRA = { it: 'barra', en: 'progress', fr: 'barre', es: 'barra', de: 'balken', zh: '进度条', ja: 'バー', pt: 'barra', ru: 'индикатор' };
+    for (const [l, parola] of Object.entries(BARRA)) {
+        const frase = lingue[l].saveWaitForWrite;
+        dice(l + ': presente, e non nomina la barra di avanzamento', [true, false], [typeof frase === 'string' && frase.trim().length > 0, String(frase).toLowerCase().includes(parola)]);
+    }
 }
 
 console.log('\n--- quello che NON deve cambiare ---');

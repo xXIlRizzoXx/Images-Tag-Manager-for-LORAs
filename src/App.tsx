@@ -50,7 +50,7 @@ import { isLetterShortcut, isTextEditingWithText } from './utils/shortcuts';
 import { qualityWarningText } from './utils/imageQuality';
 import { useChiusuraSfondo } from './utils/backdropClose';
 import { avvisoImport } from './utils/importNotice';
-import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger, segnaPassoNuovo, portaSegno, conRiquadroTrigger } from './utils/historyUtils';
+import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger, segnaPassoNuovo, portaSegno, conRiquadroTrigger, fotoNeiPassi, seguiTxtNeiPassi, type TxtSeguito } from './utils/historyUtils';
 import { hasTagIgnoringCase, uniqueTagsIgnoringCase, countNewTagsIgnoringCase, hasTagsBeyondTriggers, splitTagInput } from './utils/tagCase';
 import { scriviZip, ERRORE_LETTURA_ZIP, type VoceZip } from './utils/zipWriter';
 import { scanDirectoryHandle, fileDiMac } from './utils/folderScan';
@@ -1833,6 +1833,21 @@ export default function App() {
     }, [geminiApiKey]);
     const modelliProvati: ModelloChiave[] | null = modelliChiave && improntaChiave && modelliChiave.impronta === improntaChiave
         ? ultimeGenerazioni(modelliChiave.modelli) : null;
+    // ITALIANO: i modelli che Google ha elencato in un controllo fatto DOPO la prova e che nella prova non
+    //           c'erano: nella tendina stanno fra i «Non ancora provati». Prima «Controlla ora» annunciava un
+    //           modello nuovo che li' non c'era, e per sceglierlo bisognava rifare tutta la prova. Restano fuori
+    //           le versioni piu' vecchie di quelle mostrate (vedi ultimeGenerazioni). Stanno a parte: l'esito
+    //           della prova e il suo riepilogo parlano solo di cio' che e' stato provato.
+    // ENGLISH: the models Google listed in a check made AFTER the test and that the test did not have: in the
+    //          dropdown they sit among the "Not tested yet" ones. "Check now" used to announce a new model that
+    //          was not there, and picking it took running the whole test again. Versions older than those shown
+    //          stay out (see ultimeGenerazioni). They are kept apart: the test's outcome and its summary only
+    //          talk about what was tested.
+    const versionePiuVecchia = (modelliProvati || []).map(m => versioneDi(m.id)).filter(v => v.length > 0).sort(confrontaVersioni)[0];
+    const modelliUscitiDopo: ModelloChiave[] = modelliProvati && modelliChiave && versionePiuVecchia && modelloControllatoIl > modelliChiave.il
+        ? modelliDisponibili.filter((m: any) => m && typeof m.id === 'string' && !modelliChiave.modelli.some(x => x.id === m.id) && confrontaVersioni(versioneDi(m.id), versionePiuVecchia) >= 0)
+            .map((m: any) => ({ id: m.id, label: String(m.label || m.id), versione: versioneDi(m.id) })) : [];
+    const modelliInTendina = modelliProvati && [...modelliProvati, ...modelliUscitiDopo];
     // ITALIANO: l'esito della prova per il modello in uso: quando c'e', vale piu' di quanto si
     //           indovina dal nome (un "pro" che risponde non e' "a pagamento" per questa chiave).
     // ENGLISH: the probe outcome for the model in use: when present it beats the guess from the
@@ -2761,6 +2776,33 @@ export default function App() {
         });
     }, [t]);
 
+    // ITALIANO: le foto che adesso NON sono in galleria ma che Ctrl+Z o Ctrl+Shift+Z possono riportare (chiuse con la
+    //           X, importazione annullata), con il ricordo del disco di adesso.
+    // ENGLISH: the photos that are NOT in the gallery now but that Ctrl+Z or Ctrl+Shift+Z can bring back (closed with
+    //          the X, import undone), with the record of the disk as it is now.
+    const fuoriGalleria = (): any[] => {
+        const inGalleria = new Set(imagesRef.current.map(i => i.id));
+        return withLiveOriginalTags([...fotoNeiPassi<any>(cronologiaRef.current.passi).values()].filter(f => !inGalleria.has(f.id)), discoNotoRef.current);
+    };
+    // ITALIANO: dopo una scrittura, il ricordo del disco anche delle foto fuori dalla galleria: setImages non le
+    //           tocca, quindi l'effetto di discoNotoRef non le vede. `scritte` = le foto scritte coi loro tag;
+    //           `seguite` = quelle il cui .txt l'ha riscritto qualcun altro, che nei passi ne prendono anche i tag
+    //           (vedi seguiTxtNeiPassi): col solo ricordo aggiornato, il Salva dopo avrebbe riscritto il .txt
+    //           coi tag vecchi senza chiedere. Prima una foto chiusa mentre si scriveva tornava col ricordo
+    //           vecchio, e un tag tolto dopo restava nel .txt con «Nessuna modifica da salvare».
+    // ENGLISH: after a write, the record of the disk of the photos out of the gallery too: setImages does not
+    //          touch them, so the discoNotoRef effect does not see them. `scritte` = the photos written with their
+    //          tags; `seguite` = those whose .txt someone else rewrote, which in the steps take its tags as well
+    //          (see seguiTxtNeiPassi): with the record alone updated, the next Save would have rewritten the .txt
+    //          with the old tags without asking. A photo closed while writing used to come back with the old
+    //          record, and a tag removed afterwards stayed in the .txt with "No changes to save".
+    const seguiFuoriGalleria = (scritte: { id: string; tags: string[] }[], seguite: Map<string, TxtSeguito>) => {
+        scritte.forEach(s => discoNotoRef.current.set(s.id, [...s.tags]));
+        if (seguite.size === 0) return;
+        seguite.forEach((s, id) => discoNotoRef.current.set(id, [...s.tags]));
+        setHistory(prev => seguiTxtNeiPassi(prev, seguite, globalTriggersRef.current, tagDelleTriggerRef.current));
+    };
+
     // ITALIANO: Quando l'editor di tag salva un file, se quel file e' DAVVERO il .txt di una foto
     //           del progetto ne allineo i tag in memoria (sia tags sia originalTags). Senza questo,
     //           un successivo salvataggio del progetto riscriverebbe quel .txt con i tag vecchi,
@@ -2805,8 +2847,13 @@ export default function App() {
         //          first: a.png and a.jpg in the same folder have the same a.txt, and only the first
         //          one found used to sync; the other kept the old tags and its Save rewrote a.txt over
         //          the editor's file.
+        // ITALIANO: anche fra le foto fuori dalla galleria: prima una foto chiusa tornava con Ctrl+Z coi tag vecchi,
+        //           "salvata", mentre il .txt aveva quelli dell'editor.
+        // ENGLISH: among the photos out of the gallery too: a closed photo used to come back with Ctrl+Z with the old
+        //          tags, "saved", while the .txt held the editor's.
+        const fuori = fuoriGalleria();
         const matchIds = new Set<string>();
-        for (const img of images) {
+        for (const img of [...images, ...fuori]) {
             if (img.file.name.split('.').slice(0, -1).join('.').toLowerCase() !== base) continue;
             const dir = img.dirHandle;
             if (!dir || typeof dir.getFileHandle !== 'function') continue;
@@ -2835,7 +2882,7 @@ export default function App() {
             //          path (the same channel as the import): only if the disk holds something other
             //          than originalTags does the photo sync, as above. A same-named photo from another
             //          folder, with its .txt unchanged, does not change.
-            const senzaCartella = images.filter(img => !img.dirHandle && img.file.name.split('.').slice(0, -1).join('.').toLowerCase() === base);
+            const senzaCartella = [...images, ...fuori].filter(img => !img.dirHandle && img.file.name.split('.').slice(0, -1).join('.').toLowerCase() === base);
             const api = senzaCartella.length > 0 ? (window as any).electronAPI : null;
             const conApi = !!api && typeof api.readSidecarTags === 'function' && typeof api.getPathForFile === 'function';
             for (const img of conApi ? senzaCartella : []) {
@@ -2853,6 +2900,16 @@ export default function App() {
             }
         }
         if (matchIds.size === 0 && dalDisco.size === 0) return;
+        const fonte = images.find(i => matchIds.has(i.id))?.id;
+        const seguite = new Map<string, TxtSeguito>();
+        for (const img of fuori) {
+            const tags = matchIds.has(img.id) ? savedTags : dalDisco.get(img.id);
+            if (tags) seguite.set(img.id, { tags, prima: img.originalTags || [], fonte: matchIds.has(img.id) ? fonte : undefined });
+        }
+        seguiFuoriGalleria([], seguite);
+        // ITALIANO: nessuna foto in galleria da allineare: niente setImages, che farebbe un passo vuoto.
+        // ENGLISH: no gallery photo to sync: no setImages, which would make an empty step.
+        if (!images.some(i => matchIds.has(i.id) || dalDisco.has(i.id))) return;
         // ITALIANO: una trigger word ancora da salvare resta sulla foto (vedi tagDopoEditor): l'editor
         //           non l'ha mai vista, e prima spariva insieme alla sua scrittura nel .txt.
         // ENGLISH: a trigger word still to be saved stays on the photo (see tagDopoEditor): the editor
@@ -3028,7 +3085,13 @@ export default function App() {
             //          and a.jpg came in "saved" but with no .txt on disk. They have no id.
             const inArrivo = importInCorsoRef.current.filter(v => v.progetto === progettoGenRef.current)
                 .flatMap(v => v.foto).map((f: any) => ({ file: f.file, filePath: f.percorso, dirHandle: f.cartella }));
-            for (const altra of [...imagesRef.current, ...chiuse, ...inArrivo] as any[]) {
+            // ITALIANO: e quelle che stanno solo nei passi della cronologia (l'importazione annullata con Ctrl+Z):
+            //           sono sul disco e Ctrl+Shift+Z le riporta, "salvate"; prima il loro .txt condiviso se ne andava.
+            // ENGLISH: and those that are only in the history steps (the import undone with Ctrl+Z): they are on
+            //          disk and Ctrl+Shift+Z brings them back, "saved"; their shared .txt used to leave.
+            const giaViste = new Set<string>([...imagesRef.current, ...chiuse].map((f: any) => f.id));
+            const daPassi = [...fotoNeiPassi<any>(cronologiaRef.current.passi).values()].filter(f => !giaViste.has(f.id));
+            for (const altra of [...imagesRef.current, ...chiuse, ...daPassi, ...inArrivo] as any[]) {
                 if (!altra || altra.id === img.id || (giaTolte && giaTolte.has(altra.id))) continue;
                 if (!altra.file || sidecarTagFileName(altra.file.name).toLowerCase() !== nome) continue;
                 // ITALIANO: lo stesso nome INTERO (a.png e a.png) non e' un'altra foto che usa il .txt:
@@ -5314,10 +5377,12 @@ export default function App() {
         //          replaced the pending one. The user is told to close that window first (the message
         //          sits above everything).
         // ITALIANO: lo stesso con la spiegazione «?» delle Impostazioni (z 450, anche quella del server
-        //           MCP che si apre da sola) e con «Salvare prima di chiudere?» (z 500).
+        //           MCP che si apre da sola), con «Salvare prima di chiudere?» (z 500) e con «Sovrascrivere?»
+        //           (`sopra`, z 510). Le altre conferme no: stanno alla stessa altezza del riepilogo, che si vede.
         // ENGLISH: the same with the Settings "?" explanation (z 450, also the MCP server one that
-        //          opens by itself) and with "Save before closing?" (z 500).
-        if (isTagEditorOpen || isApiKeyDialogOpen || aiuto || saveCloseDialog.isOpen) { showNotification(t.dropCloseWindowFirst, 'info'); return; }
+        //          opens by itself), with "Save before closing?" (z 500) and with "Overwrite?" (`sopra`, z 510).
+        //          Not the other confirms: they sit at the summary's own height, and it shows.
+        if (isTagEditorOpen || isApiKeyDialogOpen || aiuto || saveCloseDialog.isOpen || (confirmDialogRef.current.isOpen && confirmDialogRef.current.sopra)) { showNotification(t.dropCloseWindowFirst, 'info'); return; }
         // ITALIANO: come "Carica Cartella": non mentre si svuota il cestino.
         // ENGLISH: as "Load Folder": not while the trash is being emptied.
         if (svuotamentoInCorsoRef.current) { showNotification(t.openWhileEmptying, 'info'); return; }
@@ -5857,23 +5922,32 @@ export default function App() {
             try { return typeof a.dirHandle.isSameEntry === 'function' && await a.dirHandle.isSameEntry(b.dirHandle); } catch { return false; }
         };
         const allineate = new Map<string, { prima: any; fonte: any; nuovi: { tags: string[]; originalTags: string[] } }>();
+        // ITALIANO: se la foto scritta o la gemella non e' in galleria (chiusa con la X, importazione annullata), i
+        //           passi della cronologia li sistema seguiFuoriGalleria.
+        // ENGLISH: if the written photo or the twin is not in the gallery (closed with the X, import undone), the
+        //          history steps are taken care of by seguiFuoriGalleria.
+        const seguite = new Map<string, TxtSeguito>();
         // ITALIANO: un errore qui non deve fermare chi chiama: la foto scritta va segnata comunque.
         // ENGLISH: an error here must not stop the caller: the written photo is marked anyway.
         try {
+            const fuori = fuoriGalleria();
+            const idFuori = new Set(fuori.map(i => i.id));
+            const insieme = [...tutte, ...fuori];
             const perNome = new Map<string, { foto: any; tags: string[] }[]>();
             for (const s of scritte) {
-                const foto = tutte.find(i => i.id === s.id);
+                const foto = insieme.find(i => i.id === s.id);
                 if (!foto) continue;
                 const k = nomeTxt(foto);
                 perNome.set(k, [...(perNome.get(k) || []), { foto, tags: s.tags }]);
             }
             const scritteIds = new Set(scritte.map(s => s.id));
-            for (const altra of tutte) {
+            for (const altra of insieme) {
                 if (scritteIds.has(altra.id)) continue;
                 const candidate = perNome.get(nomeTxt(altra));
                 if (!candidate) continue;
                 for (const s of candidate) if (await stessoTxt(s.foto, altra)) {
-                    allineate.set(altra.id, { prima: altra, fonte: s.foto, nuovi: tagDopoEditor(altra.tags || [], altra.originalTags || [], s.tags, globalTriggersRef.current, altra.baseTxtNonLetto) });
+                    if (idFuori.has(altra.id) || idFuori.has(s.foto.id)) seguite.set(altra.id, { tags: s.tags, prima: altra.originalTags || [], fonte: s.foto.id });
+                    if (!idFuori.has(altra.id)) allineate.set(altra.id, { prima: altra, fonte: s.foto, nuovi: tagDopoEditor(altra.tags || [], altra.originalTags || [], s.tags, globalTriggersRef.current, altra.baseTxtNonLetto) });
                     break;
                 }
             }
@@ -5892,6 +5966,7 @@ export default function App() {
             return portaSegno(img, { ...img, tags: [...a.nuovi.tags], originalTags: [...a.nuovi.originalTags] }, tagDelleTriggerRef.current);
         };
         return () => {
+            seguiFuoriGalleria(scritte, seguite);
             if (allineate.size === 0) return;
             isUndoRedoAction.current = true;
             setImages(prev => prev.map(img => allinea(img)));
@@ -7590,6 +7665,9 @@ export default function App() {
                 let erroreRete = false;
                 let erroreOccupato = false;
                 let erroreFoto = false;
+                // ITALIANO: tolta dal progetto senza che Google abbia dato una vera risposta (vedi i conti in fondo).
+                // ENGLISH: removed from the project with no real answer from Google (see the counts at the end).
+                let toltaSenzaRisposta = false;
                 // ITALIANO: per questa foto non e' partita nessuna richiesta (vedi l'attesa in fondo).
                 // ENGLISH: no request left for this photo (see the wait at the end).
                 let maiMandata = false;
@@ -7601,7 +7679,7 @@ export default function App() {
                     //           Google e conta fra le saltate, come quella tolta prima della sua richiesta.
                     // ENGLISH: closed or trashed during the wait (15 and 45 seconds): it is not sent to Google
                     //          again and counts as skipped, like one removed before its request.
-                    if (attempt > 0 && fotoTolta(current.id)) { removedMidRequest = true; break; }
+                    if (attempt > 0 && fotoTolta(current.id)) { removedMidRequest = true; toltaSenzaRisposta = true; break; }
                     try {
                         const tags = await getGeminiTags(current, {
                             apiKey: geminiApiKey,
@@ -7688,7 +7766,9 @@ export default function App() {
                             fatalAbort = true;
                             break;
                         }
-                        if (tolta) { removedMidRequest = true; break; }
+                        // ITALIANO: il rifiuto del filtro e un errore con uno stato HTTP sono risposte vere di Google.
+                        // ENGLISH: the filter's refusal and an error with an HTTP status are real answers from Google.
+                        if (tolta) { removedMidRequest = true; toltaSenzaRisposta = kind !== 'blocked' && !(kind === 'unknown' && typeof err?.status === 'number'); break; }
                         // ITALIANO: Google sovraccarico (503/500) passa da solo: si riprova come per il
                         //           limite di frequenza. Una foto rifiutata ('blocked') invece no.
                         // ENGLISH: Google overloaded (503/500) passes on its own: retry as for the rate
@@ -7744,11 +7824,13 @@ export default function App() {
                 //          Google the run stops and says so. The photos already tagged stay.
                 // ITALIANO: una foto che non si puo' mandare (erroreFoto) si ferma prima di chiamare Google: non
                 //           dice niente su di lui, quindi lascia i due conti come sono. Prima li azzerava, e con
-                //           una foto cosi' ogni tre il lotto senza rete non si fermava mai.
+                //           una foto cosi' ogni tre il lotto senza rete non si fermava mai. Lo stesso per una foto
+                //           chiusa o cestinata mentre Google non risponde (toltaSenzaRisposta).
                 // ENGLISH: a photo that cannot be sent (erroreFoto) stops before calling Google: it says nothing
                 //          about it, so it leaves both counts as they are. It used to reset them, and with one
-                //          such photo in three the batch with no network never stopped.
-                if (!erroreFoto) reteConsecutivi = erroreRete && !success && !removedMidRequest ? reteConsecutivi + 1 : 0;
+                //          such photo in three the batch with no network never stopped. The same for a photo
+                //          closed or trashed while Google does not answer (toltaSenzaRisposta).
+                if (!erroreFoto && !toltaSenzaRisposta) reteConsecutivi = erroreRete && !success && !removedMidRequest ? reteConsecutivi + 1 : 0;
                 if (reteConsecutivi >= 3) {
                     showNotification(`${t.aiError || 'AI Error'}: ${t.aiNetworkStopped}`, 'error');
                     fatalAbort = true;
@@ -7764,7 +7846,7 @@ export default function App() {
                 //          minute of waits, for hours, and the summary only said "Failed: 300". After
                 //          three such photos in a row the run stops and says to try again later. With
                 //          mixed errors the cause given is the last one's: the network may have dropped since.
-                if (!erroreFoto) googleConsecutivi = (erroreOccupato || erroreRete) && !success && !removedMidRequest ? googleConsecutivi + 1 : 0;
+                if (!erroreFoto && !toltaSenzaRisposta) googleConsecutivi = (erroreOccupato || erroreRete) && !success && !removedMidRequest ? googleConsecutivi + 1 : 0;
                 if (googleConsecutivi >= 3) {
                     showNotification(`${t.aiError || 'AI Error'}: ${erroreRete ? t.aiNetworkStopped : t.aiBusyStopped}`, 'error');
                     fatalAbort = true;
@@ -9007,20 +9089,20 @@ export default function App() {
                                                                          grouped by outcome; those with no access or not suitable are
                                                                          shown but cannot be picked (unless already in use, or the
                                                                          dropdown would sit blank). */}
-                                                            {modelliProvati && GRUPPI_MODELLI.map(g => {
-                                                                const voci = modelliProvati.filter(m => (m.stato ?? 'daProvare') === g.stato);
+                                                            {modelliInTendina && GRUPPI_MODELLI.map(g => {
+                                                                const voci = modelliInTendina.filter(m => (m.stato ?? 'daProvare') === g.stato);
                                                                 if (voci.length === 0) return null;
                                                                 return (
                                                                     <optgroup key={g.stato} label={t[g.etichetta]}>
                                                                         {voci.map(m => (
                                                                             <option key={m.id} value={m.id} disabled={g.spento && m.id !== aiModel}>
-                                                                                {modelliProvati.filter(x => x.label === m.label).length > 1 ? m.id : m.label}
+                                                                                {modelliInTendina.filter(x => x.label === m.label).length > 1 ? m.id : m.label}
                                                                             </option>
                                                                         ))}
                                                                     </optgroup>
                                                                 );
                                                             })}
-                                                            {modelliProvati && !modelliProvati.some(m => m.id === aiModel) && (
+                                                            {modelliInTendina && !modelliInTendina.some(m => m.id === aiModel) && (
                                                                 <option value={aiModel}>{aiModel}</option>
                                                             )}
                                                             {!modelliProvati && elencoModelli.map(m => {

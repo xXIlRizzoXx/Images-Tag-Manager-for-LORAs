@@ -175,7 +175,7 @@ const NOMI = ['images', 'trashedImages', 'history', 'historyIndex', 'ultimoSvuot
     //           per Annulla lo svuotamento (il codice di prima non li aveva).
     // ENGLISH: the count of the emptyings done, for whoever was reading a folder; and the history as it is now, for
     //          Undo the emptying (the previous code did not have them).
-    'svuotamentiRef', 'cronologiaRef',
+    'svuotamentiRef', 'cronologiaRef', 'fotoNeiPassi',
     // ITALIANO: le foto di un import in corso, che usano anche loro il loro .txt (txtUsatoDaAltre).
     // ENGLISH: the photos of a running import, which use their .txt too (txtUsatoDaAltre).
     'importInCorsoRef'];
@@ -322,7 +322,7 @@ export const creaApp = (immagini, { api = null, importInCorsoRef = { current: []
         refs.customTagsHistoryRef, refs.customProjectTagsRef, refs.elencoRegistratoRef,
         H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef, H.portaSegno || ((da, copia) => copia), refs.passoElencoChiestoRef,
         H.conRiquadroTrigger || ((x) => x), C.uniqueTagsIgnoringCase, C.hasTagIgnoringCase, H.segnaTagDelleTrigger || nulla,
-        refs.svuotamentiRef, refs.cronologiaRef, importInCorsoRef);
+        refs.svuotamentiRef, refs.cronologiaRef, H.fotoNeiPassi, importInCorsoRef);
     // ITALIANO: il montaggio: l'effetto della cronologia gira una volta con l'elenco iniziale.
     // ENGLISH: the mount: the history effect runs once with the initial list.
     render().effettoCronologia();

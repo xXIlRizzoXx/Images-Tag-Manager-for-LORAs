@@ -195,10 +195,10 @@ const scaduta = (s: any, ora: number): boolean => typeof s.visto === 'number' &&
 //   scriviBackupSubito and sorgentiDaTenere); null = none known, as before.
 export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, cartellaCorrente: string, precedente: string | null = null, triggers: string[] = [], lottiSessione: Set<string> | null = null): { folder: string; sources: SorgenteBackup[] } | null => {
     const ora = Date.now();
-    const lotti = new Map<string, { cartella: string; nomi: string[]; chiavi: Set<string>; data: Record<string, VoceBackup>; voci: number; vivi: number; extra: Map<string, FotoAltrove> }>();
+    const lotti = new Map<string, { cartella: string; nomi: string[]; chiavi: Set<string>; data: Record<string, VoceBackup>; voci: number; vivi: number; extra: Map<string, FotoAltrove>; ultimoElenco: unknown }>();
     const lottoDi = (lotto: string, cartella: string) => {
         let l = lotti.get(lotto);
-        if (!l) { l = { cartella: '', nomi: [], chiavi: new Set(), data: {}, voci: 0, vivi: 0, extra: new Map() }; lotti.set(lotto, l); }
+        if (!l) { l = { cartella: '', nomi: [], chiavi: new Set(), data: {}, voci: 0, vivi: 0, extra: new Map(), ultimoElenco: null }; lotti.set(lotto, l); }
         if (cartella) l.cartella = cartella;
         return l;
     };
@@ -227,7 +227,17 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         if (id && !lottoDellId.has(id)) lottoDellId.set(id, lotto);
         if (foto && Array.isArray(foto.aperteImpronta)) {
             const l = lotti.get(lotto);
-            if (l) for (const v of foto.aperteImpronta) {
+            // ITALIANO: tutte le foto di un import portano lo STESSO elenco: ripassarlo subito riscrive le stesse
+            //   voci, quindi si salta. Prima si ripercorreva per ogni foto: con 2000 foto aperte e altre 2000 nuove
+            //   la finestra si bloccava per secondi a ogni copia. Si ricorda solo l'ultimo: con elenchi diversi
+            //   nello stesso lotto (A, B, A) continua a valere l'ultimo incontrato.
+            // ENGLISH: all the photos of an import carry THE SAME list: going through it again right away writes
+            //   the same entries, so it is skipped. It used to be gone through for every photo: with 2000 photos
+            //   open and 2000 new ones the window froze for seconds at every copy. Only the last one is
+            //   remembered: with different lists in the same batch (A, B, A) the last one met still holds.
+            if (!l || l.ultimoElenco === foto.aperteImpronta) return;
+            l.ultimoElenco = foto.aperteImpronta;
+            for (const v of foto.aperteImpronta) {
                 if (!v || typeof v.nome !== 'string' || !v.nome || typeof v.chiave !== 'string') continue;
                 const id = typeof v.id === 'string' ? v.id : '';
                 l.extra.set(id ? 'id' + BACKUP_KEY_SEP + id : 'chiave' + BACKUP_KEY_SEP + v.chiave, { id, nome: v.nome, chiave: v.chiave });

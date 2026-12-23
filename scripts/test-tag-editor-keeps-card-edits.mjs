@@ -48,8 +48,8 @@ const salvato = { isSameEntry: async (h) => h === sidecar };
 // ENGLISH: the editor saves `nuovi` into p.txt; returns the photo as the gallery sees it afterwards.
 const salvaNellEditor = async (tags, originalTags, nuovi, trigger = [], altro = {}) => {
     let stato = [{ id: 'p', file: { name: 'p.png' }, dirHandle: cartella, tags, originalTags, ...altro }];
-    const f = new Function('images', 'setImages', 'globalTriggers', 'tagDopoEditor', codice + '\nreturn handleTagEditorSaved;')(
-        stato, (agg) => { stato = typeof agg === 'function' ? agg(stato) : agg; }, trigger, S.tagDopoEditor);
+    const f = new Function('images', 'setImages', 'globalTriggers', 'tagDopoEditor', 'fuoriGalleria', 'seguiFuoriGalleria', codice + '\nreturn handleTagEditorSaved;')(
+        stato, (agg) => { stato = typeof agg === 'function' ? agg(stato) : agg; }, trigger, S.tagDopoEditor, () => [], () => { });
     await f('p.txt', nuovi, salvato);
     return stato[0];
 };

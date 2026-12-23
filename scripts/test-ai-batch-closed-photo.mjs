@@ -83,6 +83,49 @@ dice('rifiutata dal filtro di Google: saltata, e il riepilogo non parla di foto 
 dice('quota del giorno finita: il lotto si ferma lo stesso e lo dice', { diF1: 1, avvisi: [[`${t.aiError}: ${t.aiDailyQuota}`, 'error']], tagF1: [] },
     await conAttese(chiudi, { inVolo: true, guasto: () => errore(429, 'GenerateRequestsPerDayPerProjectPerModel') }));
 
+// ITALIANO: tolta mentre Google non risponde, la foto non dice niente su di lui: il conto delle tre foto di fila non
+//           riparte da zero. Prima ripartiva, e chi intanto toglieva una foto ogni tanto non arrivava mai al
+//           fermo. Otto foto, ogni richiesta finisce con `guasto` (tranne le `buone`); si toglie f3, o le `via`.
+// ENGLISH: removed while Google does not answer, the photo says nothing about it: the count of three photos in a
+//          row does not restart from zero. It used to, and whoever kept removing a photo now and then never
+//          reached the stop. Eight photos, every request ends with `guasto` (except the `buone`); f3 is removed, or the `via`.
+const conFermo = async ({ guasto = () => errore(503), inVolo = true, nelCestino = false, via = ['f3'], buone = [] } = {}) => {
+    const app = nuovaApp(['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8'].map(id => ({ id })), () => {
+        const ultimo = app.progressi[app.progressi.length - 1];
+        const id = 'f' + ((ultimo ? ultimo.done : 0) + 1);
+        const togli = () => { app.imagesRef.current = nelCestino
+            ? app.imagesRef.current.map(f => { if (f.id === id) f.isTrashed = true; return f; }) : app.imagesRef.current.filter(f => f.id !== id); };
+        if (via.includes(id)) {
+            const partita = app.tempo();
+            const nellAttesa = (giri) => { if (app.tempo() > partita + 5000) togli(); else if (giri > 0) queueMicrotask(() => nellAttesa(giri - 1)); };
+            if (inVolo) togli(); else nellAttesa(5000);
+        }
+        if (buone.includes(id)) return BUONA;
+        throw guasto();
+    });
+    await app.tutte();
+    return [app.chiamate(), app.notifiche[0] && app.notifiche[0][0]];
+};
+const senzaRete = () => new Error('fetch failed');
+const OCCUPATO = `${t.aiError}: ${t.aiBusyStopped}`, RETE = `${t.aiError}: ${t.aiNetworkStopped}`;
+console.log('\n--- Google non risponde e intanto la terza foto si toglie: il lotto si ferma lo stesso ---');
+dice('premessa, nessuna tolta: 503, tre foto e si ferma', [9, OCCUPATO], await conFermo({ via: [] }));
+dice('503, chiusa durante la sua richiesta: si ferma alla quarta', [10, OCCUPATO], await conFermo());
+dice('503, nel cestino durante la richiesta: lo stesso', [10, OCCUPATO], await conFermo({ nelCestino: true }));
+dice('503, chiusa nell\'attesa fra due tentativi: lo stesso', [10, OCCUPATO], await conFermo({ inVolo: false }));
+dice('429 al minuto, nel cestino nell\'attesa: lo stesso', [10, OCCUPATO], await conFermo({ inVolo: false, nelCestino: true, guasto: () => errore(429, 'RESOURCE_EXHAUSTED') }));
+dice('senza rete, chiusa durante la richiesta: si ferma alla quarta', [4, RETE], await conFermo({ guasto: senzaRete }));
+dice('senza rete, una tolta ogni tre: si ferma lo stesso', [4, RETE], await conFermo({ guasto: senzaRete, via: ['f3', 'f6'] }));
+console.log('\n--- ma una vera risposta di Google fa ripartire il conto, anche per una foto tolta ---');
+dice('senza rete, poi f3 riceve una risposta buona mentre si chiude: servono altre tre foto', [6, RETE], await conFermo({ guasto: senzaRete, buone: ['f3'] }));
+{
+    let n = 0;
+    dice('senza rete, poi f3 rifiutata dal filtro mentre si chiude: lo stesso', [6, RETE],
+        await conFermo({ guasto: () => (++n === 3 ? Object.assign(new Error('blocked'), { geminiKind: 'blocked' }) : senzaRete()) }));
+    n = 0;
+    dice('senza rete, poi un errore 400 per f3 mentre si chiude: lo stesso', [6, RETE], await conFermo({ guasto: () => (++n === 3 ? errore(400, 'INVALID_ARGUMENT') : senzaRete()) }));
+}
+
 console.log('\n--- quello che NON deve cambiare ---');
 dice('foto rimasta: dopo un 503 si riprova e si tagga', { diF1: 2, avvisi: [[riepilogo({ ok: 2, err: 0, skip: 0, tag: 4 }), 'success']], tagF1: ['cat', 'sofa'] }, await conAttese(null, { guasti: 1 }));
 dice('foto rimasta e Google sempre sovraccarico: tre tentativi e non riuscita', { diF1: 3, avvisi: [[riepilogo({ ok: 1, err: 1, skip: 0, tag: 2 }) + ' ' + t.aiBatchGoogle.replace('{n}', '1'), 'info']], tagF1: [] }, await conAttese(null));
