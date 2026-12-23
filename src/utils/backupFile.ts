@@ -52,17 +52,29 @@ export const archivioConCopiaSuFile = (sorgente: Storage | (() => Storage), api?
     // ENGLISH: the real one is asked for on every call: reading window.localStorage can fail (SecurityError)
     //          and must fail inside the callers' try blocks, not when the module loads.
     const vero = () => (typeof sorgente === 'function' ? sorgente() : sorgente);
-    const copia = (valore: string | null) => {
+    // ITALIANO: una lapide rifiutata (file tenuto aperto da un altro programma) resta in sospeso e si
+    //           riscrive alla rimozione dopo: nel localStorage la voce non c'e' piu' e nessun altro lo
+    //           farebbe. Conta solo la risposta all'ultima scrittura: un backup nuovo la annulla.
+    // ENGLISH: a refused tombstone (file held open by another program) stays pending and is written
+    //          again at the next removal: the entry is no longer in localStorage and nobody else would
+    //          do it. Only the answer to the last write counts: a new backup cancels it.
+    let ultima = 0;
+    let lapideInSospeso = false;
+    const copia = (valore: string, lapide = false) => {
+        const questa = ++ultima;
+        lapideInSospeso = false;
+        const rifiutata = () => { if (lapide && questa === ultima) lapideInSospeso = true; };
         try {
             if (api && typeof api.writeCrashBackup === 'function') {
-                Promise.resolve(api.writeCrashBackup(valore)).catch(() => { /* best-effort */ });
+                Promise.resolve(api.writeCrashBackup(valore)).then(ok => { if (ok === false) rifiutata(); }, rifiutata);
             }
-        } catch (_) { /* best-effort: il backup nel localStorage resta / the localStorage backup stays */ }
+        } catch (_) { rifiutata(); /* best-effort: il backup nel localStorage resta / the localStorage backup stays */ }
     };
+    const copiaLapide = () => copia(JSON.stringify({ ts: Date.now(), vuoto: true }), true);
     return {
         get length() { return vero().length; },
         key: (i: number) => vero().key(i),
-        clear: () => { vero().clear(); copia(JSON.stringify({ ts: Date.now(), vuoto: true })); },
+        clear: () => { vero().clear(); copiaLapide(); },
         getItem: (chiave: string) => vero().getItem(chiave),
         setItem: (chiave: string, valore: string) => {
             vero().setItem(chiave, valore);
@@ -71,13 +83,15 @@ export const archivioConCopiaSuFile = (sorgente: Storage | (() => Storage), api?
         removeItem: (chiave: string) => {
             // ITALIANO: la lapide serve solo se c'era un backup da togliere: senza questo controllo
             //           ogni riscrittura senza modifiche (una al secondo mentre l'app lavora) faceva
-            //           scrivere e sincronizzare il file al processo principale per niente.
+            //           scrivere e sincronizzare il file al processo principale per niente. Serve
+            //           anche se l'ultima lapide e' stata rifiutata.
             // ENGLISH: the tombstone is needed only when there was a backup to remove: without this
             //          check every rewrite with no edits (one per second while the app works) made the
-            //          main process write and sync the file for nothing.
+            //          main process write and sync the file for nothing. It is needed also when the
+            //          last tombstone was refused.
             const cera = chiave === CHIAVE_BACKUP && vero().getItem(chiave) !== null;
             vero().removeItem(chiave);
-            if (cera) copia(JSON.stringify({ ts: Date.now(), vuoto: true }));
+            if (cera || (lapideInSospeso && chiave === CHIAVE_BACKUP)) copiaLapide();
         },
     } as Storage;
 };

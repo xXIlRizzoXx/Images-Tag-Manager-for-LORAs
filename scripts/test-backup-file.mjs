@@ -161,6 +161,100 @@ try {
         dice('al riavvio la lapide toglie il backup vecchio', ['tolto', null], [await F.allineaBackupDaFile(riavvio, api), riavvio.getItem('tagBackup')]);
     }
 
+    // ITALIANO: un altro programma (antivirus, copie di sicurezza) tiene aperto crash-backup.json: Windows
+    //           rifiuta la rinomina (EPERM). Se si perde la lapide, il file vecchio vince all'avvio e le
+    //           modifiche buttate via con "Chiudi senza salvare" tornano. I rifiuti sono finti e contati.
+    // ENGLISH: another program (antivirus, backup tool) holds crash-backup.json open: Windows refuses the
+    //          rename (EPERM). If the tombstone is lost, the old file wins at start-up and the edits
+    //          thrown away with "Close without saving" come back. The refusals are fake and counted.
+    console.log('\n--- il file della copia e\' tenuto aperto da un altro programma ---');
+    {
+        const veri = { renameSync: fs.renameSync, writeFileSync: fs.writeFileSync };
+        const errore = (code) => Object.assign(new Error(code), { code });
+        // ITALIANO: rinomine = quante rinomine rifiutare; dirette = quante scritture dirette sul file vero.
+        // ENGLISH: rinomine = how many renames to refuse; dirette = how many direct writes to the real file.
+        const conFileOccupato = async ({ rinomine, dirette }, fai) => {
+            const visti = { rinomine: 0, dirette: 0 };
+            const erroreConsole = console.error;
+            console.error = () => { /* i rifiuti finti non sporcano l'uscita / the fake refusals stay out of the output */ };
+            fs.renameSync = (da, a) => { if (a === fileBackup && visti.rinomine++ < rinomine) throw errore('EPERM'); return veri.renameSync(da, a); };
+            fs.writeFileSync = (p, ...resto) => { if (p === fileBackup && visti.dirette++ < dirette) throw errore('EBUSY'); return veri.writeFileSync(p, ...resto); };
+            try { return { esito: await fai(), visti }; } finally { Object.assign(fs, veri); console.error = erroreConsole; }
+        };
+        const vecchio = JSON.stringify({ ts: 100, folder: 'ds', sources: [] });
+        const lapide = JSON.stringify({ ts: 200, vuoto: true });
+        const nuovo = JSON.stringify({ ts: 200, folder: 'ds', sources: [] });
+        const sulDisco = () => fs.readFileSync(fileBackup, 'utf8');
+        const temporaneo = () => fs.existsSync(fileBackup + '.tmp');
+
+        fs.writeFileSync(fileBackup, vecchio);
+        let r = await conFileOccupato({ rinomine: Infinity, dirette: 0 }, () => api.writeCrashBackup(lapide));
+        dice('rinomina rifiutata: la lapide arriva lo stesso nel file', [true, lapide, false], [r.esito, sulDisco(), temporaneo()]);
+        fs.writeFileSync(fileBackup, vecchio);
+        r = await conFileOccupato({ rinomine: Infinity, dirette: 2 }, () => api.writeCrashBackup(lapide));
+        dice('rifiutata per un attimo anche la scrittura diretta: si riprova e la lapide arriva', [true, lapide, false], [r.esito, sulDisco(), temporaneo()]);
+        fs.writeFileSync(fileBackup, vecchio);
+        const inizio = Date.now();
+        r = await conFileOccupato({ rinomine: Infinity, dirette: Infinity }, () => api.writeCrashBackup(lapide));
+        dice('file sempre occupato: risponde false, il vecchio resta intero e l\'attesa e\' breve', [false, vecchio, false, true],
+            [r.esito, sulDisco(), temporaneo(), Date.now() - inizio < 1500]);
+        r = await conFileOccupato({ rinomine: Infinity, dirette: 0 }, () => api.writeCrashBackup(nuovo));
+        dice('un backup vero non si scrive mai direttamente: false, e il vecchio resta intero', [false, vecchio, false, 0], [r.esito, sulDisco(), temporaneo(), r.visti.dirette]);
+
+        // ITALIANO: il file tenuto aperto per davvero, in lettura (su Windows la rinomina da' EPERM).
+        // ENGLISH: the file really held open, for reading (on Windows the rename gives EPERM).
+        const h = cartella('disco2', 'ds');
+        const app = creaApp();
+        await app.conferma(riepilogo(h, NOMI));
+        const modificate = app.images.map(i => i.file.name === 'b.png' ? { ...i, tags: [...i.tags, 'sbagliato'] } : i);
+        const sessione = memoria();
+        const ls = F.archivioConCopiaSuFile(() => sessione, api);
+        G.scriviBackupSubito(ls, modificate, [], 'ds');
+        await pausa();
+        dice('premessa: le modifiche non salvate sono nel file', true, sulDisco().includes('sbagliato'));
+        const fd = fs.openSync(fileBackup, 'r');
+        try { G.backupDopoChiusura(ls, modificate, []); await pausa(); } finally { fs.closeSync(fd); }
+        const dopo = memoria();
+        dice('"Chiudi senza salvare" col file aperto da un altro: all\'avvio dopo non torna niente', ['invariato', null], [await F.allineaBackupDaFile(dopo, api), dopo.getItem('tagBackup')]);
+    }
+
+    console.log('\n--- la lapide rifiutata si riscrive alla rimozione dopo ---');
+    {
+        const prova = (risposte) => {
+            const scritti = [];
+            const vero = memoria();
+            const ls = F.archivioConCopiaSuFile(() => vero, { writeCrashBackup: (v) => { scritti.push(JSON.parse(v)); const x = risposte.shift(); return typeof x === 'function' ? x() : Promise.resolve(x ?? true); } });
+            return { scritti, vero, ls };
+        };
+        const lapidi = (p) => p.scritti.filter(v => v.vuoto === true).length;
+        let p = prova([true, false, true]);
+        p.ls.setItem('tagBackup', '{"ts":1}'); p.ls.removeItem('tagBackup'); await pausa();
+        p.ls.removeItem('tagBackup'); await pausa();
+        dice('lapide rifiutata: la rimozione dopo la riscrive, anche se la voce non c\'e\' piu\'', 2, lapidi(p));
+        p.ls.removeItem('tagBackup'); await pausa();
+        dice('...e una volta scritta non si riscrive piu\'', 2, lapidi(p));
+        p = prova([true, () => Promise.reject(new Error('canale')), true]);
+        p.ls.setItem('tagBackup', '{"ts":1}'); p.ls.removeItem('tagBackup'); await pausa();
+        p.ls.removeItem('tagBackup'); await pausa();
+        dice('lo stesso se il canale da\' errore', 2, lapidi(p));
+        // ITALIANO: la risposta "false" arriva dopo che un backup nuovo e' partito: la lapide e' superata.
+        // ENGLISH: the "false" answer arrives after a new backup has started: the tombstone is outdated.
+        let rispondi = null;
+        p = prova([true, () => new Promise(ok => { rispondi = ok; }), true]);
+        p.ls.setItem('tagBackup', '{"ts":1}'); p.ls.removeItem('tagBackup');
+        p.ls.setItem('tagBackup', '{"ts":2}'); rispondi(false); await pausa();
+        dice('un backup nuovo annulla la lapide in sospeso: l\'ultima cosa scritta e\' il backup', [1, 2], [lapidi(p), p.scritti.at(-1).ts]);
+        p.vero.removeItem('tagBackup'); p.ls.removeItem('tagBackup'); await pausa();
+        dice('...e la risposta arrivata tardi non la fa riscrivere', 1, lapidi(p));
+        p = prova([false]);
+        p.ls.setItem('tagBackup', '{"ts":1}'); await pausa();
+        p.vero.removeItem('tagBackup'); p.ls.removeItem('tagBackup'); await pausa();
+        dice('un backup vero rifiutato non fa scrivere lapidi', 0, lapidi(p));
+        const senza = F.archivioConCopiaSuFile(memoria({ tagBackup: '{"ts":1}' }), null);
+        senza.removeItem('tagBackup'); senza.removeItem('tagBackup');
+        dice('nel browser (niente electronAPI) togliere il backup funziona come prima', null, senza.getItem('tagBackup'));
+    }
+
     console.log('\n--- il programma usa davvero l\'involucro e l\'allineamento ---');
     {
         const app = fs.readFileSync(path.join(radice, 'src/App.tsx'), 'utf8');

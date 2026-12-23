@@ -95,6 +95,35 @@ ipcMain.handle('backup:read', () => {
         return null;
     }
 });
+// ITALIANO: un altro programma che tiene aperto il file (antivirus, copie di sicurezza) fa rifiutare la
+//           rinomina a Windows (EPERM). Se si perde la "lapide" (backup tolto), il file vecchio vince
+//           all'avvio e le modifiche buttate via tornano: la lapide allora si scrive direttamente sul
+//           file, con pochi tentativi brevi. Un backup vero mai: a meta' rovinerebbe quello buono.
+//           Tutto sincrono: le scritture restano in ordine e la chiusura non cade a meta'.
+// ENGLISH: another program holding the file open (antivirus, backup tool) makes Windows refuse the
+//          rename (EPERM). If the "tombstone" (backup removed) is lost, the old file wins at start-up
+//          and the discarded edits come back: so the tombstone is written straight to the file, with a
+//          few short attempts. A real backup never is: a half one would ruin the good one. All
+//          synchronous: the writes stay in order and quitting cannot fall in the middle.
+const LAPIDE_TENTATIVI = 5;
+const LAPIDE_PAUSA_MS = 40;
+const scriviLapideDiretta = (p, valore) => {
+    try {
+        if (JSON.parse(valore).vuoto !== true) return false;
+    } catch (_) {
+        return false;
+    }
+    for (let i = 0; i < LAPIDE_TENTATIVI; i++) {
+        // ITALIANO: la pausa sta in un suo try: se non fosse permessa, i tentativi si fanno lo stesso.
+        // ENGLISH: the pause has its own try: were it not allowed, the attempts are still made.
+        if (i > 0) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LAPIDE_PAUSA_MS); } catch (_) { /* ignore */ } }
+        try {
+            fs.writeFileSync(p, valore, { encoding: 'utf8', flush: true });
+            return true;
+        } catch (_) { /* si riprova / try again */ }
+    }
+    return false;
+};
 ipcMain.handle('backup:write', (_event, valore) => {
     if (typeof valore !== 'string' || valore.length === 0 || valore.length > BACKUP_FILE_MAX) return false;
     const p = getCrashBackupPath();
@@ -111,6 +140,7 @@ ipcMain.handle('backup:write', (_event, valore) => {
     } catch (e) {
         if (fd !== null) { try { fs.closeSync(fd); } catch (_) { /* ignore */ } }
         try { fs.unlinkSync(temp); } catch (_) { /* ignore */ }
+        if (scriviLapideDiretta(p, valore)) return true;
         console.error('Failed to write the crash backup copy', e && e.code);
         return false;
     }
