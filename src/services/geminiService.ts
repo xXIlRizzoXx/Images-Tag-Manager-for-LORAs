@@ -721,7 +721,7 @@ export const elencaModelliRemoti = async (apiKey: string): Promise<ModelloTrovat
 //           'sovraccarico' quando Google ha risposto ma il modello e' sovraccarico (503/500).
 // ENGLISH: the real probe. 'incerto' when the outcome says nothing about the model itself;
 //          'sovraccarico' when Google answered but the model is overloaded (503/500).
-export const provaModello = async (apiKey: string, id: string, tempoMs: number = PROVA_TIMEOUT_MS): Promise<'ok' | 'no' | 'occupato' | 'creditoFinito' | 'progettoDaVerificare' | 'sovraccarico' | 'incerto'> => {
+export const provaModello = async (apiKey: string, id: string, tempoMs: number = PROVA_TIMEOUT_MS): Promise<'ok' | 'no' | 'occupato' | 'creditoFinito' | 'chiaveNonValida' | 'progettoRifiutato' | 'progettoDaVerificare' | 'sovraccarico' | 'incerto'> => {
     const tempo = AbortSignal.timeout(tempoMs);
     try {
         const ai = new GoogleGenAI({ apiKey });
@@ -748,8 +748,16 @@ export const provaModello = async (apiKey: string, id: string, tempoMs: number =
         //          network: as in the all-models probe. Before, it became 'incerto' and "Check now"
         //          said "Google unreachable" with the network working.
         if (tempo.aborted) return 'sovraccarico';
-        const { kind, creditoFinito, daVerificare } = classifyGeminiError(err);
+        const { kind, creditoFinito, progetto, daVerificare } = classifyGeminiError(err);
+        // ITALIANO: la chiave o il progetto rifiutati (l'elenco dei modelli puo' rispondere lo stesso) non
+        //           dicono niente del modello: ogni candidato darebbe la stessa risposta, come in statoDaErrore.
+        //           Senza `progetto` e' la fatturazione di QUESTO modello: 'no', e si prova il candidato dopo.
+        // ENGLISH: a refused key or project (the model list may answer all the same) says nothing about the
+        //          model: every candidate would give the same answer, as in statoDaErrore. Without
+        //          `progetto` it is THIS model's billing: 'no', and the next candidate is probed.
+        if (kind === 'invalid_key') return 'chiaveNonValida';
         if (daVerificare) return 'progettoDaVerificare';
+        if (progetto) return 'progettoRifiutato';
         if (kind === 'rate_limit') return creditoFinito ? 'creditoFinito' : 'occupato';
         if (kind === 'busy') return 'sovraccarico';
         // ITALIANO: uno stato HTTP 4xx sconosciuto (400 INVALID_ARGUMENT: niente JSON o niente
@@ -845,7 +853,7 @@ export const aggiornaModelloAutomatico = async (
         const esito = await provaModello(apiKey, c.id);
         // ITALIANO: non si sa niente del modello: ci si ferma dove si e', dicendo il perche'.
         // ENGLISH: nothing is known about the model: stay put, and say why.
-        if (esito === 'occupato' || esito === 'creditoFinito' || esito === 'progettoDaVerificare') return { ...fermo(esito, candidati), disponibili: candidati };
+        if (esito === 'occupato' || esito === 'creditoFinito' || esito === 'chiaveNonValida' || esito === 'progettoRifiutato' || esito === 'progettoDaVerificare') return { ...fermo(esito, candidati), disponibili: candidati };
         // ITALIANO: un modello sovraccarico. Nel controllo normale si resta dove si e' (niente
         //           discesa). In una RIPARAZIONE invece il modello di adesso e' gia' morto: restare
         //           vuol dire restare rotti, quindi si prova il candidato dopo. Se nessuno passa,

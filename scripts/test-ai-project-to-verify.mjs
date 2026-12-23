@@ -4,6 +4,8 @@
    alternativa, la fatturazione ("... or set up billing"). La parola "billing" lo faceva diventare "Questo
    modello richiede billing abilitato", "Prova i modelli recenti" segnava tutti i modelli a pagamento e
    "Controlla ora" diceva che nessuno passa la prova. Ora tutti dicono di verificare il progetto.
+   Lo stesso per un progetto rifiutato ("denied access") o una chiave trapelata quando l'elenco risponde
+   bene: "Controlla ora" faceva tre prove, diceva che nessun modello passa la prova e segnava il controllo.
    Il testo di Google e' ricostruito dalla sua guida (le prove non vanno in rete).
    Si eseguono i testi VERI presi da src/App.tsx (vedi ai-batch-harness.mjs) e il servizio vero.
    Uso:  node scripts/test-ai-project-to-verify.mjs      (esce con codice 1 se qualcosa non torna)
@@ -14,6 +16,8 @@
    alternative, billing ("... or set up billing"). The word "billing" turned it into "This model requires
    billing enabled", "Test recent models" marked every model as paid and "Check now" said none passes the
    test. Now they all say to verify the project.
+   The same for a refused project ("denied access") or a leaked key when the list answers fine: "Check
+   now" made three probes, said no model passes the test and marked the check as done.
    Google's text is rebuilt from its guide (tests never go online).
    The REAL code taken from src/App.tsx (see ai-batch-harness.mjs) and the real service are run.
    Usage:  node scripts/test-ai-project-to-verify.mjs      (exits with code 1 if anything is off) */
@@ -162,8 +166,36 @@ for (const [nome, crea] of Object.entries({ fatturazione, gratuitoAssente })) {
     dice('accesso negato: anche la finestra della chiave', t.aiProjectRefused, await finestraChiave(async () => { throw negato(); }));
     google(() => { throw negato(); });
     dice('accesso negato: "Prova i modelli recenti" dice ancora "progetto rifiutato"', [[t.aiModelCheckProjectRefused, 'error']], (await provaRecenti()).notifiche);
-    const chiave = new ApiError(JSON.stringify({ error: { code: 403, status: 'PERMISSION_DENIED', message: 'Your API key was reported as leaked. Please use another API key.' } }), 403);
-    dice('chiave trapelata: resta la chiave', 'invalid_key', S.classifyGeminiError(chiave).kind);
+    const trapelata = () => new ApiError(JSON.stringify({ error: { code: 403, status: 'PERMISSION_DENIED', message: 'Your API key was reported as leaked. Please use another API key.' } }), 403);
+    dice('chiave trapelata: resta la chiave', 'invalid_key', S.classifyGeminiError(trapelata()).kind);
+
+    console.log('\n--- "Controlla ora": l\'elenco risponde, ogni prova riceve il rifiuto del progetto o della chiave ---');
+    const permesso = () => errore403('Permission denied on the service.', 'ACCESS_DENIED');
+    for (const [nome, crea, atteso, avviso] of [
+        ['accesso negato', negato, 'progettoRifiutato', t.aiModelCheckProjectRefused],
+        ['permesso negato', permesso, 'progettoRifiutato', t.aiModelCheckProjectRefused],
+        ['chiave trapelata', trapelata, 'chiaveNonValida', t.aiModelCheckKeyInvalid],
+    ]) for (const rotto of [false, true]) {
+        const come = `${nome}, ${rotto ? 'riparazione' : 'controllo normale'}`;
+        const rifiuta = () => { throw crea(); };
+        google(rifiuta);
+        const e = await S.aggiornaModelloAutomatico(CHIAVE, 'gemini-3.6-flash', rotto);
+        dice(`${come}: si ferma alla prima prova, modello fermo`, [atteso, 'gemini-3.6-flash', false, 1, 3], [e.esito, e.modello, e.cambiato, chiamate(), e.disponibili.length]);
+        google(rifiuta);
+        const r = await controllaOra(rotto, true);
+        dice(`${come}: l'avviso giusto; "ultimo controllo" non segnato`, [[[avviso, 'error']], 'gemini-3.6-flash', false], [r.notifiche, r.modello, r.controllato]);
+        google(rifiuta);
+        const zitto = await controllaOra(rotto, false);
+        dice(`${come}, silenzioso: nessun avviso, "ultimo controllo" non segnato`, [[], false], [zitto.notifiche, zitto.controllato]);
+    }
+    // ITALIANO: un problema del solo modello (a pagamento, spento) fa ancora provare il candidato dopo.
+    // ENGLISH: a problem of the model alone (paid, turned off) still makes the next candidate be probed.
+    const spento = () => new ApiError(JSON.stringify({ error: { code: 404, status: 'NOT_FOUND', message: 'models/gemini-3.8-flash is not found.' } }), 404);
+    for (const [nome, crea] of Object.entries({ fatturazione, gratuitoAssente, spento })) {
+        google(async (_n, { model }) => { if (model === 'gemini-3.8-flash') throw crea(); return BUONA; });
+        const e = await S.aggiornaModelloAutomatico(CHIAVE, 'gemini-3.6-flash');
+        dice(`${nome} sul primo modello: si passa al secondo`, ['aggiornato', 'gemini-3.7-flash', 2], [e.esito, e.modello, chiamate()]);
+    }
 }
 
 process.exit(esito());
