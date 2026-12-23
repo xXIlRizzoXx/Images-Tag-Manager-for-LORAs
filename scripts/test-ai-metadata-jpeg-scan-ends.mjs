@@ -48,8 +48,8 @@ const B = (...parti) => Buffer.concat(parti.map(p => typeof p === 'string' ? Buf
 //           Prima di un RSTn vero il finto RST no: libjpeg ci si risincronizzerebbe e la foto cambierebbe.
 // ENGLISH: the text also holds an FF 00 (a "data" FF) and a fake RST: they must not fool the reading.
 //          Before a real RSTn no fake RST: libjpeg would resync on it and the photo would change.
-const SEGRETO = B('SEGRETO prompt: masterpiece, Via Roma 12;', [0xFF, 0x00], 'GPS=45.1N', [0xFF, 0xD3], 'SERIAL=XK-99812');
-const SEGRETO_RST = B('SEGRETO prompt: masterpiece, Via Roma 12;', [0xFF, 0x00], 'GPS=45.1N SERIAL=XK-99812');
+const SEGRETO = B('SEGRETO prompt: masterpiece, Via Roma 12;', [0xFF, 0x00], 'GPS=12.3N', [0xFF, 0xD3], 'SERIAL=XK-99812');
+const SEGRETO_RST = B('SEGRETO prompt: masterpiece, Via Roma 12;', [0xFF, 0x00], 'GPS=12.3N SERIAL=XK-99812');
 const pulisci = (file) => {
     try { const r = M.stripImageMetadata(new Uint8Array(file)); return { dati: Buffer.from(r.bytes), errore: null }; }
     catch (e) { return { dati: Buffer.alloc(0), errore: e.code || e.message }; }
