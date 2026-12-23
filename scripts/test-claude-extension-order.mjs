@@ -77,14 +77,20 @@ const strumento = (id, name, args = {}) => ({ id, method: 'tools/call', params: 
 //           quando la prova chiama rispondi(id) o rompi(id). Alle chiamate che non sono strumenti risponde subito.
 // ENGLISH: the fake program: it notes who arrives (the id, or the method for notifications and checks) and
 //          answers when the test calls rispondi(id) or rompi(id). It answers at once what is not a tool call.
+// ITALIANO: ogni messaggio viaggia su una linea sua, quindi l'ordine di arrivo non e' garantito: la chiamata
+//           LENTA arriva sempre in ritardo, dopo quelle mandate insieme a lei, come puo' succedere su un PC carico.
+// ENGLISH: every message travels on its own connection, so the order of arrival is not guaranteed: the LENTA
+//          call always arrives late, after those sent with it, as can happen on a busy PC.
+const LENTA = 30;
 const avviaFinto = async () => {
     const arrivati = [];
     const ferme = new Map();
     const finto = http.createServer((req, res) => {
         let testo = '';
         req.on('data', (d) => { testo += d; });
-        req.on('end', () => {
+        req.on('end', async () => {
             const m = JSON.parse(testo);
+            if (m.id === LENTA) await pausa(200);
             arrivati.push(m.method === 'tools/call' ? m.id : m.method);
             const rispondi = () => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { tools: [], content: [] } })); };
             if (m.method === 'tools/call') ferme.set(m.id, { rispondi, errore: () => { res.writeHead(500); res.end(); }, taglia: () => req.socket.destroy() });
@@ -166,6 +172,7 @@ try {
     console.log('\n--- chiamata annullata mentre e\' in fila ---');
     manda(strumento(36, 'add_tags'), { method: 'notifications/cancelled', params: { requestId: 31 } });
     await finche(() => arrivati.includes('notifications/cancelled'));
+    await finche(() => ferme.has(30));
     ferme.get(30)?.rispondi();
     await finche(() => ferme.has(36) || ferme.has(31));
     ferme.get(31)?.rispondi();
