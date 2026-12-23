@@ -66,6 +66,11 @@ const testi = [
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const corpo = new Function('__s', 'with (__s) {\n' + codice + '\nreturn { handleUndo, handleSaveAndCloseProject, handleDiscardAndClose };\n}');
 const dorme = (ms) => new Promise(ok => setTimeout(ok, ms));
+// ITALIANO: aspetta i disegni di React contando i giri del ciclo degli eventi (in Node React lavora con setImmediate),
+// non un tempo: con il PC occupato un timer scade prima che il disegno sia finito e la prova cade senza motivo.
+// ENGLISH: waits for React's redraws by counting event-loop turns (in Node React works with setImmediate), not a
+// time: on a busy PC a timer expires before the redraw is finished and the test fails for no reason.
+const disegnato = async () => { for (let i = 0; i < 50; i++) await new Promise(ok => setImmediate(ok)); };
 
 // ITALIANO: importa una foto, le mette un tag, chiude con `chiudi`, importa un'altra foto e preme Ctrl+Z.
 // ENGLISH: imports a photo, gives it a tag, closes with `chiudi`, imports another photo and presses Ctrl+Z.
@@ -91,14 +96,14 @@ const prova = async (chiudi) => {
     }
     const contenitore = nodo(); contenitore.ownerDocument = documento;
     createRoot(contenitore).render(React.createElement(App));
-    await dorme(40);
-    p.s.setImages([{ id: 'a', tags: ['x'], originalTags: ['x'] }]); await dorme(40);
-    p.s.setImages(v => v.map(i => ({ ...i, tags: ['x', 'y'] }))); await dorme(40);
-    await p.f[chiudi](); await dorme(40);
+    await disegnato();
+    p.s.setImages([{ id: 'a', tags: ['x'], originalTags: ['x'] }]); await disegnato();
+    p.s.setImages(v => v.map(i => ({ ...i, tags: ['x', 'y'] }))); await disegnato();
+    await p.f[chiudi](); await disegnato();
     const dopoChiusura = [p.s.images.length, p.s.history.length, p.s.historyIndex];
-    p.s.setImages([{ id: 'n1', tags: ['z'], originalTags: ['z'] }]); await dorme(40);
+    p.s.setImages([{ id: 'n1', tags: ['z'], originalTags: ['z'] }]); await disegnato();
     p.avvisi.length = 0;
-    p.f.handleUndo(); await dorme(40);
+    p.f.handleUndo(); await disegnato();
     return { dopoChiusura, foto: p.s.images.length, avvisi: p.avvisi };
 };
 
