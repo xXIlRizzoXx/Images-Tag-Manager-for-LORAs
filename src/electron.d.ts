@@ -56,6 +56,9 @@ export interface ElectronAPI {
     writeCrashBackup: (valore: string | null) => Promise<boolean>;
     secureStorage: ElectronSecureStorage;
     getPathForFile: (file: File) => string;
+    // ITALIANO: vero se almeno una delle foto sta nella cartella temporanea di Windows.
+    // ENGLISH: true if at least one of the photos sits in the Windows temporary folder.
+    isInTempFolder: (paths: string[]) => Promise<boolean>;
     readSidecarTags: (paths: string[]) => Promise<Array<{ name: string; content?: string; dir?: string; skipped?: boolean }>>;
     writeSidecarTags: (items: Array<{ imagePath: string; content: string }>) => Promise<WriteSidecarResult>;
     trashFiles: (paths: string[]) => Promise<TrashResult>;

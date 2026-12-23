@@ -144,6 +144,7 @@ const ATTESI = {
     'secureStorage.get': ['secure-storage:get', ['a']],
     'secureStorage.set': ['secure-storage:set', ['a', 'b']],
     'secureStorage.delete': ['secure-storage:delete', ['a']],
+    isInTempFolder: ['images:in-temp-folder', ['a']],
     readSidecarTags: ['images:read-sidecar-tags', ['a']],
     writeSidecarTags: ['images:write-sidecar-tags', ['a']],
     trashFiles: ['shell:trash-files', ['a']],

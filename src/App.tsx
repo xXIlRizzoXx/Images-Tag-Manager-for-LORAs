@@ -6031,7 +6031,22 @@ export default function App() {
         // ENGLISH: as "Load Images": one opening at a time.
         if (aperturaCartellaRef.current) { showNotification(t.folderOpenBusy, 'info'); return; }
         aperturaCartellaRef.current = true;
-        const { txtFiles: diskTxt, folderOf } = await loadSidecarTxtFiles(imgFiles).finally(() => { aperturaCartellaRef.current = false; });
+        // ITALIANO: foto trascinate da uno .zip aperto in Esplora file (o da un programma di archiviazione):
+        //           quelle che arrivano sono copie nella cartella temporanea, cancellate alla chiusura. «Salva
+        //           Modifiche» scriveva i .txt li' accanto, diceva che era andato bene, e i tag andavano persi.
+        //           Ne basta una per fermare tutto il rilascio: meta' gruppo non si importa in silenzio.
+        // ENGLISH: photos dragged from a .zip open in File Explorer (or from an archive program): what arrives
+        //          are copies in the temporary folder, deleted on closing. "Save Changes" wrote the .txt files
+        //          next to them, said it went well, and the tags were lost. One is enough to stop the whole
+        //          drop: half a group is not imported silently.
+        const inTemporanea = async () => {
+            const api = (window as any).electronAPI;
+            if (typeof api?.isInTempFolder !== 'function') return false;
+            try { return (await api.isInTempFolder(imgFiles.map(f => api.getPathForFile(f)).filter(Boolean))) === true; } catch (_) { return false; }
+        };
+        const letti = await inTemporanea().then(si => si ? null : loadSidecarTxtFiles(imgFiles)).finally(() => { aperturaCartellaRef.current = false; });
+        if (!letti) { showNotification(t.dropFromTemp, 'error'); return; }
+        const { txtFiles: diskTxt, folderOf } = letti;
         if (diskTxt.length > 0 && folderOf) {
             // ITALIANO: si decide foto per foto: il .txt accanto alla foto vince (anche vuoto o illeggibile), le
             //           altre prendono quello trascinato con lo stesso nome, abbinato alla LORO cartella. Prima

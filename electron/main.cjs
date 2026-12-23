@@ -576,6 +576,32 @@ const scriviSidecar = async (items) => {
     return { ok: failed === 0, written, failed, results };
 };
 
+/* ITALIANO: FOTO NELLA CARTELLA TEMPORANEA
+   Una foto trascinata da uno .zip aperto in Esplora file non ha un percorso: Chromium ne fa una copia
+   nella cartella temporanea e la cancella alla chiusura. I programmi di archiviazione fanno lo stesso
+   in una sottocartella. Un .txt salvato li' va perso: la pagina lo chiede prima di importare. Si guarda
+   solo, niente si scrive. Il confronto e' sui percorsi veri (la cartella temporanea puo' arrivare nella
+   forma breve, UTENTE~1); una cartella che non si risolve si confronta com'e' scritta.
+   ENGLISH: PHOTOS IN THE TEMPORARY FOLDER
+   A photo dragged from a .zip open in File Explorer has no path: Chromium copies it into the temporary
+   folder and deletes it on closing. Archive programs do the same in a subfolder. A .txt saved there is
+   lost: the page asks before importing. It only looks, nothing is written. The comparison is on the real
+   paths (the temporary folder may come in its short form, USER~1); a folder that cannot be resolved is
+   compared as it is spelled. */
+ipcMain.handle('images:in-temp-folder', async (_event, imagePaths) => {
+    if (!Array.isArray(imagePaths)) return false;
+    const vero = (p) => fsp.realpath(p).catch(() => p);
+    try {
+        const temporanea = await vero(app.getPath('temp'));
+        for (const cartella of new Set(imagePaths.filter(isSafeSidecarPath).map((p) => path.dirname(p)))) {
+            if (dentroOUguale(await vero(cartella), temporanea)) return true;
+        }
+    } catch (e) {
+        console.error('in-temp-folder: could not check the temporary folder', e);
+    }
+    return false;
+});
+
 /* ITALIANO: CESTINO DI SISTEMA
    Sposta i file nel Cestino di Windows invece di cancellarli per sempre, cosi' un
    ripensamento resta sempre recuperabile. Accetto solo immagini e .txt: il canale non

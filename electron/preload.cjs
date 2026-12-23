@@ -42,6 +42,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getPathForFile: (file) => {
         try { return webUtils.getPathForFile(file) || ''; } catch (_) { return ''; }
     },
+    // ITALIANO: vero se almeno una delle foto sta nella cartella temporanea di Windows (trascinata da uno .zip)
+    // ENGLISH: true if at least one of the photos sits in the Windows temporary folder (dragged from a .zip)
+    isInTempFolder: (paths) => ipcRenderer.invoke('images:in-temp-folder', paths),
     // ITALIANO: legge i .txt con lo stesso nome accanto alle immagini scelte
     // ENGLISH: reads the same-named .txt files sitting next to the picked images
     readSidecarTags: (paths) => ipcRenderer.invoke('images:read-sidecar-tags', paths),
