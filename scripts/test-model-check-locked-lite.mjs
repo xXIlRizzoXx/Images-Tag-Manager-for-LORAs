@@ -78,15 +78,19 @@ const { render } = await import('data:text/javascript;base64,' + Buffer.from(js)
 const M = (nome) => ({ name: 'models/' + nome, displayName: nome, supportedActions: ['generateContent'] });
 const pagine = (voci) => ({ async *[Symbol.asyncIterator]() { for (const v of voci) yield v; } });
 
-// ITALIANO: "Controlla ora" con il modello `bloccato` fisso e Google che elenca `elenco`.
-// ENGLISH: "Check now" with the `bloccato` model locked and Google listing `elenco`.
-const controllaOra = async (bloccato, elenco) => {
-    globalThis.__GOOGLE__ = { chiamate: 0, list: async () => pagine(elenco.map(M)) };
+// ITALIANO: "Controlla ora" con il modello `bloccato` fisso e Google che elenca `elenco`; `provati` = gli
+//           esiti di "Prova i modelli recenti" ({ id: stato }), null se non e' mai stata fatta. `durante` =
+//           quello che l'utente fa mentre Google risponde.
+// ENGLISH: "Check now" with the `bloccato` model locked and Google listing `elenco`; `provati` = the
+//          results of "Test recent models" ({ id: state }), null if it was never run. `durante` = what
+//          the user does while Google is answering.
+const controllaOra = async (bloccato, elenco, provati = null, durante = () => { }) => {
+    globalThis.__GOOGLE__ = { chiamate: 0, list: async () => { durante(env); return pagine(elenco.map(M)); } };
     const stato = { aiModel: bloccato, aiModelloFissato: true };
     const notifiche = [];
     const env = {
         t, geminiApiKey: 'AIza' + 'x'.repeat(35), geminiApiKeyRef: { current: 'AIza' + 'x'.repeat(35) },
-        controlloModelloRef: { current: false }, sceltaManualeRef: { current: 0 }, ultimaSceltaRef: { current: '' }, modelliProvati: null,
+        controlloModelloRef: { current: false }, sceltaManualeRef: { current: 0 }, ultimaSceltaRef: { current: '' }, modelliProvati: provati && Object.entries(provati).map(([id, s]) => ({ id, stato: s })),
         aiModelloFissatoRef: { current: true }, aiEnabledRef: { current: true },
         setControlloModelloInCorso: () => { }, setModelloControllatoIl: () => { }, setModelliDisponibili: () => { },
         showNotification: (m, tipo) => notifiche.push([m, tipo]),
@@ -145,6 +149,38 @@ console.log('\n--- modello bloccato fuori dalla linea flash (pro) ---');
 {
     const r = await controllaOra('gemini-3.6-pro', ['gemini-3.7-flash', 'gemini-3.6-flash']);
     dice('3.6-pro bloccato, elenco guidato da 3.7-flash: "piu\' recente: gemini-3.7-flash" come prima', nuovo('gemini-3.7-flash'), r.notifiche);
+}
+
+/* ITALIANO: il modello IN USO gia' scartato da "Prova i modelli recenti" (a pagamento, senza accesso, non
+   adatto): la scheda lo dice, ma "Controlla ora" rispondeva in verde "sei gia' sul piu' recente della
+   linea gratuita". Ora dice la stessa cosa della scheda.
+   ENGLISH: the model IN USE already ruled out by "Test recent models" (paid, no access, not suitable): the
+   card says so, but "Check now" answered in green "you are already on the newest of the free line". Now
+   it says the same thing as the card. */
+console.log('\n--- modello in uso gia\' scartato dalla prova dei modelli ---');
+{
+    const USO = 'gemini-3.6-flash';
+    const ELENCO = ['gemini-3.6-flash', 'gemini-3.5-flash'];
+    for (const [s, chiave] of [['aPagamento', 'aiModelPaidWarning'], ['senzaAccesso', 'aiModelNotWorkingWarning'], ['nonAdatto', 'aiModelNotWorkingWarning']]) {
+        const r = await controllaOra(USO, ELENCO, { [USO]: s, 'gemini-3.5-flash': 'utilizzabile' });
+        dice(`${s}: ${chiave}, non "sei gia' sul piu' recente"`, [[t[chiave], 'info']], r.notifiche);
+        dice('...e il modello resta bloccato sul suo', [USO, true], [r.stato.aiModel, r.stato.aiModelloFissato]);
+        const n = await controllaOra(USO, ['gemini-3.7-flash', ...ELENCO], { [USO]: s, 'gemini-3.7-flash': 'utilizzabile' });
+        dice(`${s}, ma c'e' un 3.7 utilizzabile: si annuncia quello, come prima`, nuovo('gemini-3.7-flash'), n.notifiche);
+    }
+    for (const s of ['utilizzabile', 'occupato']) {
+        const r = await controllaOra(USO, ELENCO, { [USO]: s });
+        dice(`${s}: "aggiornato", come prima`, aggiornato(USO), r.notifiche);
+    }
+    const mai = await controllaOra(USO, ELENCO, { 'gemini-3.5-flash': 'senzaAccesso' });
+    dice('modello in uso mai provato: "aggiornato", come prima', aggiornato(USO), mai.notifiche);
+    // ITALIANO: conta il modello in uso ADESSO, scelto mentre Google rispondeva, non quello di partenza.
+    // ENGLISH: what counts is the model in use NOW, picked while Google was answering, not the starting one.
+    const scegli = (id) => (env) => { env.sceltaManualeRef.current++; env.ultimaSceltaRef.current = id; };
+    const verso = await controllaOra('gemini-3.6-flash-lite', ['gemini-3.6-flash-lite', USO], { [USO]: 'aPagamento', 'gemini-3.6-flash-lite': 'utilizzabile' }, scegli(USO));
+    dice('scelto durante il controllo un modello a pagamento: lo si dice', [[t.aiModelPaidWarning, 'info']], verso.notifiche);
+    const via = await controllaOra(USO, ['gemini-3.6-flash-lite', USO], { [USO]: 'aPagamento', 'gemini-3.6-flash-lite': 'utilizzabile' }, scegli('gemini-3.6-flash-lite'));
+    dice('lasciato durante il controllo per uno utilizzabile: "aggiornato"', aggiornato('gemini-3.6-flash-lite'), via.notifiche);
 }
 
 process.exit(esito());

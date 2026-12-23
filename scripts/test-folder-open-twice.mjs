@@ -6,7 +6,9 @@
    senza percorso vero, e svuotando il cestino arrivava la seconda conferma con la cancellazione
    definitiva al posto del Cestino di Windows. La regola: finche' una cartella si sta aprendo, un
    secondo "Carica Cartella" o una seconda cartella trascinata non partono e lo si dice; finita la
-   prima (bene, annullata, vuota o illeggibile) si apre di nuovo come sempre.
+   prima (bene, annullata, vuota o illeggibile) si apre di nuovo come sempre. Lo stesso con il
+   riepilogo gia' aperto: "Carica Cartella" e "Carica Immagini" (Invio o Tab sui pulsanti sotto) non
+   aprono un'altra scelta, che ne prenderebbe il posto.
    Si eseguono i testi VERI presi da src/App.tsx: importaCartellaScelta, handleLoadFolderClick,
    apriCartellaTrascinata e handleDroppedFiles, con la scansione vera (src/utils/folderScan.ts) su
    cartelle finte e un processo principale finto che si comporta come quello vero.
@@ -20,7 +22,9 @@
    the trash brought the second confirmation with permanent deletion instead of the Windows Recycle
    Bin. The rule: while a folder is being opened, a second "Load Folder" or a second dropped folder
    does not start and the user is told; once the first is over (fine, cancelled, empty or
-   unreadable) opening works again as always.
+   unreadable) opening works again as always. The same with the summary already open: "Load Folder" and
+   "Load Images" (Enter or Tab on the buttons underneath) do not open another picker, whose summary
+   would take its place.
    The REAL text taken from src/App.tsx is run: importaCartellaScelta, handleLoadFolderClick,
    apriCartellaTrascinata and handleDroppedFiles, with the real scan (src/utils/folderScan.ts) over
    fake folders and a fake main process behaving like the real one.
@@ -143,6 +147,7 @@ console.log('\n--- "Carica Cartella" premuto di nuovo mentre la prima cartella s
     prima.libera();
     await lettura;
     dice('la prima cartella arriva con i suoi percorsi veri', [{ cartella: 'uno', percorsi: ['D:\\foto\\1\\uno-a.jpg', 'D:\\foto\\1\\uno-b.png'] }], r.riepiloghi);
+    r.riepilogo.current = { isOpen: false };
     await handleLoadFolderClick();
     dice('finita la prima, "Carica Cartella" apre di nuovo, con i percorsi veri', { cartella: 'due', percorsi: ['D:\\foto\\2\\due-a.jpg', 'D:\\foto\\2\\due-b.png'] }, r.riepiloghi[1]);
 }
@@ -170,6 +175,34 @@ console.log('\n--- una cartella trascinata mentre un\'altra si legge (e vicevers
     trascinata.libera();
     await lettura;
     dice('...e la cartella trascinata tiene il suo percorso', ['D:\\foto\\1\\uno-a.jpg', 'D:\\foto\\1\\uno-b.png'], r.riepiloghi[0]?.percorsi);
+}
+
+// ITALIANO: con il riepilogo aperto Invio ripremeva il pulsante sotto: la seconda scelta sostituiva la prima.
+// ENGLISH: with the summary open Enter pressed the button underneath again: the second choice replaced the first.
+console.log('\n--- "Carica Cartella" e "Carica Immagini" con il riepilogo aperto ---');
+{
+    const scelte = [fotoIn('uno'), fotoIn('due')];
+    const { r, handleLoadFolderClick, handleLoadImagesClick } = ambiente({ selettore: () => scelte.shift() });
+    await handleLoadFolderClick();
+    dice('premessa: il riepilogo della prima cartella e\' aperto', [1, true], [r.riepiloghi.length, r.riepilogo.current.isOpen]);
+    await handleLoadFolderClick();
+    dice('"Carica Cartella": nessun altro selettore, nessuna registrazione', [1, 1], [r.selettori, r.inizi]);
+    dice('...e il riepilogo resta quello della prima cartella', ['uno'], r.riepiloghi.map(x => x.cartella));
+    handleLoadImagesClick();
+    dice('"Carica Immagini": il selettore non si apre', 0, r.campoFoto);
+    dice('niente avvisi: il riepilogo e\' gia\' davanti', [], r.notifiche);
+    r.riepilogo.current = { isOpen: false };
+    handleLoadImagesClick();
+    await handleLoadFolderClick();
+    dice('chiuso il riepilogo, tutti e due i pulsanti funzionano', [1, 2], [r.campoFoto, r.selettori]);
+}
+{
+    // ITALIANO: senza showDirectoryPicker "Carica Cartella" usa il campo nascosto: la stessa regola.
+    // ENGLISH: without showDirectoryPicker "Load Folder" uses the hidden input: the same rule.
+    const { r, handleLoadFolderClick } = ambiente();
+    r.riepilogo.current = { isOpen: true };
+    await handleLoadFolderClick();
+    dice('anche con il campo nascosto', 0, r.campo);
 }
 
 // ITALIANO: una cartella lenta che finiva di leggersi sostituiva il riepilogo delle foto sciolte scelte nel

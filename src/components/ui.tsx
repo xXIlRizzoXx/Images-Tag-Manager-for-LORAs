@@ -512,13 +512,26 @@ export const SaveBeforeCloseDialog = ({ isOpen, title, message, isSaving, onSave
 
 // ITALIANO: Finestra che mostra cosa è stato trovato durante l'importazione
 // ENGLISH: Window showing what was found during import
-export const ImportSummaryDialog = ({ isOpen, summary, onConfirm, onCancel, t, isDarkMode, lang = 'it' }: { t: Strings; [chiave: string]: any }) => {
+export const ImportSummaryDialog = ({ isOpen, summary, onConfirm, onCancel, t, isDarkMode, lang = 'it', coperto = false }: { t: Strings; [chiave: string]: any }) => {
     // ITALIANO: la casella del recupero dal backup anti-crash: spuntata di serie a ogni apertura.
     // ENGLISH: the crash-backup recovery checkbox: ticked by default at every opening.
     const [recupera, setRecupera] = useState(true);
     // ITALIANO: anche quando un riepilogo nuovo prende il posto di quello aperto (confermaImport lo riapre con i numeri giusti).
     // ENGLISH: also when a new summary takes the place of the open one (confermaImport reopens it with the right numbers).
     useEffect(() => { if (isOpen) setRecupera(true); }, [isOpen, summary]);
+    // ITALIANO: il fuoco restava su "Carica Cartella" sotto il velo: Invio, premuto per confermare, riapriva la
+    //           scelta della cartella. Ora va su "Importa". Non un semplice autoFocus: se l'utente sta scrivendo
+    //           in una casella il fuoco resta li', e con un'altra finestra sopra (`coperto`) Invio importerebbe
+    //           senza che si veda.
+    // ENGLISH: focus stayed on "Load Folder" under the overlay: Enter, pressed to confirm, reopened the folder
+    //          picker. Now it goes to "Import". Not a plain autoFocus: if the user is typing in a field the
+    //          focus stays there, and with another dialog above (`coperto`) Enter would import unseen.
+    const importaRef = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        if (!isOpen || coperto) return;
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
+        importaRef.current?.focus();
+    }, [isOpen, summary, coperto]);
     if (!isOpen) return null;
     const recupero = summary && summary.recupero;
     let dataRecupero = '';
@@ -567,7 +580,7 @@ export const ImportSummaryDialog = ({ isOpen, summary, onConfirm, onCancel, t, i
                 </div>
                 <div className={`${isDarkMode ? 'bg-gray-900/50 border-gray-700' : 'bg-gray-50 border-gray-100'} px-6 py-4 flex justify-end gap-3 border-t`}>
                     <button onClick={onCancel} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{t.cancel}</button>
-                    <button onClick={() => onConfirm(recupero ? recupera : true)} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-500/20 transition-all active:scale-95">{t.importButton}</button>
+                    <button ref={importaRef} onClick={() => onConfirm(recupero ? recupera : true)} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-500/20 transition-all active:scale-95">{t.importButton}</button>
                 </div>
             </div>
         </div>

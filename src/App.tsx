@@ -2014,8 +2014,15 @@ export default function App() {
                         // ENGLISH: a model "Test recent models" already ruled out with this key is not announced: the
                         //          dropdown shows it as paid or turned off, and the notice contradicted it.
                         const nuovo = elenco.find(m => !['aPagamento', 'senzaAccesso', 'nonAdatto'].includes(modelliProvati?.find(p => p.id === m.id)?.stato || ''));
+                        const statoInUso = modelliProvati?.find(p => p.id === inUso)?.stato;
                         if (nuovo && confrontaVersioni(versioneDi(nuovo.id), versioneDi(inUso)) > 0) showNotification(t.aiModelNewerAvailable.replace('{a}', nuovo.id), 'info');
                         else if (!elenco.some(m => m.id === inUso)) showNotification(t.aiModelOutsideFreeLine.replace('{a}', inUso), 'info');
+                        // ITALIANO: lo stesso per il modello in uso: se la prova l'ha dato a pagamento o non adatto, si
+                        //           ripete quello che dice la scheda, non "sei gia' sul piu' recente" in verde.
+                        // ENGLISH: the same for the model in use: if the test found it paid or not suitable, what the
+                        //          card says is repeated, not a green "you are already on the newest".
+                        else if (statoInUso === 'aPagamento') showNotification(t.aiModelPaidWarning, 'info');
+                        else if (statoInUso === 'senzaAccesso' || statoInUso === 'nonAdatto') showNotification(t.aiModelNotWorkingWarning, 'info');
                         else showNotification(t.aiModelUpToDate.replace('{a}', inUso), 'success');
                     }
                     return;
@@ -5210,6 +5217,11 @@ export default function App() {
     };
 
     const handleLoadFolderClick = async () => {
+        // ITALIANO: con il riepilogo di un'importazione gia' aperto (Invio o Tab sul pulsante sotto il velo) la
+        //           seconda scelta ne prendeva il posto, senza dirlo. Niente avviso: il riepilogo e' gia' davanti.
+        // ENGLISH: with an import's summary already open (Enter or Tab on the button under the overlay) the
+        //          second choice took its place, without saying so. No notice: the summary is already in front.
+        if (importSummaryRef.current.isOpen) return;
         // ITALIANO: non mentre si svuota il cestino (vedi calculateImportSummary).
         // ENGLISH: not while the trash is being emptied (see calculateImportSummary).
         if (svuotamentoInCorsoRef.current) { showNotification(t.openWhileEmptying, 'info'); return; }
@@ -5380,6 +5392,9 @@ export default function App() {
     // ENGLISH: the "Load Images" button: not while a folder or other photos are being opened. Their summary
     //          opened behind the picker, and the one of the picked photos took its place.
     const handleLoadImagesClick = () => {
+        // ITALIANO: come "Carica Cartella": non con un riepilogo gia' aperto.
+        // ENGLISH: as "Load Folder": not with a summary already open.
+        if (importSummaryRef.current.isOpen) return;
         if (aperturaCartellaRef.current) { showNotification(t.folderOpenBusy, 'info'); return; }
         imagesInputRef.current?.click();
     };
@@ -8648,7 +8663,9 @@ export default function App() {
                 t={t}
                 isDarkMode={isDarkMode}
             />
-            <ImportSummaryDialog isOpen={importSummary.isOpen} summary={importSummary.summary} lang={lang} onConfirm={confermaImport} onCancel={() => { setImportSummary({ isOpen: false, summary: null, pendingData: null }); if (folderInputRef.current) folderInputRef.current.value = ''; }} t={t} isDarkMode={isDarkMode} />
+            {/* ITALIANO: `coperto` = le finestre che stanno sopra il riepilogo, le stesse di handleDroppedFiles. */}
+            {/* ENGLISH: `coperto` = the dialogs that sit above the summary, the same as in handleDroppedFiles. */}
+            <ImportSummaryDialog isOpen={importSummary.isOpen} summary={importSummary.summary} coperto={isTagEditorOpen || isApiKeyDialogOpen || !!aiuto || saveCloseDialog.isOpen || (confirmDialog.isOpen && !!confirmDialog.sopra)} lang={lang} onConfirm={confermaImport} onCancel={() => { setImportSummary({ isOpen: false, summary: null, pendingData: null }); if (folderInputRef.current) folderInputRef.current.value = ''; }} t={t} isDarkMode={isDarkMode} />
 
             {/* ITALIANO: Dialog inserimento / verifica API Key Gemini */}
             {/* ENGLISH: Gemini API Key entry / verification dialog */}

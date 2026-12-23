@@ -54,7 +54,7 @@ if (inizio < 0 || fine < inizio) {
 }
 const js = (await esbuild.transform(sorgente.slice(inizio, fine), { loader: 'ts' })).code;
 const fabbrica = new Function('svuotamentiRef', 'svuotamentoInCorsoRef', 'window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle',
-    'aperturaCartellaRef', js + '\nreturn handleLoadFolderClick;');
+    'aperturaCartellaRef', 'importSummaryRef', js + '\nreturn handleLoadFolderClick;');
 
 // ITALIANO: gli avvisi in console della scansione sono ATTESI: si mettono da parte.
 // ENGLISH: the scan's console warnings are EXPECTED: set them aside.
@@ -90,7 +90,7 @@ const prova = async (selettore) => {
     };
     const fn = fabbrica({ current: 0 }, { current: false }, window, t, (m, tipo) => r.notifiche.push([m, tipo]),
         (img, txt) => { r.importate = { img: img.map(f => f.name), txt: txt.map(f => f.name) }; },
-        { current: { click: () => { r.clic++; } } }, scanDirectoryHandle, { current: false });
+        { current: { click: () => { r.clic++; } } }, scanDirectoryHandle, { current: false }, { current: { isOpen: false } });
     await fn();
     return r;
 };

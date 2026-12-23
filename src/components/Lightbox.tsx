@@ -39,6 +39,14 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
     // ENGLISH: the HD address the app could not display (TIFF, HEIC, damaged file). Without it the
     //          "Loading HD..." spinner stayed forever: "error" arrives, not "load".
     const [hdErroreUrl, setHdErroreUrl] = useState<string | null>(null);
+    // ITALIANO: l'errore viene dal file, che non si legge piu' dal disco (foto senza cartella ritoccata in un
+    //           altro programma, cancellata, disco staccato): la frase "formato non supportato o file
+    //           danneggiato" era falsa e senza rimedio. Vale per hdErroreUrl, si imposta insieme a lui.
+    // ENGLISH: the error comes from the file, which can no longer be read from the disk (photo with no folder
+    //          retouched in another program, deleted, drive unplugged): the "unsupported format or damaged
+    //          file" sentence was false and gave no remedy. It goes with hdErroreUrl, set together with it.
+    const [hdNonSiLegge, setHdNonSiLegge] = useState(false);
+    const hdUrlRef = useRef('');
     const [showOnlyAdded, setShowOnlyAdded] = useState(false);
     const [isTagSuggestionsOpen, setIsTagSuggestionsOpen] = useState(false);
 
@@ -79,8 +87,21 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
             currentUrl = URL.createObjectURL(image.file);
             setHighResUrl(currentUrl);
         } else setHighResUrl(null);
-        return () => { if (currentUrl) URL.revokeObjectURL(currentUrl); };
+        hdUrlRef.current = currentUrl || '';
+        return () => { hdUrlRef.current = ''; if (currentUrl) URL.revokeObjectURL(currentUrl); };
     }, [image?.id, image?.file]);
+
+    // ITALIANO: l'immagine HD ha dato errore: un byte del file dice se e' il file a non leggersi piu' o la foto
+    //           a non potersi mostrare. Se intanto si e' passati a un'altra foto la risposta non conta.
+    // ENGLISH: the HD image failed: one byte of the file tells whether the file can no longer be read or the
+    //          photo cannot be displayed. If another photo was opened meanwhile the answer does not count.
+    const erroreHd = async (url: string, file: File) => {
+        let siLegge = true;
+        try { await file.slice(0, 1).arrayBuffer(); } catch (_) { siLegge = false; }
+        if (hdUrlRef.current !== url) return;
+        setHdNonSiLegge(!siLegge);
+        setHdErroreUrl(url);
+    };
 
     // ITALIANO: lo sfondo chiude solo se la pressione e' partita dallo sfondo (selezionare il testo
     //           della casella e rilasciare fuori non chiude piu' il visualizzatore).
@@ -477,9 +498,9 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                         }}>
                             {/* ITALIANO: se l'immagine HD da' errore la rotella lascia il posto alla frase "non si puo' mostrare". */}
                             {/* ENGLISH: if the HD image fails the spinner gives way to the "cannot display" sentence. */}
-                            {!isHighResLoaded && <div className="absolute inset-0 flex flex-col items-center justify-center z-10"><div className="absolute inset-0 bg-cover bg-center filter blur-lg opacity-40 scale-110" style={{ backgroundImage: `url(${image.thumb})` }} /><div className={`relative ${isDarkMode ? 'bg-black/60 border-white/10' : 'bg-white/60 border-gray-200'} p-4 rounded-2xl backdrop-blur-md text-center border shadow-xl`}>{highResUrl && hdErroreUrl === highResUrl ? <span className={`${isDarkMode ? 'text-white' : 'text-gray-800'} block max-w-xs text-sm font-semibold`}>{t.imageUnreadable}</span> : <><div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div><span className={`${isDarkMode ? 'text-white' : 'text-gray-800'} mt-3 block text-sm font-semibold tracking-wider`}>{t.loadingHD}</span></>}</div></div>}
+                            {!isHighResLoaded && <div className="absolute inset-0 flex flex-col items-center justify-center z-10"><div className="absolute inset-0 bg-cover bg-center filter blur-lg opacity-40 scale-110" style={{ backgroundImage: `url(${image.thumb})` }} /><div className={`relative ${isDarkMode ? 'bg-black/60 border-white/10' : 'bg-white/60 border-gray-200'} p-4 rounded-2xl backdrop-blur-md text-center border shadow-xl`}>{highResUrl && hdErroreUrl === highResUrl ? <span className={`${isDarkMode ? 'text-white' : 'text-gray-800'} block max-w-xs text-sm font-semibold`}>{hdNonSiLegge ? t.aiPhotoUnreadable : t.imageUnreadable}</span> : <><div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div><span className={`${isDarkMode ? 'text-white' : 'text-gray-800'} mt-3 block text-sm font-semibold tracking-wider`}>{t.loadingHD}</span></>}</div></div>}
                             <div className="w-full h-full" style={{ backgroundImage: `url(${highResUrl})`, backgroundPosition: zoomOrigin, backgroundSize: zoomLevel === 2 ? '350%' : zoomLevel === 1 ? '200%' : 'contain', backgroundRepeat: 'no-repeat', transition: 'background-size 0.3s', opacity: isHighResLoaded ? 1 : 0 }} />
-                            {highResUrl && <img src={highResUrl} onLoad={() => setIsHighResLoaded(true)} onError={() => setHdErroreUrl(highResUrl)} className="hidden" alt="HD" /> }
+                            {highResUrl && <img src={highResUrl} onLoad={() => setIsHighResLoaded(true)} onError={() => erroreHd(highResUrl, image.file)} className="hidden" alt="HD" /> }
                         </div>
                     </div>
                 </div>
