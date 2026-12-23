@@ -278,6 +278,132 @@ Var pid
   Var /GLOBAL IsPowerShellAvailable
   StrCpy $IsPowerShellAvailable 1
   !insertmacro _CHECK_APP_RUNNING
+  !ifndef BUILD_UNINSTALLER
+    !insertmacro replaceOldUninstaller
+  !endif
+!macroend
+
+; ITALIANO: I FILE DEL PROGRAMMA, uno per uno. Il disinstallatore standard di electron-builder toglie
+;           tutta la cartella (RMDir /r $INSTDIR), senza Cestino, e gira anche a ogni aggiornamento:
+;           foto e .txt tenuti nella cartella del programma sparivano per sempre. Qui si tolgono solo i
+;           file che installiamo noi, elencati per nome. Niente caratteri jolly (*.dll, *.json, *.txt):
+;           prenderebbero anche file dell'utente. Un file nuovo di Electron va aggiunto qui: lo controlla
+;           scripts/test-installer-keep-user-files.mjs. ACTION e' il nome della macro da applicare.
+; ENGLISH: THE PROGRAM'S FILES, one by one. electron-builder's standard uninstaller removes the whole
+;          folder (RMDir /r $INSTDIR), without the Recycle Bin, and it also runs on every update: photos
+;          and .txt files kept in the program folder were gone for good. Here only the files we install
+;          are removed, listed by name. No wildcards (*.dll, *.json, *.txt): they would take the user's
+;          files too. A new Electron file must be added here: scripts/test-installer-keep-user-files.mjs
+;          checks it. ACTION is the name of the macro to apply.
+!macro forEachProgramFile ACTION FOLDER
+  !insertmacro ${ACTION} "${FOLDER}" "${APP_EXECUTABLE_FILENAME}"
+  !insertmacro ${ACTION} "${FOLDER}" "LICENSE.electron.txt"
+  !insertmacro ${ACTION} "${FOLDER}" "LICENSES.chromium.html"
+  !insertmacro ${ACTION} "${FOLDER}" "chrome_100_percent.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "chrome_200_percent.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "d3dcompiler_47.dll"
+  !insertmacro ${ACTION} "${FOLDER}" "dxcompiler.dll"
+  !insertmacro ${ACTION} "${FOLDER}" "dxil.dll"
+  !insertmacro ${ACTION} "${FOLDER}" "ffmpeg.dll"
+  !insertmacro ${ACTION} "${FOLDER}" "icudtl.dat"
+  !insertmacro ${ACTION} "${FOLDER}" "libEGL.dll"
+  !insertmacro ${ACTION} "${FOLDER}" "libGLESv2.dll"
+  !insertmacro ${ACTION} "${FOLDER}" "resources.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "snapshot_blob.bin"
+  !insertmacro ${ACTION} "${FOLDER}" "v8_context_snapshot.bin"
+  !insertmacro ${ACTION} "${FOLDER}" "vk_swiftshader.dll"
+  !insertmacro ${ACTION} "${FOLDER}" "vk_swiftshader_icd.json"
+  !insertmacro ${ACTION} "${FOLDER}" "vulkan-1.dll"
+  !insertmacro ${ACTION} "${FOLDER}" "uninstallerIcon.ico"
+  !insertmacro ${ACTION} "${FOLDER}" "resources\app.asar"
+  !insertmacro ${ACTION} "${FOLDER}" "resources\elevate.exe"
+!macroend
+
+!macro deleteProgramFile FOLDER FILE
+  Delete "${FOLDER}\${FILE}"
+!macroend
+
+; ITALIANO: Sposta un file nella cartella temporanea; al primo che non si sposta (occupato) $R0 ne tiene
+;           il nome e gli altri non si toccano piu'.
+; ENGLISH: Moves a file to the temporary folder; at the first one that cannot be moved (busy) $R0 keeps
+;          its name and the others are left alone.
+!macro setAsideProgramFile FOLDER FILE
+  ${if} $R0 == ""
+  ${andIf} ${FileExists} "${FOLDER}\${FILE}"
+    ClearErrors
+    Rename "${FOLDER}\${FILE}" "$PLUGINSDIR\old-install\${FILE}"
+    ${if} ${Errors}
+      StrCpy $R0 "${FOLDER}\${FILE}"
+    ${endIf}
+  ${endIf}
+!macroend
+
+; ITALIANO: Toglie il programma da una cartella e lascia tutto il resto. RMDir senza /r toglie una
+;           cartella solo se e' vuota. Gli unici .pak dentro locales sono le lingue di Chromium.
+; ENGLISH: Removes the program from a folder and leaves everything else. RMDir without /r removes a
+;          folder only when it is empty. The only .pak files inside locales are Chromium's languages.
+!macro removeProgramFrom FOLDER
+  SetOutPath $TEMP
+  !insertmacro forEachProgramFile deleteProgramFile "${FOLDER}"
+  Delete "${FOLDER}\${UNINSTALL_FILENAME}"
+  Delete "${FOLDER}\locales\*.pak"
+  RMDir "${FOLDER}\locales"
+  RMDir "${FOLDER}\resources"
+  RMDir "${FOLDER}"
+!macroend
+
+; ITALIANO: Il disinstallatore: electron-builder usa questa macro AL POSTO del suo blocco che cancella la
+;           cartella intera (uninstaller.nsh). In un aggiornamento resta la sua protezione: prima si
+;           mettono da parte i file, e se uno e' occupato si rimette tutto a posto e ci si ferma
+;           (l'installer riprova). un.atomicRMDir del modello non si usa: sposterebbe nella cartella
+;           temporanea, che poi viene buttata, anche i file dell'utente.
+; ENGLISH: The uninstaller: electron-builder uses this macro INSTEAD of its block that deletes the whole
+;          folder (uninstaller.nsh). During an update its safety net stays: the files are set aside
+;          first, and if one is busy everything is put back and we stop (the installer retries). The
+;          template's un.atomicRMDir is not used: it would also move the user's files to the temporary
+;          folder, which is then thrown away.
+!macro customRemoveFiles
+  ${if} ${isUpdated}
+    CreateDirectory "$PLUGINSDIR\old-install\resources"
+    StrCpy $R0 ""
+    !insertmacro forEachProgramFile setAsideProgramFile "$INSTDIR"
+    ${if} $R0 != ""
+      DetailPrint "File is busy, aborting: $R0"
+      Push ""
+      Call un.restoreFiles
+      Pop $R0
+      Abort "Can't move the program files out of $INSTDIR."
+    ${endIf}
+  ${endIf}
+  !insertmacro removeProgramFrom "$INSTDIR"
+!macroend
+
+; ITALIANO: In un aggiornamento gira il disinstallatore della versione GIA' installata: fino alla 2.0.5 e'
+;           quello che cancella la cartella intera. Si riconosce perche' nel registro manca il segno
+;           RemovesOnlyOwnFiles (lo scrive customInstall; ogni disinstallatore cancella quella chiave).
+;           In quel caso i file vecchi li togliamo noi e cancelliamo la voce di disinstallazione: senza
+;           UninstallString, uninstallOldVersion non fa partire niente. La voce la riscrive subito dopo
+;           registryAddInstallInfo. Si sta qui, in customCheckAppRunning, perche' e' l'ultimo punto
+;           nostro prima di uninstallOldVersion (installSection.nsh), a programma gia' chiuso.
+; ENGLISH: During an update the uninstaller that runs is the one ALREADY installed: up to 2.0.5 that is
+;          the one deleting the whole folder. It is recognised by the missing RemovesOnlyOwnFiles mark in
+;          the registry (customInstall writes it; every uninstaller deletes that key). In that case we
+;          remove the old files ourselves and delete the uninstall entry: without UninstallString,
+;          uninstallOldVersion starts nothing. registryAddInstallInfo writes the entry again right after.
+;          It sits here, in customCheckAppRunning, because that is our last spot before
+;          uninstallOldVersion (installSection.nsh), with the program already closed.
+!macro replaceOldUninstaller
+  ReadRegStr $R0 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation
+  ReadRegStr $R1 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" RemovesOnlyOwnFiles
+  ${if} $R0 != ""
+  ${andIf} $R1 != "true"
+    !insertmacro removeProgramFrom "$R0"
+    DeleteRegKey SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}"
+    !ifdef UNINSTALL_REGISTRY_KEY_2
+      DeleteRegKey SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY_2}"
+    !endif
+    ClearErrors
+  ${endIf}
 !macroend
 
 ; ITALIANO: La cancellazione vera, solo se la casella era spuntata. Sta in customInstall, che
@@ -311,6 +437,11 @@ Var pid
 ;          It also holds when the "Create a desktop shortcut" box on the finish page is cleared and
 ;          with /S: a shortcut that was there stays, towards the new program. The box creates the
 ;          shortcut when it was not there (and writes it again, identical, when it was).
+;
+; ITALIANO: Infine il segno RemovesOnlyOwnFiles: dice al prossimo installer che il disinstallatore appena
+;           installato toglie solo i file del programma (vedi replaceOldUninstaller, qui sopra).
+; ENGLISH: Last, the RemovesOnlyOwnFiles mark: it tells the next installer that the uninstaller just
+;          installed removes only the program's files (see replaceOldUninstaller, above).
 !macro customInstall
   !ifdef APP_PACKAGE_NAME
     ${If} $CleanInstall == ${BST_CHECKED}
@@ -320,6 +451,7 @@ Var pid
   ${If} $DesktopShortcutWasThere == "1"
     Call CreateDesktopShortcutNow
   ${EndIf}
+  WriteRegStr SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" RemovesOnlyOwnFiles "true"
 !macroend
 
 ; ITALIANO: Si guarda SOLO qui, in .onInit, prima di qualunque pagina e prima che giri il

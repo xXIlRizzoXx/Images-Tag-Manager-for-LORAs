@@ -191,6 +191,7 @@ const esegui = (testo, st) => {
         else if (c === 'CreateShortCut') { st.file.add(espandi(p[1], st)); st.coll.set(espandi(p[1], st), espandi(p[2], st)); }
         else if (c === 'Call') { if (!(p[1] in funzioni)) throw new Error('funzione mancante: ' + p[1]); esegui(funzioni[p[1]], st); }
         else if (c === 'RMDir' && p[1] === '/r') { const d = espandi(p[2], st); for (const f of [...st.file]) if (f.startsWith(d + '\\')) st.file.delete(f); }
+        else if (c === 'WriteRegStr') { /* il segno nel registro: test-installer-keep-user-files.mjs / the registry mark */ }
         else throw new Error('comando non previsto: ' + riga);
     }
     if (pila.length) throw new Error('blocco ${If} non chiuso');
