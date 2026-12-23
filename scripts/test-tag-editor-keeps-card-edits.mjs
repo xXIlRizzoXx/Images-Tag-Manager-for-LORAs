@@ -33,6 +33,11 @@ const uscita = await esbuild.build({
     bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
 });
 const S = await import('data:text/javascript;base64,' + Buffer.from(uscita.outputFiles[0].text).toString('base64'));
+const uscitaH = await esbuild.build({
+    entryPoints: [path.join(radice, 'src/utils/historyUtils.ts')],
+    bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+});
+const H = await import('data:text/javascript;base64,' + Buffer.from(uscitaH.outputFiles[0].text).toString('base64'));
 const sorgente = fs.readFileSync(path.join(radice, 'src/App.tsx'), 'utf8');
 const inizio = sorgente.indexOf('    const handleTagEditorSaved = async ');
 const fine = /\r?\n    \};\r?\n/g;
@@ -67,7 +72,34 @@ console.log('\n--- card: +"blue eyes" -"hat" non salvati; l\'editor salva "smile
 console.log('\n--- le modifiche della card si confrontano senza maiuscole ---');
 {
     const p = await salvaNellEditor(['Smile', 'Blue Eyes'], ['smile', 'hat'], ['smile', 'hat', 'blue eyes']);
-    dice('"Blue Eyes" gia\' nel file non si raddoppia; "hat" tolto sulla card resta tolto', ['smile', 'blue eyes'], p.tags);
+    dice('"Blue Eyes" gia\' nel file non si raddoppia; "hat" tolto sulla card resta tolto; "Smile" tiene la grafia della card', ['Smile', 'blue eyes'], p.tags);
+}
+
+// ITALIANO: una correzione di sole maiuscole e' una modifica come le altre: prima il file la cancellava, e la
+//           foto risultava salvata senza avviso. Se la grafia l'ha cambiata il salvataggio, vince il file.
+// ENGLISH: a correction of case only is an edit like the others: the file used to wipe it, and the photo
+//          counted as saved with no notice. If it is the save that changed the spelling, the file wins.
+console.log('\n--- sole maiuscole cambiate sulla card, non salvate ---');
+{
+    const p = await salvaNellEditor(['smile', 'Blue Eyes'], ['blue eyes', 'smile'], ['blue eyes', 'smile', 'hat']);
+    dice('"Blue Eyes" resta, il disco e\' il file, la foto e\' da salvare',
+        [['Blue Eyes', 'smile', 'hat'], ['blue eyes', 'smile', 'hat'], true], [p.tags, p.originalTags, S.fotoDaSalvare(p, [])]);
+    const q = await salvaNellEditor(['Blue Eyes', 'smile'], ['blue eyes', 'smile'], ['BLUE EYES', 'smile']);
+    dice('grafia cambiata dal salvataggio: vince il file', [['BLUE EYES', 'smile'], false], [q.tags, S.fotoDaSalvare(q, [])]);
+    const r = await salvaNellEditor(['Blue Eyes', 'smile'], ['blue eyes', 'smile'], ['smile']);
+    dice('tag tolto nell\'editor: resta tolto anche se la card ne aveva cambiato la grafia', [['smile'], false], [r.tags, S.fotoDaSalvare(r, [])]);
+    const u = await salvaNellEditor(['OHWX', 'smile'], ['ohwx', 'smile'], ['ohwx', 'smile', 'hat'], ['OHWX']);
+    dice('una trigger segue la grafia del riquadro, come prima', [['OHWX', 'smile', 'hat'], ['ohwx', 'smile', 'hat']], [u.tags, u.originalTags]);
+    // ITALIANO: il .txt aveva "blue, Blue" (all'import uniti in "blue"): la card non ha modifiche sue.
+    // ENGLISH: the .txt had "blue, Blue" (merged into "blue" at import): the card has no edits of its own.
+    const v = await salvaNellEditor(['blue'], ['blue', 'Blue'], ['Blue', 'hat']);
+    dice('un doppione del .txt tolto nell\'editor non e\' una modifica della card', [['Blue', 'hat'], false], [v.tags, S.fotoDaSalvare(v, [])]);
+}
+{
+    // ITALIANO: la stessa regola nei passi della cronologia (seguiTxtNeiPassi).  ENGLISH: the same rule in the history steps (seguiTxtNeiPassi).
+    const passi = [[{ id: 'b', tags: ['blue eyes'] }], [{ id: 'b', tags: ['Blue Eyes'] }]];
+    const dopo = H.seguiTxtNeiPassi(passi, new Map([['b', { prima: ['blue eyes'], tags: ['blue eyes', 'hat'] }]]), [], new WeakMap());
+    dice('cronologia: il passo con la grafia corretta la tiene, quello di prima resta com\'era', [['blue eyes', 'hat'], ['Blue Eyes', 'hat']], dopo.map(x => x[0].tags));
 }
 
 console.log('\n--- con una trigger ancora da salvare ---');

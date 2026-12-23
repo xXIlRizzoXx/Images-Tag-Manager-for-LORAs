@@ -4126,6 +4126,7 @@ export default function App() {
         // ENGLISH: the trigger box the emptied photos carry: "Undo the emptying" puts it into the
         //          history steps that take them back (see annullaSvuotamento).
         const triggerAlloSvuotamento = globalTriggersRef.current;
+        const fotoAlloSvuotamento = imagesRef.current;
         const removedIds = new Set<string>();
         const tolte: any[] = [];
         const ripescabili: any[] = [];
@@ -4157,6 +4158,21 @@ export default function App() {
             // ENGLISH: take the paths BEFORE moving the file: afterwards nothing is left in its
             //          place to work them out from.
             const percorsi = percorsiSuDisco(img);
+            // ITALIANO: il riquadro che la foto porta adesso: Ctrl+Z o un'AI esterna possono averlo cambiato a meta'
+            //           svuotamento, mentre il ricordo ne ha uno solo, quello dell'inizio. La foto si annota quindi con
+            //           le trigger di allora: prima, dopo "Annulla lo svuotamento" e il tasto contrario, restava senza
+            //           la trigger del riquadro (o con quella tolta). Contano anche i tag che aveva all'inizio: una
+            //           trigger tolta a mano non torna, un tag scritto a mano resta.
+            // ENGLISH: the box the photo carries now: Ctrl+Z or an external AI may have changed it halfway through the
+            //          emptying, while the record has a single one, the one of the start. So the photo is recorded with
+            //          the triggers of then: it used to stay, after "Undo the emptying" and the opposite key, without the
+            //          box's trigger (or with the removed one). The tags it had at the start count too: a trigger
+            //          removed by hand does not come back, a tag typed by hand stays.
+            const triggerDellaFoto = globalTriggersRef.current;
+            const tagAllora: string[] = fotoAlloSvuotamento.find(i => i.id === img.id)?.tags || img.tags;
+            const daAnnotare = conRiquadroTrigger(img, triggerDellaFoto,
+                triggerAlloSvuotamento.filter(tg => hasTagIgnoringCase(triggerDellaFoto, tg) || hasTagIgnoringCase(tagAllora, tg)),
+                tagDelleTriggerRef.current, txtAllImportRef.current, triggerDellaFoto.filter(tg => !hasTagIgnoringCase(tagAllora, tg)));
             const spostati: { img?: boolean; txt?: boolean; condiviso?: boolean } = {};
             try {
                 esito = await deleteImageFiles(img, spostati, removedIds);
@@ -4175,7 +4191,7 @@ export default function App() {
                 removedIds.add(img.id);
                 tolte.push(img);
                 if (spostati.img === false) sparite++;
-                if (percorsi.imgPath && spostati.img) ripescabili.push({ img, imgPath: percorsi.imgPath, txtPath: spostati.txt ? percorsi.txtPath : '', txtCondiviso: !!spostati.condiviso });
+                if (percorsi.imgPath && spostati.img) ripescabili.push({ img: daAnnotare, imgPath: percorsi.imgPath, txtPath: spostati.txt ? percorsi.txtPath : '', txtCondiviso: !!spostati.condiviso });
             }
             else if (esito === 'nopath') senzaPercorso.push(img);
             else {
@@ -5917,10 +5933,12 @@ export default function App() {
 
     // ITALIANO: gestione GLOBALE del trascinamento file. I due preventDefault sono FONDAMENTALI:
     //           senza di essi il rilascio di un file farebbe "navigare" la finestra al file (in
-    //           passato questo rompeva l'app). Il contatore dragDepth evita che passare sopra un
+    //           passato questo rompeva l'app). Fa eccezione il rilascio senza file su una casella di
+    //           testo: li' il testo lo inserisce il browser. Il contatore dragDepth evita che passare sopra un
     //           elemento figlio spenga l'area di rilascio. Rilasciando, importo i file trascinati.
     // ENGLISH: GLOBAL drag & drop handling. The two preventDefault calls are ESSENTIAL: without them
     //          dropping a file would make the window "navigate" to it (this used to break the app).
+    //          The exception is a drop with no files on a text box: there the browser inserts the text.
     //          The dragDepth counter prevents moving over a child element from turning the overlay
     //          off. On drop, I import the dropped files.
     useEffect(() => {
@@ -5937,7 +5955,14 @@ export default function App() {
         //          click) afterwards means it is over, and the overlay turns off.
         const onMouseDopo = () => { if (dragDepth === 0) return; dragDepth = 0; setIsDragging(false); };
         const onDrop = (e: DragEvent) => {
-            e.preventDefault();
+            // ITALIANO: annullare il rilascio impedisce al browser di inserire il testo: un tag trascinato in una casella
+            //           spariva senza avviso. Il bersaglio puo' essere un nodo di testo: vale il suo elemento.
+            // ENGLISH: cancelling the drop keeps the browser from inserting the text: a tag dragged into a box vanished
+            //          with no notice. The target may be a text node: its element counts.
+            const bersaglio = e.target as any;
+            const casella = bersaglio?.nodeType === 3 ? bersaglio.parentElement : bersaglio;
+            const inCasella = casella?.nodeName === 'INPUT' || casella?.nodeName === 'TEXTAREA' || !!casella?.isContentEditable;
+            if (hasFiles(e) || !inCasella) e.preventDefault();
             dragDepth = 0;
             setIsDragging(false);
             const dt = e.dataTransfer;
@@ -9332,7 +9357,11 @@ export default function App() {
             <div className="relative z-10 w-full p-4 md:p-6 mx-auto h-full">
                 <div className={`${isDarkMode ? 'bg-gray-900/70 border-gray-700/50' : 'bg-white/80 border-gray-200'} backdrop-blur-xl border shadow-2xl rounded-3xl overflow-hidden transition-all duration-500 flex flex-col relative h-full max-h-[calc(100vh-2rem)] md:max-h-[calc(100vh-3rem)]`}>
                     
-                    <div className={`border-b ${isDarkMode ? 'border-gray-800/50 bg-black/20' : 'border-gray-200 bg-gray-50/50'} p-4 md:p-5 flex flex-col md:flex-row justify-between items-center gap-4 shrink-0 z-20`}>
+                    {/* ITALIANO: z-[160] sopra il pannello in blocco (z-[150]): le tendine Impostazioni e MCP stanno nel livello
+                                  dell'intestazione, e con una foto selezionata il pannello copriva lingua e comandi MCP.
+                        ENGLISH: z-[160] above the bulk panel (z-[150]): the Settings and MCP drop-downs live in the header's
+                                 layer, and with a photo selected the panel covered language and MCP commands. */}
+                    <div className={`border-b ${isDarkMode ? 'border-gray-800/50 bg-black/20' : 'border-gray-200 bg-gray-50/50'} p-4 md:p-5 flex flex-col md:flex-row justify-between items-center gap-4 shrink-0 z-[160]`}>
                         <div className="flex-1 flex justify-start w-full md:w-auto">
                         </div>
                         <div className="flex-1 flex justify-center items-center gap-3 w-full md:w-auto">

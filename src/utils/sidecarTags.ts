@@ -389,6 +389,12 @@ export const txtNonLettoInVigore = (img: any): boolean =>
 //   case) are put back on top of the saved file too, and the photo stays to be saved. They used to
 //   give way to the file: a tag added in the gallery vanished, a removed one came back, and the
 //   photo counted as saved with no notice.
+// ITALIANO: una correzione di sole maiuscole («blue eyes» in «Blue Eyes») e' una di quelle modifiche: se il
+//   file salvato ha ancora la grafia di originalTags resta quella della card; se l'ha cambiata il
+//   salvataggio, vince il file. Prima spariva senza avviso.
+// ENGLISH: a correction of case only ("blue eyes" into "Blue Eyes") is one of those edits: if the saved file
+//   still has the spelling of originalTags the card's one stays; if the save changed it, the file wins. It
+//   used to vanish with no notice.
 // ITALIANO: `baseTxtNonLetto` = quello della foto (vedi fotoDaSalvare). Se il suo .txt all'import non
 //   si e' potuto leggere e da allora non e' stato scritto, originalTags sono le trigger di allora,
 //   mai finite nel file: una trigger ancora sulla card e' quindi da salvare anche se e' li'. Prima
@@ -405,7 +411,8 @@ export const tagDopoEditor = (tags: string[], originalTags: string[], savedTags:
     // ENGLISH: a trigger removed by hand from this card stays removed even if the file holds it.
     const daTenere = globalTriggers.filter(tg => (hasTagIgnoringCase(savedTags, tg) && !hasTagIgnoringCase(tolti, tg))
         || (hasTagIgnoringCase(tags, tg) && (nonLetto || !hasTagIgnoringCase(originalTags, tg))));
-    const conCard = savedTags.filter(tg => !hasTagIgnoringCase(tolti, tg));
+    const conCard = savedTags.filter(tg => !hasTagIgnoringCase(tolti, tg))
+        .map(tg => (originalTags.includes(tg) && !tags.includes(tg) && tags.find(c => !originalTags.includes(c) && hasTagIgnoringCase([c], tg))) || tg);
     for (const tg of aggiunti) if (!hasTagIgnoringCase(conCard, tg)) conCard.push(tg);
     return { tags: tagDiImport(daTenere, conCard).tags, originalTags: [...new Set(savedTags)] };
 };

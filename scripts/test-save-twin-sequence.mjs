@@ -257,6 +257,27 @@ console.log('\n--- "Salva file .txt" del visualizzatore ---');
     dice('le due gemelle risultano salvate', [[['ohwx', 'cat', 'dog'], ['ohwx', 'cat', 'dog']], [['ohwx', 'cat', 'dog'], ['ohwx', 'cat', 'dog']]], [stato(app, 'A'), stato(app, 'B')]);
 }
 
+{
+    // ITALIANO: sulla gemella una correzione di sole maiuscole non salvata: prima il file scritto la cancellava
+    //           e a.jpg risultava salvata.
+    // ENGLISH: on the twin an unsaved correction of case only: the file written used to wipe it and a.jpg
+    //          counted as saved.
+    const ds = cartella('ds');
+    ds.scritti.set('a.txt', 'blue eyes,');
+    const app = creaApp([foto('A', 'a.png', ['blue eyes'], ds), foto('B', 'a.jpg', ['blue eyes'], ds)]);
+    app.importa();
+    await app.attendi();
+    conTag(app, 'A', ['blue eyes', 'hat']);
+    conTag(app, 'B', ['Blue Eyes']);
+    await app.attendi();
+    ds.scritti.set('a.txt', 'blue eyes, hat,');
+    await app.render().updateOriginalTags('A', ['blue eyes', 'hat']);
+    await app.attendi();
+    dice('a.jpg tiene "Blue Eyes" sopra il file scritto, ancora da salvare', [['Blue Eyes', 'hat'], ['blue eyes', 'hat']], stato(app, 'B'));
+    dice('il Salva dopo scrive la grafia corretta', [true, 'Blue Eyes, hat,'], [await salva(app), ds.scritti.get('a.txt')]);
+    dice('...e a.png la segue', [['Blue Eyes', 'hat'], ['Blue Eyes', 'hat']], stato(app, 'A'));
+}
+
 console.log('\n--- editor dei file di tag ---');
 {
     const { app, ds } = await prepara();
