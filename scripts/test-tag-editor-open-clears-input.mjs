@@ -47,6 +47,7 @@ const testo = [
     ritaglia('export const parseTagFile = (', fuori),
     ritaglia('export const parseTagTriggers = (', fuori),
     ritaglia('export const parseTagShape = (', fuori),
+    ritaglia('export const restoDelJson = (', fuori),
     ritaglia('export const serializeTagFile = (', fuori),
     ritaglia('    const inAttesa = (): string[] => ', /;\r?\n/g),
     ritaglia('    const caricaTesto = (', dentro),
@@ -61,7 +62,7 @@ const { scriviFileScelto } = await import('data:text/javascript;base64,' + Buffe
 const fabbricaVera = new Function('foglioRef', 'testoCasellaRef', 'dirtyRef', 'salvaComeRef', 'chiusureRef', 'scriviFileScelto', 'inputValue', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef',
     'setDirty', 'setFileName', 'setTags', 'setInputValue', 'onImportTagsToProject', 'soundManager', 'showNotification', 't', 'onFileSaved',
     'window', 'document', 'URL', 'Blob', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase',
-    codice + '\nreturn { caricaTesto, inAttesa, salva };');
+    codice + '\nconst restoJsonRef = { current: \'\' };\nreturn { caricaTesto, inAttesa, salva };');
 const fabbrica = (...a) => fabbricaVera({ current: 0 }, { current: '' }, { current: true }, { current: null }, { current: 0 }, scriviFileScelto, ...a);
 
 // ITALIANO: l'editor finto: `stato` tiene tag, casella e nome; render() da' le funzioni vere viste

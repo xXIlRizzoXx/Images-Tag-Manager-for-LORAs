@@ -49,7 +49,7 @@ const codice = (await esbuild.transform(sorgente.slice(inizio, fine.index + fine
 const trascina = async ({ editor = false, chiave = false, aiuto = null, chiusura = false, domanda = { isOpen: false }, riepilogo = { current: { isOpen: false } }, maniglie } = {}) => {
     const r = { notifiche: [], riepiloghi: 0 };
     const f = new Function('useCallback', 'showNotification', 't', 'loadSidecarTxtFiles', 'calculateImportSummary', 'isTagEditorOpen', 'isApiKeyDialogOpen',
-        'fileDiMac', 'aiuto', 'saveCloseDialog', 'eFileImmagine', 'cartellaProtettaOraRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 'svuotamentiRef', 'confirmDialogRef', 'importSummaryRef', 'aperturaCartellaRef', codice + '\nreturn handleDroppedFiles;')(
+        'fileDiMac', 'aiuto', 'saveCloseDialog', 'eFileImmagine', 'cartellaProtettaOraRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 'svuotamentiRef', 'confirmDialogRef', 'importSummaryRef', 'aperturaCartellaRef', codice + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn handleDroppedFiles;')(
         (fn) => fn, (m, tipo) => r.notifiche.push([m, tipo]), t, async () => ({ txtFiles: [], folderOf: null }),
         () => { r.riepiloghi++; }, editor, chiave, fileDiMac, aiuto, { isOpen: chiusura, isSaving: false }, eFileImmagine, { current: 0 }, { current: false }, { current: false }, { current: 0 }, { current: domanda }, riepilogo, { current: false });
     await f([{ name: 'a.png', type: 'image/png' }, { name: 'a.txt', type: 'text/plain' }], maniglie);

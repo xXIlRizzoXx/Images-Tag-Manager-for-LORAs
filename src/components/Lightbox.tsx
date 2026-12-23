@@ -83,7 +83,9 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
         let currentUrl: string | null = null;
         if (image && image.file) {
             setIsHighResLoaded(false);
-            setZoomLevel(0);
+            // ITALIANO: anche la posizione: prima restava quella dell'ultimo punto del mouse, e la foto dopo si apriva di lato.
+            // ENGLISH: the position too: it used to stay at the last mouse point, and the next photo opened off to one side.
+            setZoomLevel(0); setZoomOrigin('center');
             currentUrl = URL.createObjectURL(image.file);
             setHighResUrl(currentUrl);
         } else setHighResUrl(null);

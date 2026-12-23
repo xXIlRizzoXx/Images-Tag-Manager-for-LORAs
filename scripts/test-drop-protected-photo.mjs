@@ -50,7 +50,7 @@ const rilascio = ritaglia('    const handleDroppedFiles = useCallback(async (', 
 const js = (await esbuild.transform(ascolto + rilascio, { loader: 'ts' })).code;
 const fabbrica = new Function('window', 't', 'showNotification', 'calculateImportSummary', 'apriCartellaTrascinata', 'loadSidecarTxtFiles',
     'fileDiMac', 'eFileImmagine', 'useRef', 'useEffect', 'useCallback', 'setIsDragging', 'svuotamentiRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef',
-    'isTagEditorOpen', 'isApiKeyDialogOpen', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'importSummaryRef', 'aperturaCartellaRef', js);
+    'isTagEditorOpen', 'isApiKeyDialogOpen', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'importSummaryRef', 'aperturaCartellaRef', 'const salvaTxtRef = { current: { attivo: false, finiti: 0 } };\n' + js);
 
 const pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const foto = { name: 'img0.jpg', type: 'image/jpeg' };

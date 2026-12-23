@@ -77,7 +77,7 @@ const fabbrica = new Function(...NOMI,
     (await ritaglia('    const handleFolderUploadFallback = async (e: any) => {')) + '\n' +
     (await ritaglia('    const handleImagesUpload = async (e: any) => {')) + '\n' +
     (await ritaglia('    const handleDroppedFiles = useCallback(', /\r?\n    \}, \[[^\]\r\n]*\]\);\r?\n/g)) +
-    '\nreturn { handleFolderUploadFallback, handleImagesUpload, handleDroppedFiles };');
+    '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn { handleFolderUploadFallback, handleImagesUpload, handleDroppedFiles };');
 const app = () => {
     const r = { importate: null, notifiche: [] };
     r.f = fabbrica({ current: 0 }, { current: false }, { current: false }, t, (m, tipo) => r.notifiche.push([m, tipo]),

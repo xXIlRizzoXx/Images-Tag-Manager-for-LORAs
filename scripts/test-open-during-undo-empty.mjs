@@ -53,7 +53,7 @@ const codice = (await esbuild.transform([
 const NOMI = ['window', 't', 'showNotification', 'setImportSummary', 'folderInputRef', 'imagesInputRef', 'scanDirectoryHandle', 'useCallback', 'isTagEditorOpen',
     'isApiKeyDialogOpen', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'fileDiMac', 'eFileImmagine', 'aperturaCartellaRef', 'cartellaProtettaOraRef', 'svuotamentoInCorsoRef', 'svuotamentiRef', 'ripristinoInCorsoRef', 'imagesRef',
     'makeFolderKeyer', 'cartellaImmagine', 'cartellaTesto', 'fileDaSidecar', 'BACKUP_KEY_SEP', 'recuperoDellImport', 'localStorage', 'console', 'importSummaryRef'];
-const fabbrica = new Function(...NOMI, codice + '\nreturn { handleLoadFolderClick, handleFolderUploadFallback, handleImagesUpload, handleDroppedFiles };');
+const fabbrica = new Function(...NOMI, codice + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn { handleLoadFolderClick, handleFolderUploadFallback, handleImagesUpload, handleDroppedFiles };');
 
 const TESTI = { 'a.txt': 'red hair, smile', 'b.txt': 'blue eyes', 'c.txt': 'car' };
 const nome = (p) => p.slice(p.lastIndexOf('\\') + 1);

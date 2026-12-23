@@ -93,6 +93,17 @@ console.log('\n--- voci null: saltate ---');
     dice('[null]: niente da importare, errore di lettura', errore, solo.notifiche);
 }
 
+// ITALIANO: una virgola di troppo dopo l'ultimo tag, o il file tronco: si leggeva come TXT ed entravano '[', '"1girl"'... con l'avviso verde.
+// ENGLISH: one comma too many after the last tag, or a truncated file: it was read as TXT and '[', '"1girl"'... came in with the green notice.
+console.log('\n--- elenco JSON rotto: errore di lettura, palette intatta ---');
+for (const [nome, testo] of [
+    ['virgola di troppo, su piu\' righe', '[\n  "1girl",\n  "solo",\n]\n'], ['virgola di troppo, su una riga', '["1girl", "solo",]'],
+    ['file tronco', '["1girl", "solo"'], ['elenco chiuso due volte', '[]]'],
+]) {
+    const r = await importa(testo, ['prima']);
+    dice(nome, [errore, ['prima']], [r.notifiche, r.palette]);
+}
+
 console.log('\n--- quello che NON deve cambiare ---');
 {
     const app = await importa(JSON.stringify({ app: 'Images Tag Manager for LORAs', globalTriggers: ['ohwx'], tags: ['smile', 3] }));
@@ -103,6 +114,8 @@ console.log('\n--- quello che NON deve cambiare ---');
     dice('TXT che inizia con una parentesi quadra ma non e\' JSON: letto come TXT', ['[artist name]', 'smile'], quadra.palette);
     const rotto = await importa('{"tags": ["a",');
     dice('JSON rotto: errore di lettura', errore, rotto.notifiche);
+    const quadre = await importa('[1girl, solo]\n[[blue]], smile\n');
+    dice('TXT con piu\' tag dentro le quadre: letto come TXT', ['[1girl', 'solo]', '[[blue]]', 'smile'], quadre.palette);
     const vuoto = await importa('[]');
     dice('elenco vuoto: errore di lettura', errore, vuoto.notifiche);
 }

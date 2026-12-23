@@ -70,7 +70,7 @@ const pezzoDrop = sorgente.slice(inizioDrop, fineDrop.index + fineDrop[0].length
 const js = (await esbuild.transform(pezzoCartella + pezzoDrop, { loader: 'ts' })).code;
 const fabbrica = new Function('svuotamentiRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 'window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle',
     'useCallback', 'loadSidecarTxtFiles', 'isTagEditorOpen', 'isApiKeyDialogOpen', 'fileDiMac', 'aperturaCartellaRef', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'eFileImmagine',
-    'cartellaProtettaOraRef', 'importSummaryRef', js + '\nreturn { handleLoadFolderClick, apriCartellaTrascinata, handleDroppedFiles };');
+    'cartellaProtettaOraRef', 'importSummaryRef', js + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn { handleLoadFolderClick, apriCartellaTrascinata, handleDroppedFiles };');
 
 // --- cartelle finte della File System Access API (come in test-load-folder-scan.mjs)
 const file = (name, type) => ({ name, type, size: 10, lastModified: 1 });

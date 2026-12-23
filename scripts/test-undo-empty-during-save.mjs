@@ -74,7 +74,7 @@ const prepara = async (...file) => {
             chiusuraInScritturaRef: { current: false }, domandaSovrascritturaRef: { current: null }, confirmDialogRef: dialogo, salvataggioSingoloInCorso: () => false,
             // ITALIANO: «Sovrascrivere?»: si conta e si risponde di no.  ENGLISH: "Overwrite?": counted, and answered no.
             setConfirmDialog: (d) => { if (d.isOpen) { p.domande++; setTimeout(d.onCancel, 0); } } };
-        return new Function(...Object.keys(amb), codice + '\nreturn handleSaveChanges;')(...Object.values(amb))();
+        return new Function(...Object.keys(amb), codice + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn handleSaveChanges;')(...Object.values(amb))();
     };
     p.salva = async () => { await avvia(); await app.attendi(); return app.notifiche.at(-1)[0]; };
     // ITALIANO: «Salva Modifiche» fermo sulla scrittura di `n`; torna chi lo lascia finire.

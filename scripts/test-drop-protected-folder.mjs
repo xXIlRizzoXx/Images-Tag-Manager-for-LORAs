@@ -57,7 +57,7 @@ const js = (await esbuild.transform(pezzoCartella + sorgente.slice(inizioDrop, f
 const fabbrica = new Function('svuotamentiRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 'window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle',
     'useCallback', 'loadSidecarTxtFiles', 'isTagEditorOpen', 'isApiKeyDialogOpen', 'fileDiMac', 'aperturaCartellaRef', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'eFileImmagine',
     'cartellaProtettaOraRef', 'importSummaryRef',
-    js + '\nreturn { handleDroppedFiles };');
+    js + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn { handleDroppedFiles };');
 
 // ITALIANO: l'app finta. `electron` = nella finestra del programma (con onFolderRestricted); `avviso` = il ref
 //           che l'effetto di onFolderRestricted aggiorna all'arrivo di 'folder:restricted'.

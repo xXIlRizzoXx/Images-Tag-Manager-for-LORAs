@@ -60,7 +60,7 @@ const codice = (await esbuild.transform([
 const NOMI = ['window', 't', 'showNotification', 'setImportSummary', 'folderInputRef', 'imagesInputRef', 'scanDirectoryHandle', 'useCallback', 'isTagEditorOpen',
     'isApiKeyDialogOpen', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'fileDiMac', 'eFileImmagine', 'aperturaCartellaRef', 'cartellaProtettaOraRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 'svuotamentiRef', 'imagesRef',
     'makeFolderKeyer', 'cartellaImmagine', 'cartellaTesto', 'fileDaSidecar', 'BACKUP_KEY_SEP', 'recuperoDellImport', 'localStorage', 'console', 'importSummaryRef'];
-const fabbrica = new Function(...NOMI, codice + '\nreturn { handleLoadFolderClick, handleFolderUploadFallback, handleImagesUpload, handleDroppedFiles };');
+const fabbrica = new Function(...NOMI, codice + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn { handleLoadFolderClick, handleFolderUploadFallback, handleImagesUpload, handleDroppedFiles };');
 
 const file = (nome) => ({ name: nome, type: /\.txt$/.test(nome) ? 'text/plain' : 'image/png', size: 10, lastModified: 1, webkitRelativePath: 'img/' + nome });
 // ITALIANO: una cartella con a.png; `alGiro` gira mentre la si legge; `rotta` = una voce che non si legge.

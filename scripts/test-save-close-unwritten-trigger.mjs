@@ -61,7 +61,7 @@ const NOMI = ['setIsSaving', 'setImportProgress', 'showNotification', 't', 'getO
     'images', 'fotoDaSalvare', 'globalTriggers', 'txtNonLettoInVigore',
     'isSavingRef', 'setSaveCloseDialog', 'closeProjectNow', 'chiusuraFinestraRef', 'permettiChiusuraRef', 'imagesRef', 'globalTriggersRef',
     'testoTxtSulDisco', 'txtCambiatoSulDisco', 'TXT_MAX_BYTES', 'confirmDialogRef', 'salvataggioSingoloInCorso'];
-const fabbrica = new Function(...NOMI, codice + '\nreturn { handleSaveAndCloseProject };');
+const fabbrica = new Function(...NOMI, codice + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn { handleSaveAndCloseProject };');
 const muto = { log() { }, warn() { }, error() { } };
 
 // ITALIANO: una cartella aperta: `file` = i .txt che ci sono (nome -> testo).

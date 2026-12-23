@@ -56,7 +56,7 @@ const codice = (await esbuild.transform(ritaglia('    const loadSidecarTxtFiles 
     + ritaglia('    const handleDroppedFiles = useCallback(', /\r?\n    \}, \[[^\]\r\n]*\]\);\r?\n/g), { loader: 'ts' })).code;
 const NOMI = ['window', 'cartellaImmagine', 'cartellaTesto', 'fileDaSidecar', 'useCallback', 'showNotification', 't', 'calculateImportSummary', 'console',
     'isTagEditorOpen', 'isApiKeyDialogOpen', 'fileDiMac', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'eFileImmagine', 'cartellaProtettaOraRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 'makeFolderKeyer', 'svuotamentiRef', 'importSummaryRef', 'aperturaCartellaRef'];
-const fabbrica = new Function(...NOMI, codice + '\nreturn handleDroppedFiles;');
+const fabbrica = new Function(...NOMI, codice + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn handleDroppedFiles;');
 
 const file = (nome, testo, percorso) => Object.assign(new File([testo], nome, { type: /\.txt$/.test(nome) ? 'text/plain' : 'image/png' }), { percorso });
 // ITALIANO: trascina `files` (disco = i .txt accanto alle foto, per percorso) e preme "Importa".

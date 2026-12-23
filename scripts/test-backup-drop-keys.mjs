@@ -61,7 +61,7 @@ const testi = [
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const NOMI = ['BACKUP_KEY_SEP', 'window', 'cartellaImmagine', 'cartellaTesto', 'fileDaSidecar', 'useCallback', 'showNotification', 't', 'calculateImportSummary', 'console', 'isTagEditorOpen', 'isApiKeyDialogOpen', 'fileDiMac', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'eFileImmagine', 'cartellaProtettaOraRef', 'svuotamentoInCorsoRef',
     'ripristinoInCorsoRef', 'svuotamentiRef', 'makeFolderKeyer', 'importSummaryRef', 'aperturaCartellaRef'];
-const fabbricaVera = new Function(...NOMI, codice + '\nreturn { makeBackupKeyer, handleDroppedFiles };');
+const fabbricaVera = new Function(...NOMI, codice + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn { makeBackupKeyer, handleDroppedFiles };');
 const { fileDiMac } = await carica('src/utils/folderScan.ts');
 // ITALIANO: la regola vera di "e' un'immagine?" (src/utils/imageFile.ts), che le strade di import usano.
 // ENGLISH: the real "is it an image?" rule (src/utils/imageFile.ts), which the import roads use.

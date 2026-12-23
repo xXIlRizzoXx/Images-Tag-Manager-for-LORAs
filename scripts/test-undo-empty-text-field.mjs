@@ -52,7 +52,7 @@ const NOMI = Object.keys(chiuse());
 const premi = (attivo, { maiuscolo = false, stato = chiuse() } = {}) => {
     const chiamate = [];
     let prevenuto = false;
-    const f = new Function('document', 'handleUndo', 'handleRedo', ...NOMI, ...REGOLE, js + '\nreturn handleKeyDown;')(
+    const f = new Function('document', 'handleUndo', 'handleRedo', ...NOMI, ...REGOLE, js + '\nconst importInCorsoRef = { current: [] };\nreturn handleKeyDown;')(
         { activeElement: attivo }, () => chiamate.push('annulla'), () => chiamate.push('ripeti'), ...NOMI.map(n => stato[n]),
         ...REGOLE.map(n => R[n]));
     f({ ctrlKey: true, shiftKey: maiuscolo, key: maiuscolo ? 'Z' : 'z', code: 'KeyZ', preventDefault() { prevenuto = true; } });

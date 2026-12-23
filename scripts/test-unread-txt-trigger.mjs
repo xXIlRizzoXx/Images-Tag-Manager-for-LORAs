@@ -65,7 +65,7 @@ const NOMI = ['globalTriggers', 'globalTriggersRef', 'images', 'setImages', 'set
 const fabbrica = new Function(...NOMI,
     (await ritaglia('    const processImportData = async (')) + '\n' + (await ritaglia('    const handleGlobalTagsChange = (')) + '\n' +
     (await ritaglia('    const handleSaveChanges = async ')) + '\n' + (await ritaglia('    const handleCloseProject = () => {')) +
-    '\nreturn { processImportData, handleGlobalTagsChange, handleSaveChanges, handleCloseProject };');
+    '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn { processImportData, handleGlobalTagsChange, handleSaveChanges, handleCloseProject };');
 
 const TXT_MAX_BYTES = 1024 * 1024;
 const leggibile = (name, testo) => ({ name, size: testo.length, lastModified: 0, text: async () => testo });

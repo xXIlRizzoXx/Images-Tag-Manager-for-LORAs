@@ -63,7 +63,7 @@ const premi = (stato, { fuoco = 'BODY', maiuscolo = false, tipo, modificabile } 
     const attivo = { tagName: fuoco };
     if (tipo !== undefined) attivo.type = tipo;
     if (modificabile !== undefined) attivo.isContentEditable = modificabile;
-    const f = new Function('document', 'handleUndo', 'handleRedo', ...NOMI, ...REGOLE, js + '\nreturn handleKeyDown;')(
+    const f = new Function('document', 'handleUndo', 'handleRedo', ...NOMI, ...REGOLE, js + '\nconst importInCorsoRef = { current: [] };\nreturn handleKeyDown;')(
         { activeElement: attivo }, () => chiamate.push('annulla'), () => chiamate.push('ripeti'), ...NOMI.map(n => stato[n]),
         ...REGOLE.map(n => R[n]));
     f({ ctrlKey: true, shiftKey: maiuscolo, key: maiuscolo ? 'Z' : 'z', code: 'KeyZ', preventDefault() { } });

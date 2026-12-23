@@ -71,7 +71,7 @@ const pezzoFoto = sorgente.includes('    const handleLoadImagesClick = ') ? rita
 const js = (await esbuild.transform(pezzoCartella + pezzoFoto + ritaglia('    const handleImagesUpload = async (', '    // ITALIANO: TRASCINAMENTO (drag & drop)') + pezzoDrop, { loader: 'ts' })).code;
 const fabbrica = new Function('svuotamentiRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 'window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle',
     'useCallback', 'loadSidecarTxtFiles', 'isTagEditorOpen', 'isApiKeyDialogOpen', 'fileDiMac', 'aperturaCartellaRef', 'aiuto', 'saveCloseDialog', 'confirmDialogRef',
-    'importSummaryRef', 'imagesInputRef', 'eFileImmagine', js + '\nreturn { handleLoadFolderClick, handleLoadImagesClick, handleImagesUpload, apriCartellaTrascinata, handleDroppedFiles };');
+    'importSummaryRef', 'imagesInputRef', 'eFileImmagine', js + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn { handleLoadFolderClick, handleLoadImagesClick, handleImagesUpload, apriCartellaTrascinata, handleDroppedFiles };');
 
 const OCCUPATO = t.folderOpenBusy || '(testo folderOpenBusy mancante)';
 const file = (name, type) => ({ name, type, size: 10, lastModified: 1 });

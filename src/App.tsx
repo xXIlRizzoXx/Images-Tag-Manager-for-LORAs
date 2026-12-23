@@ -281,13 +281,14 @@ const GalleryCard = React.memo(function GalleryCard({ img, isDarkMode, viewMode,
                     ? <AnteprimaNonDisponibile img={img} isDarkMode={isDarkMode} t={t} />
                     : <img src={img.thumb} alt="Preview" loading="lazy" className={`w-full ${viewMode === 'square' ? 'h-full object-cover' : 'h-auto object-contain'} group-hover:scale-[1.02] transition-transform duration-500 ${isSelected ? 'opacity-80' : ''}`} />}
 
+                {/* ITALIANO: il testo sta nel title, che si disegna fuori dalla scheda: un riquadro qui dentro (come nel
+                    visualizzatore) lo taglia la scheda, e con quelle piccole la frase non si leggeva. */}
+                {/* ENGLISH: the text is in the title, drawn outside the card: a box in here (as in the viewer) is cut by
+                    the card, and with small ones the sentence could not be read. */}
                 {lowQuality && (
-                    <div className="absolute top-2 right-2 z-30 group/alert">
+                    <div className="absolute top-2 right-2 z-30" title={qualityWarning}>
                         <div className="p-1.5 bg-yellow-500 text-white rounded-lg shadow-md cursor-help">
                             <AlertTriangle size={16} strokeWidth={2.5} />
-                        </div>
-                        <div className="absolute right-0 top-full mt-2 w-64 p-2.5 bg-gray-900 text-white text-xs rounded-lg shadow-xl opacity-0 invisible group-hover/alert:opacity-100 group-hover/alert:visible transition-all duration-200 pointer-events-none whitespace-pre-line border border-gray-700">
-                            {qualityWarning}
                         </div>
                     </div>
                 )}
@@ -1295,6 +1296,17 @@ export default function App() {
     //          in the flag above, and the summary counted photos no longer on disk. The end of "Undo the emptying" counts
     //          too: read in between, the folder had the images back without their .txt files.
     const svuotamentiRef = useRef(0);
+    // ITALIANO: lo stesso per «Salva Modifiche»: `attivo` da quando rilegge i .txt a quando li ha scritti tutti, domanda
+    //           «Sovrascrivere?» compresa; `finiti` = quante volte ha finito di scrivere. Con Reset (o la X su una foto)
+    //           durante un salvataggio lento, la stessa cartella riaperta leggeva i .txt di prima: le foto entravano coi
+    //           tag vecchi, segnate come salvate, e il disco aveva quelli nuovi. isSaving non basta: e' acceso anche
+    //           durante un'esportazione, che i .txt non li cambia.
+    // ENGLISH: the same for "Save Changes": `attivo` from when it reads the .txt files back to when it has written them all,
+    //          "Overwrite?" question included; `finiti` = how many times it has finished writing. With Reset (or the X on a
+    //          photo) during a slow save, the same folder reopened read the earlier .txt files: the photos came in with the
+    //          old tags, marked as saved, while the disk held the new ones. isSaving is not enough: it is on during an
+    //          export too, which does not change the .txt files.
+    const salvaTxtRef = useRef({ attivo: false, finiti: 0 });
     const chiusuraInSvuotamentoRef = useRef(false);
     if (!isEmptyingTrash) chiusuraInSvuotamentoRef.current = false;
     useEffect(() => {
@@ -1551,6 +1563,17 @@ export default function App() {
             //          it, as the project is in view there. The Settings "?" help window counts too.
             if (isTagEditorOpen || confirmDialog.isOpen || saveCloseDialog.isOpen || importSummary.isOpen
                 || isApiKeyDialogOpen || isStatsOpen || !!exportChoice || updateAskOpen || !!updateFound || !!aiuto) {
+                return;
+            }
+            // ITALIANO: con un'importazione di questo progetto in corso i due tasti aspettano, e lo si dice: le foto in
+            //           arrivo sono state confrontate con quelle aperte all'inizio (vedi confermaImport), e un passo che ne
+            //           riportava qualcuna in galleria la faceva entrare due volte.
+            // ENGLISH: with an import of this project in progress the two keys wait, and the user is told: the photos coming
+            //          in were compared with the open ones at the start (see confermaImport), and a step bringing one of
+            //          them back to the gallery made it come in twice.
+            if (e.ctrlKey && isLetterShortcut(e, 'z') && importInCorsoRef.current.some(v => v.progetto === progettoGenRef.current)) {
+                e.preventDefault();
+                showNotification(t.folderOpenBusy, 'info');
                 return;
             }
             // ITALIANO: anche con una tastiera non latina (russa: "я"), vedi isLetterShortcut.
@@ -5239,7 +5262,7 @@ export default function App() {
         }
     };
 
-    const calculateImportSummary = (imgFiles: any[], txtFiles: any[], handle: any = null, folderOf: Map<any, any> | null = null, relPathOf: Map<any, string> | null = null, pathOf: Map<any, string> | null = null, cartellaRelOf: Map<any, string> | null = null, svuotamentiAllInizio: number | null = null): boolean => {
+    const calculateImportSummary = (imgFiles: any[], txtFiles: any[], handle: any = null, folderOf: Map<any, any> | null = null, relPathOf: Map<any, string> | null = null, pathOf: Map<any, string> | null = null, cartellaRelOf: Map<any, string> | null = null, svuotamentiAllInizio: number | null = null, salvatiAllInizio: number | null = null): boolean => {
         // ITALIANO: il programma sta togliendo dalla cartella le foto del cestino ("Svuota Cestino", la X su una
         //           foto, la cancellazione definitiva): escono dal progetto solo alla fine, quindi un riepilogo
         //           fatto adesso conterrebbe foto che, premuto "Importa" dopo, entrerebbero come nuove senza il
@@ -5263,6 +5286,10 @@ export default function App() {
         // ENGLISH: the same when either of them began and ENDED during the read (see svuotamentiRef):
         //          `svuotamentiAllInizio` = the count when the caller started reading (null = no wait).
         if (svuotamentiAllInizio !== null && svuotamentiRef.current !== svuotamentiAllInizio) { showNotification(t.openTrashChanged, 'info'); return false; }
+        // ITALIANO: e mentre «Salva Modifiche» scrive i .txt, o se ha finito durante la lettura (vedi salvaTxtRef).
+        // ENGLISH: and while "Save Changes" is writing the .txt files, or if it ended during the read (see salvaTxtRef).
+        if (salvaTxtRef.current.attivo) { showNotification(t.openWhileSaving, 'info'); return false; }
+        if (salvatiAllInizio !== null && salvaTxtRef.current.finiti !== salvatiAllInizio) { showNotification(t.openSaveFinished, 'info'); return false; }
         // ITALIANO: stesso abbinamento cartella+nome del vero import, cosi' il conteggio
         //           "con testo / senza testo" e' esatto anche con nomi ripetuti tra sottocartelle.
         // ENGLISH: same folder+name pairing as the real import, so the "with text / without text"
@@ -5329,6 +5356,7 @@ export default function App() {
     //          here with takePickedFolderPath. A read error goes up to the caller, which tells the user.
     const importaCartellaScelta = async (handle: any, api: any) => {
         const svuotamentiAllInizio = svuotamentiRef.current;
+        const salvatiAllInizio = salvaTxtRef.current.finiti;
         // ITALIANO: immagini e .txt con la sottocartella di ciascuno; le voci illeggibili si
         //           saltano e si contano (vedi scanDirectoryHandle).
         // ENGLISH: images and .txt files with the subfolder of each; unreadable entries are
@@ -5411,7 +5439,7 @@ export default function App() {
         //          export puts it back in the archive (see exportAllAsZip).
         const cartellaRelOf = new Map<any, string>();
         for (const f of imgFiles) cartellaRelOf.set(f, (relPathOf.get(f) || '').split('/').slice(1).join('/'));
-        const aperto = calculateImportSummary(imgFiles, txtFiles, handle, folderOf, relPathOf, pathOf, cartellaRelOf, svuotamentiAllInizio);
+        const aperto = calculateImportSummary(imgFiles, txtFiles, handle, folderOf, relPathOf, pathOf, cartellaRelOf, svuotamentiAllInizio, salvatiAllInizio);
         if (skipped > 0 && aperto !== false) showNotification(t.folderEntriesSkipped.replace('{n}', String(skipped)), 'info');
     };
 
@@ -5421,10 +5449,11 @@ export default function App() {
         // ENGLISH: with an import's summary already open (Enter or Tab on the button under the overlay) the
         //          second choice took its place, without saying so. No notice: the summary is already in front.
         if (importSummaryRef.current.isOpen) return;
-        // ITALIANO: non mentre si svuota il cestino, o si annulla lo svuotamento (vedi calculateImportSummary).
-        // ENGLISH: not while the trash is being emptied, or the emptying undone (see calculateImportSummary).
+        // ITALIANO: non mentre si svuota il cestino, si annulla lo svuotamento o si salvano i tag (vedi calculateImportSummary).
+        // ENGLISH: not while the trash is being emptied, the emptying undone or the tags saved (see calculateImportSummary).
         if (svuotamentoInCorsoRef.current) { showNotification(t.openWhileEmptying, 'info'); return; }
         if (ripristinoInCorsoRef.current) { showNotification(t.undoEmptyWorking, 'info'); return; }
+        if (salvaTxtRef.current.attivo) { showNotification(t.openWhileSaving, 'info'); return; }
         if ('showDirectoryPicker' in window) {
             // ITALIANO: avviso il processo principale che sta per essere scelta una cartella: da
             //           questo momento e' l'unico a poter registrare il percorso che Electron gli
@@ -5484,8 +5513,8 @@ export default function App() {
     const handleFolderUploadFallback = async (e: any) => {
         // ITALIANO: come "Carica Cartella"; il campo si libera, o la stessa scelta non ripartirebbe.
         // ENGLISH: as "Load Folder"; the field is cleared, or the same choice would not fire again.
-        if (svuotamentoInCorsoRef.current || ripristinoInCorsoRef.current) {
-            showNotification(svuotamentoInCorsoRef.current ? t.openWhileEmptying : t.undoEmptyWorking, 'info');
+        if (svuotamentoInCorsoRef.current || ripristinoInCorsoRef.current || salvaTxtRef.current.attivo) {
+            showNotification(svuotamentoInCorsoRef.current ? t.openWhileEmptying : ripristinoInCorsoRef.current ? t.undoEmptyWorking : t.openWhileSaving, 'info');
             if (folderInputRef.current) folderInputRef.current.value = '';
             return;
         }
@@ -5603,21 +5632,23 @@ export default function App() {
         // ENGLISH: without the Mac hidden files ("._name"), as in "Load folder".
         const files = Array.from(e.target.files as FileList).filter((f: any) => !fileDiMac(f.name));
         try {
-            // ITALIANO: come "Carica Cartella": non mentre si svuota il cestino o si annulla lo svuotamento.
-            // ENGLISH: as "Load Folder": not while the trash is being emptied or the emptying undone.
+            // ITALIANO: come "Carica Cartella": non mentre si svuota il cestino, si annulla lo svuotamento o si salva.
+            // ENGLISH: as "Load Folder": not while the trash is being emptied, the emptying undone or the tags saved.
             if (svuotamentoInCorsoRef.current) { showNotification(t.openWhileEmptying, 'info'); return; }
             if (ripristinoInCorsoRef.current) { showNotification(t.undoEmptyWorking, 'info'); return; }
+            if (salvaTxtRef.current.attivo) { showNotification(t.openWhileSaving, 'info'); return; }
             const imgFiles = files.filter(f => eFileImmagine(f));
             if (imgFiles.length === 0) { showNotification(t.noImagesTitle, 'info'); return; }
             // ITALIANO: i .txt non si scelgono a mano: li trovo io accanto alle immagini
             // ENGLISH: .txt files are not picked by hand: I find them next to the images
             const svuotamentiAllInizio = svuotamentiRef.current;
+            const salvatiAllInizio = salvaTxtRef.current.finiti;
             // ITALIANO: una apertura alla volta, come le cartelle (vedi aperturaCartellaRef).
             // ENGLISH: one opening at a time, like folders (see aperturaCartellaRef).
             if (aperturaCartellaRef.current) { showNotification(t.folderOpenBusy, 'info'); return; }
             aperturaCartellaRef.current = true;
             const { txtFiles, folderOf } = await loadSidecarTxtFiles(imgFiles).finally(() => { aperturaCartellaRef.current = false; });
-            calculateImportSummary(imgFiles, txtFiles, null, folderOf, null, null, null, svuotamentiAllInizio);
+            calculateImportSummary(imgFiles, txtFiles, null, folderOf, null, null, null, svuotamentiAllInizio, salvatiAllInizio);
         } finally {
             // ITALIANO: il campo va liberato in ogni caso, anche senza immagini: altrimenti riscegliendo
             //           gli stessi file il browser non avvisa piu'.
@@ -5696,11 +5727,13 @@ export default function App() {
         //          opens by itself), with "Save before closing?" (z 500) and with "Overwrite?" (`sopra`, z 510).
         //          Not the other confirms: they sit at the summary's own height, and it shows.
         if (isTagEditorOpen || isApiKeyDialogOpen || aiuto || saveCloseDialog.isOpen || (confirmDialogRef.current.isOpen && confirmDialogRef.current.sopra)) { showNotification(t.dropCloseWindowFirst, 'info'); return; }
-        // ITALIANO: come "Carica Cartella": non mentre si svuota il cestino o si annulla lo svuotamento.
-        // ENGLISH: as "Load Folder": not while the trash is being emptied or the emptying undone.
+        // ITALIANO: come "Carica Cartella": non mentre si svuota il cestino, si annulla lo svuotamento o si salva.
+        // ENGLISH: as "Load Folder": not while the trash is being emptied, the emptying undone or the tags saved.
         if (svuotamentoInCorsoRef.current) { showNotification(t.openWhileEmptying, 'info'); return; }
         if (ripristinoInCorsoRef.current) { showNotification(t.undoEmptyWorking, 'info'); return; }
+        if (salvaTxtRef.current.attivo) { showNotification(t.openWhileSaving, 'info'); return; }
         const svuotamentiAllInizio = svuotamentiRef.current;
+        const salvatiAllInizio = salvaTxtRef.current.finiti;
         // ITALIANO: una cartella trascinata da sola si apre come con «Carica Cartella»; piu' cartelle,
         //           o una cartella insieme ad altri file, non si indovinano: lo si dice.
         // ENGLISH: a folder dropped on its own opens as with "Load Folder"; several folders, or a
@@ -5776,7 +5809,7 @@ export default function App() {
                 folderOf.set(suo, cartella);
                 txtFiles.push(suo);
             }
-            calculateImportSummary(imgFiles, txtFiles, null, folderOf, daAltrove.size > 0 ? daAltrove : null, null, null, svuotamentiAllInizio);
+            calculateImportSummary(imgFiles, txtFiles, null, folderOf, daAltrove.size > 0 ? daAltrove : null, null, null, svuotamentiAllInizio, salvatiAllInizio);
         } else {
             // ITALIANO: niente sidecar dal disco (browser o nessun .txt accanto): uso quelli trascinati.
             //           I .txt trascinati si abbinano per nome (folderOf resta null), ma la chiave del
@@ -5792,7 +5825,7 @@ export default function App() {
             //          in the branch above.
             const chiavePercorso = new Map<any, string>();
             if (folderOf) for (const f of imgFiles) { const d = folderOf.get(f); if (typeof d === 'string' && d) chiavePercorso.set(f, d); }
-            calculateImportSummary(imgFiles, droppedTxt, null, null, chiavePercorso.size > 0 ? chiavePercorso : null, null, null, svuotamentiAllInizio);
+            calculateImportSummary(imgFiles, droppedTxt, null, null, chiavePercorso.size > 0 ? chiavePercorso : null, null, null, svuotamentiAllInizio, salvatiAllInizio);
         }
     }, [t, isTagEditorOpen, isApiKeyDialogOpen, aiuto, saveCloseDialog.isOpen]);
     // ITALIANO: riferimento SEMPRE aggiornato al gestore, cosi' i listener globali (sotto) restano
@@ -6060,13 +6093,17 @@ export default function App() {
             let triggers: unknown[] = [];
             // ITALIANO: anche un semplice elenco JSON ["a","b"] (lo accetta pure l'editor dei file di
             //           tag): prima si leggeva come TXT e nella palette entravano '["a"' e '"b"]'.
-            //           Un testo che inizia con "[" ma non e' JSON resta un TXT, come prima.
+            //           Un testo che inizia con "[" ma non e' JSON resta un TXT, salvo un elenco JSON
+            //           chiaramente rotto ('["a", "b",]' o tronco): errore, come nell'editor. Prima entravano
+            //           '["a"' e '"b"' con l'avviso verde.
             // ENGLISH: a plain JSON list ["a","b"] too (the tag file editor accepts it as well): it
             //          used to be read as TXT and the palette got '["a"' and '"b"]'. A text that
-            //          starts with "[" but is not JSON stays a TXT, as before.
+            //          starts with "[" but is not JSON stays a TXT, except a clearly broken JSON list
+            //          ('["a", "b",]' or truncated): an error, as in the editor. '["a"' and '"b"' used to
+            //          come in with the green notice.
             let elenco: unknown = undefined;
             if (text.startsWith('[')) {
-                try { elenco = JSON.parse(text); } catch (_) { elenco = undefined; }
+                try { elenco = JSON.parse(text); } catch (err) { if (/^\[\s*["\]]/.test(text)) throw err; }
             }
             // ITALIANO: lo stesso per "{": l'export TXT di un progetto con "{best quality}" comincia
             //           con quella graffa (l'ordine alfabetico la mette prima delle lettere) e non si
@@ -6866,9 +6903,9 @@ export default function App() {
         let escluse = new Set<string>();
         let barra = 0;
         if (daScrivere.length > 0) {
-            setIsSaving(true); setImportProgress(0);
+            setIsSaving(true); setImportProgress(0); salvaTxtRef.current.attivo = true;
             try { escluse = await confermaSovrascrittura(daScrivere, (fatte, totale) => { barra = Math.round((fatte / totale) * 50); setImportProgress(barra); }); }
-            finally { setIsSaving(false); }
+            finally { setIsSaving(false); salvaTxtRef.current.attivo = false; }
         }
         const cambiateFuori = daScrivere.filter(img => escluse.has(img.id)).map(img => img.file.name);
         daScrivere = daScrivere.filter(img => !escluse.has(img.id));
@@ -6885,7 +6922,11 @@ export default function App() {
         // ITALIANO: anche qui "Salva e chiudi" rimostra la frase dopo "Progetto chiuso" (vedi avvisoSalvataggioRef).
         // ENGLISH: here too "Save and close" shows the sentence again after "Project closed" (see avvisoSalvataggioRef).
         if (daScrivere.length === 0) { avvisoSalvataggioRef.current = fraseNonScritte; showNotification(fraseNonScritte, "info"); return !blocca; }
-        return performSave(daScrivere, fraseNonScritte, blocca, barra);
+        // ITALIANO: comunque vada la scrittura, le aperture ripartono (vedi salvaTxtRef).
+        // ENGLISH: however the write goes, the openings start again (see salvaTxtRef).
+        salvaTxtRef.current.attivo = true;
+        try { return await performSave(daScrivere, fraseNonScritte, blocca, barra); }
+        finally { salvaTxtRef.current.attivo = false; salvaTxtRef.current.finiti++; }
     };
 
     // ITALIANO: Esporta i tag di tutte le immagini del progetto
@@ -9111,12 +9152,9 @@ export default function App() {
                                                         : <img src={img.thumb} alt="Trash preview" loading="lazy" className={`w-full ${viewMode === 'square' ? 'h-full object-cover' : 'h-auto object-contain'} opacity-70`} />}
                                                     
                                                     {qualityWarningText(t, img.width, img.height, lang) !== null && (
-                                                        <div className="absolute top-2 right-2 z-30 group/alert">
+                                                        <div className="absolute top-2 right-2 z-30" title={qualityWarningText(t, img.width, img.height, lang) || undefined}>
                                                             <div className="p-1.5 bg-yellow-500 text-white rounded-lg shadow-md cursor-help">
                                                                 <AlertTriangle size={16} strokeWidth={2.5} />
-                                                            </div>
-                                                            <div className="absolute right-0 top-full mt-2 w-64 p-2.5 bg-gray-900 text-white text-xs rounded-lg shadow-xl opacity-0 invisible group-hover/alert:opacity-100 group-hover/alert:visible transition-all duration-200 pointer-events-none whitespace-pre-line border border-gray-700">
-                                                                {qualityWarningText(t, img.width, img.height, lang)}
                                                             </div>
                                                         </div>
                                                     )}

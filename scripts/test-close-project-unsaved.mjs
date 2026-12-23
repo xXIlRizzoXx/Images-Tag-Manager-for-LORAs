@@ -60,7 +60,7 @@ const jsChiudi = await ritaglia('    const handleCloseProject = () => {');
 const jsSalva = await ritaglia('    const handleSaveChanges = async (): Promise<boolean> => {');
 const fabbrica = new Function('images', 't', 'showNotification', 'performSave', 'setSaveCloseDialog', 'setConfirmDialog', 'closeProjectNow', 'fotoDaSalvare', 'globalTriggers', 'txtNonLettoInVigore', 'avvisoSalvataggioRef',
     'setIsSaving', 'confermaSovrascrittura', 'setImportProgress', 'salvataggioSingoloInCorso',
-    jsChiudi + '\n' + jsSalva + '\nreturn { handleCloseProject, handleSaveChanges };');
+    jsChiudi + '\n' + jsSalva + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn { handleCloseProject, handleSaveChanges };');
 
 // ITALIANO: preme "Chiudi progetto" e poi, se compare la finestra a tre scelte, "Salva e chiudi".
 // ENGLISH: presses "Close project" and then, if the three-choice dialog shows, "Save and close".

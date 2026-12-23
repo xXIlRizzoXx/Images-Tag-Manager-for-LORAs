@@ -54,7 +54,7 @@ if (inizio < 0 || fine < inizio) {
 }
 const js = (await esbuild.transform(sorgente.slice(inizio, fine), { loader: 'ts' })).code;
 const fabbrica = new Function('svuotamentiRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 'window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle',
-    'aperturaCartellaRef', 'importSummaryRef', js + '\nreturn handleLoadFolderClick;');
+    'aperturaCartellaRef', 'importSummaryRef', js + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn handleLoadFolderClick;');
 
 // ITALIANO: gli avvisi in console della scansione sono ATTESI: si mettono da parte.
 // ENGLISH: the scan's console warnings are EXPECTED: set them aside.

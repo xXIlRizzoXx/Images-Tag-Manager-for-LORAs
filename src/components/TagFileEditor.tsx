@@ -123,6 +123,20 @@ export const parseTagShape = (text: string, fileName: string): FormaJson | null 
     return null;
 };
 
+// ITALIANO: quello che in un .json non sono i tag normali: le trigger e gli altri campi, come testo da confrontare
+//           ('' per un altro nome, 'elenco' per ["a","b"]). Spazi, ordine dei campi e ordine delle trigger non contano.
+// ENGLISH: what in a .json is not the plain tags: the triggers and the other fields, as a text to compare ('' for
+//          another name, 'elenco' for ["a","b"]). Spaces, field order and trigger order do not count.
+export const restoDelJson = (text: string, fileName: string): string => {
+    const forma = parseTagShape(text, fileName);
+    if (forma === null) return '';
+    if (forma === 'elenco') return forma;
+    const resto: Record<string, unknown> = { ...forma, tags: null };
+    if (Array.isArray(forma.globalTriggers)) resto.globalTriggers = parseTagTriggers(text, fileName).sort();
+    return JSON.stringify(resto, (_, v) => v && typeof v === 'object' && !Array.isArray(v)
+        ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v);
+};
+
 // ITALIANO: `letto` = nome e forma del file aperto: la forma vale solo se si scrive lo STESSO nome
 //           (Salva, o Salva come con lo stesso nome); Nuovo e un altro nome usano la forma del programma.
 // ENGLISH: `letto` = name and shape of the opened file: the shape applies only when writing the SAME
@@ -156,14 +170,19 @@ export const serializeTagFile = (tags: string[], fileName: string, triggers: str
 //   lo sostituiva in silenzio. `ricordo` = i tag del file come l'editor li conosce (savedTagsRef). Stessa
 //   regola di txtCambiatoSulDisco (sidecarTags.ts), ma i tag si leggono con parseTagFile, come li legge
 //   l'editor, cosi' vale anche per i .json: senza ordine e doppioni; file sparito = non e' un cambio
-//   (niente da perdere); illeggibile, oltre 1 MB o JSON rotto = cambiato.
+//   (niente da perdere); illeggibile, oltre 1 MB o JSON rotto = cambiato. `resto` = le trigger e gli
+//   altri campi del .json come l'editor li conosce (restoDelJson; null = non si guardano): prima una
+//   trigger spostata o una nota cambiata da fuori, con gli stessi tag, non si vedeva, e "Salva" rimetteva
+//   quella vecchia.
 // ENGLISH: has the open file changed on disk since the editor read or wrote it? Another program
 //   (Kohya's WD14 tagger, Notepad) can rewrite it with the editor open, and "Save" silently replaced
 //   it. `ricordo` = the file's tags as the editor knows them (savedTagsRef). Same rule as
 //   txtCambiatoSulDisco (sidecarTags.ts), but the tags are read with parseTagFile, as the editor reads
 //   them, so it works for .json too: regardless of order and duplicates; file gone = not a change
-//   (nothing to lose); unreadable, over 1 MB or broken JSON = changed.
-export const fileTagCambiato = async (handle: any, nome: string, ricordo: string[]): Promise<boolean> => {
+//   (nothing to lose); unreadable, over 1 MB or broken JSON = changed. `resto` = the .json's triggers and
+//   other fields as the editor knows them (restoDelJson; null = not looked at): a trigger moved or a note
+//   changed from outside, with the same tags, did not show, and "Save" put the old one back.
+export const fileTagCambiato = async (handle: any, nome: string, ricordo: string[], resto: string | null = null): Promise<boolean> => {
     if (!handle || typeof handle.getFile !== 'function') return false;
     let testo: string;
     try {
@@ -184,7 +203,7 @@ export const fileTagCambiato = async (handle: any, nome: string, ricordo: string
     //          back with a space, and the next Save asked "Overwrite?" although nothing had changed outside.
     const puliti = (Array.isArray(ricordo) ? ricordo : []).flatMap(x => String(x).split(/[,\n\r]+/))
         .map(x => x.replace(/[\x00-\x1F\x7F]/g, ' ').trim()).filter(Boolean);
-    return chiave(letti) !== chiave(puliti);
+    return chiave(letti) !== chiave(puliti) || (resto !== null && restoDelJson(testo, nome) !== resto);
 };
 
 export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', showNotification, onFileSaved, projectTags = [], onImportTagsToProject, onDirtyChange, scritturaInCorso, iniziaScrittura }: { t: Strings; [chiave: string]: any }) => {
@@ -249,6 +268,13 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
     // ITALIANO: nome e forma del .json aperto, per risalvarlo nella sua forma (vedi parseTagShape).
     // ENGLISH: name and shape of the opened .json, to save it back in its own shape (see parseTagShape).
     const formaJsonRef = useRef<{ nome: string; forma: FormaJson } | null>(null);
+    // ITALIANO: il resto del .json COME STA NEL FILE (vedi restoDelJson), sempre insieme a savedTagsRef. A parte da
+    //           triggersRef e formaJsonRef, che restano quelli dell'apertura: una trigger tolta, salvata e rimessa torna
+    //           fra le trigger.
+    // ENGLISH: the rest of the .json AS IT IS IN THE FILE (see restoDelJson), always along with savedTagsRef. Apart from
+    //          triggersRef and formaJsonRef, which stay those of the opening: a trigger removed, saved and put back goes
+    //          among the triggers again.
+    const restoJsonRef = useRef('');
     const inputRef = useRef<HTMLInputElement>(null);
     const fallbackInputRef = useRef<HTMLInputElement>(null);
 
@@ -312,6 +338,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                 formaJsonRef.current = formaLetta ? { nome: file.name, forma: formaLetta } : null;
                 const prima = savedTagsRef.current;
                 savedTagsRef.current = [...nuoviTag];
+                restoJsonRef.current = restoDelJson(testo, file.name);
                 setFileName(file.name);
                 // ITALIANO: se nel frattempo l'utente ha gia' toccato qualcosa (la casella, le pillole e
                 //           "Aggiungi tag del progetto" non sono disabilitati durante la lettura), il suo
@@ -376,7 +403,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
     const azzera = () => {
         foglioRef.current++;
         setTags([]); setFileName(''); setInputValue(''); setDirty(false);
-        handleRef.current = null; triggersRef.current = []; formaJsonRef.current = null; savedTagsRef.current = [];
+        handleRef.current = null; triggersRef.current = []; formaJsonRef.current = null; savedTagsRef.current = []; restoJsonRef.current = '';
     };
 
     const nuovo = () => guardDiscard(() => {
@@ -426,6 +453,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
         const formaLetta = parseTagShape(testo, nome);
         formaJsonRef.current = formaLetta ? { nome, forma: formaLetta } : null;
         savedTagsRef.current = [...nuoviTag];
+        restoJsonRef.current = restoDelJson(testo, nome);
         setTags(nuoviTag);
         setFileName(nome);
         setDirty(false);
@@ -593,9 +621,10 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
         //          sheet) was opened during the write it is left alone: it used to take this one's
         //          remembered tags, look modified, and the next Save said it had changed outside.
         const foglio = foglioRef.current;
-        const concludiSalvataggio = () => {
+        const concludiSalvataggio = (testoScritto: string, nomeScritto: string) => {
             if (foglioRef.current !== foglio) return;
             savedTagsRef.current = [...istantanea];
+            restoJsonRef.current = restoDelJson(testoScritto, nomeScritto);
             // ITALIANO: «modificato» spento a scrittura finita = le modifiche sono state scartate con la X mentre
             //           si scriveva: la X ha rimesso i tag di prima, ma sul disco ci sono quelli scritti, e si
             //           mostrano quelli. Prima il file restava aperto «modificato» con i tag vecchi, e il Salva
@@ -629,9 +658,10 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
             //          replaced without asking: with "no" it stays as it is, the edits stay unsaved and
             //          "Save and close" does not close. A handle that cannot be read back is not checked.
             const ricordo = savedTagsRef.current;
+            const resto = restoJsonRef.current;
             const chiusure = chiusureRef.current;
             segnaFile(nome);
-            if (typeof bersaglio.getFile === 'function' && await fileTagCambiato(bersaglio, nome, ricordo)) {
+            if (typeof bersaglio.getFile === 'function' && await fileTagCambiato(bersaglio, nome, ricordo, resto)) {
                 segnaFile('');
                 // ITALIANO: durante la rilettura si e' chiusa la finestra o si e' aperto un altro file: le modifiche sono gia'
                 //           state scartate, e vale "no". Prima la domanda compariva alla riapertura, o sull'altro file, e con
@@ -649,7 +679,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                 writable = await bersaglio.createWritable();
                 await writable.write(contenuto);
                 await writable.close();
-                concludiSalvataggio();
+                concludiSalvataggio(contenuto, nome);
                 soundManager.chime();
                 showNotification(`${t.tagEditorSaved}: ${nome}`, 'success');
                 // ITALIANO: se il file appena scritto e' il .txt di una foto aperta nel progetto,
@@ -688,7 +718,8 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                 salvaComeRef.current = foglio;
                 // ITALIANO: il formato lo decide l'estensione scelta nella finestra di salvataggio
                 // ENGLISH: the format follows the extension chosen in the save dialog
-                const guasto = await scriviFileScelto(handle, serializeTagFile(istantanea, handle.name, triggersRef.current, formaJsonRef.current));
+                const daScrivere = serializeTagFile(istantanea, handle.name, triggersRef.current, formaJsonRef.current);
+                const guasto = await scriviFileScelto(handle, daScrivere);
                 if (guasto) {
                     // ITALIANO: era il file gia' aperto, svuotato dalla finestra: sul disco i suoi tag non ci sono
                     //           piu', quindi sono da salvare, e "Salva" chiede di nuovo dove (il file e' stato tolto).
@@ -708,7 +739,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                     handleRef.current = handle;
                     setFileName(handle.name);
                 }
-                concludiSalvataggio();
+                concludiSalvataggio(daScrivere, handle.name);
                 soundManager.chime();
                 showNotification(`${t.tagEditorSaved}: ${handle.name}`, 'success');
                 await avvisaProgetto(handle.name, istantanea, handle);

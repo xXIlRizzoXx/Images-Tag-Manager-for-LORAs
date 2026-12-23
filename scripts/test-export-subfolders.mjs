@@ -76,7 +76,7 @@ const relDa = (argomenti) => {
 console.log('\n--- "Carica cartella": ogni foto ricorda la sua sottocartella ---');
 {
     const fabbrica = new Function('svuotamentiRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 'window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle', 'aperturaCartellaRef', 'importSummaryRef',
-        (await ritaglia('    const importaCartellaScelta = async (', '    const handleFolderUploadFallback')) + '\nreturn handleLoadFolderClick;');
+        (await ritaglia('    const importaCartellaScelta = async (', '    const handleFolderUploadFallback')) + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn handleLoadFolderClick;');
     const file = (name) => ({ name, type: 'image/png', size: 10, lastModified: 1 });
     const voceFile = (f) => ({ kind: 'file', name: f.name, getFile: async () => f });
     const voceCartella = (name, voci) => ({
@@ -98,7 +98,7 @@ console.log('\n--- "Carica cartella": ogni foto ricorda la sua sottocartella ---
 console.log('\n--- il ripiego del browser (webkitdirectory) fa lo stesso ---');
 {
     const fabbrica = new Function('svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'fileDiMac', 'eFileImmagine',
-        (await ritaglia('    const handleFolderUploadFallback = async (e: any) => {')) + '\nreturn handleFolderUploadFallback;');
+        (await ritaglia('    const handleFolderUploadFallback = async (e: any) => {')) + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn handleFolderUploadFallback;');
     let argomenti = null;
     const files = [['dataset/cover.png'], ['dataset/10_face/a.png'], ['dataset/20_body/extra/c.png']]
         .map(([p]) => ({ name: p.split('/').pop(), type: 'image/png', webkitRelativePath: p }));

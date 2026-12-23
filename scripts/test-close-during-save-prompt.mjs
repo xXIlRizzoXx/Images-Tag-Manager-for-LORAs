@@ -75,7 +75,7 @@ const codice = (await esbuild.transform('const effettoChiusura = ' + testoEffett
 const nomiRef = [...new Set(testoEffetto.match(/\b\w+Ref\b/g) || [])];
 const NOMI = ['window', 'localStorage', 'dirHandle', 'scriviBackupSubito', 'modificheNonSalvate', 'setTimeout', 'setIsTagEditorOpen',
     'setSaveCloseDialog', 'showNotification', 't', 'console', ...nomiRef];
-const fabbrica = new Function(...NOMI, codice + '\nreturn effettoChiusura;');
+const fabbrica = new Function(...NOMI, codice + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn effettoChiusura;');
 
 // ITALIANO: la finestra finta; `domanda` = il ref vero della domanda aperta (dal banco), `scrittura` = isSaving.
 // ENGLISH: the fake window; `domanda` = the real ref of the open question (from the bench), `scrittura` = isSaving.

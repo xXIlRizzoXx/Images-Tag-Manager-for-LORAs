@@ -66,7 +66,7 @@ const NOMI = ['images', 'imagesRef', 'globalTriggers', 'globalTriggersRef', 'set
     'closeProjectNow', 'fotoDaSalvare', 'txtNonLettoInVigore', 'avvisoSalvataggioRef', 'salvataggioInCartellaRef', 'isSavingRef', 'console', 'chiusuraFinestraRef', 'permettiChiusuraRef',
     'window', 'chiudiFinestraSeRichiesto', 'setIsSaving', 'setImportProgress', 'getOrderedTagString', 'soundManager', 'buildTagFileName',
     'sanitizeFileName', 'sidecarTagFileName', 'isUndoRedoAction', 'gemelliDelTxt', 'testoTxtSulDisco', 'txtCambiatoSulDisco', 'TXT_MAX_BYTES', 'confirmDialogRef', 'salvataggioSingoloInCorso'];
-const fabbrica = new Function(...NOMI, codice + '\nreturn { handleCloseProject, handleSaveAndCloseProject };');
+const fabbrica = new Function(...NOMI, codice + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn { handleCloseProject, handleSaveAndCloseProject };');
 // ITALIANO: updateImageTags e' un useCallback: si ritaglia fino a "}, [globalTriggers]);".
 // ENGLISH: updateImageTags is a useCallback: it is cut up to "}, [globalTriggers]);".
 const TC = await carica('src/utils/tagCase.ts');

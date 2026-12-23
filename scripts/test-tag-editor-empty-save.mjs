@@ -49,7 +49,7 @@ const { scriviFileScelto } = await import('data:text/javascript;base64,' + Buffe
 const fabbricaVera = new Function('scriviFileScelto', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef', 'setDirty', 'setFileName',
     'setChiusuraFile', 'azzera', 'soundManager', 'showNotification', 't', 'onFileSaved', 'window', 'document', 'URL', 'Blob',
     'inAttesa', 'setTags', 'setInputValue', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'foglioRef', 'testoCasellaRef', 'dirtyRef', 'salvaComeRef', 'chiusureRef',
-    testo + '\nreturn { salva, salvaEChiudiFile };');
+    testo + '\nconst restoJsonRef = { current: \'\' }; const restoDelJson = () => \'\';\nreturn { salva, salvaEChiudiFile };');
 const fabbrica = (...a) => fabbricaVera(scriviFileScelto, ...a);
 
 const t = { tagEditorSaved: 'File saved', tagEditorSaveError: 'Could not save', tagEditorDownloaded: 'A copy was downloaded ({name}).' };

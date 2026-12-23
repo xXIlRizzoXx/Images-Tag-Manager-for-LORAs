@@ -63,7 +63,7 @@ const testi = [
     tra(AIUTO, '\n    }, [handleUndo, handleRedo,').slice(AIUTO.length) + ']);',
 ];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
-const corpo = new Function('__s', 'with (__s) {\n' + codice + '\nreturn { isUndoRedoAction };\n}');
+const corpo = new Function('__s', 'with (__s) {\n' + codice + '\nconst importInCorsoRef = { current: [] };\nreturn { isUndoRedoAction };\n}');
 const dorme = (ms) => new Promise(ok => setTimeout(ok, ms));
 
 // ITALIANO: il programma con due foto importate (a, b) e il tag «MANO» messo a mano su a: 3 passi.
