@@ -1650,17 +1650,30 @@ function createSplashWindow() {
 //          page inside stays ~16 px narrower: at 1024 it fell below the lg threshold (seen live).
 const FINESTRA_MIN_LARGHEZZA = 1040;
 const FINESTRA_MIN_ALTEZZA = 600;
-const misuraMinima = () => {
-    let area = { width: FINESTRA_MIN_LARGHEZZA, height: FINESTRA_MIN_ALTEZZA };
+// ITALIANO: la misura di partenza e' quella a cui si torna con "Ripristina giu'". Anche lei sta
+//           dentro l'area utile: con lo zoom al 150% su un 1920x1080 (1280x672) 800 px sono troppi e
+//           il fondo, con gli avvisi e la barra delle modifiche in blocco, puo' finire sotto la
+//           barra delle applicazioni. Se lo schermo non si legge valgono le misure piene.
+// ENGLISH: the starting size is the one "Restore Down" goes back to. It stays inside the work area
+//          too: with 150% scaling on a 1920x1080 (1280x672) 800 px are too many and the bottom, with
+//          the notices and the bulk edit bar, can end up under the taskbar. If the screen cannot be
+//          read, the full sizes apply.
+const FINESTRA_LARGHEZZA = 1280;
+const FINESTRA_ALTEZZA = 800;
+const misuraFinestra = () => {
+    let area = { width: FINESTRA_LARGHEZZA, height: FINESTRA_ALTEZZA };
     try { area = screen.getPrimaryDisplay().workAreaSize; } catch (_) { }
-    return { minWidth: Math.min(FINESTRA_MIN_LARGHEZZA, area.width), minHeight: Math.min(FINESTRA_MIN_ALTEZZA, area.height) };
+    return {
+        width: Math.min(FINESTRA_LARGHEZZA, area.width),
+        height: Math.min(FINESTRA_ALTEZZA, area.height),
+        minWidth: Math.min(FINESTRA_MIN_LARGHEZZA, area.width),
+        minHeight: Math.min(FINESTRA_MIN_ALTEZZA, area.height),
+    };
 };
 
 function createMainWindow() {
     mainWindow = new BrowserWindow({
-        width: 1280,
-        height: 800,
-        ...misuraMinima(),
+        ...misuraFinestra(),
         title: `Images Tag Manager for LORAs v${appVersion}`,
         show: false,
         autoHideMenuBar: true,
@@ -1772,10 +1785,12 @@ function createMainWindow() {
 
     // ITALIANO: Percorso normale: quando la finestra è pronta, chiudi lo splash, massimizza
     //           (finestra piena, con barra del titolo — non a schermo intero) e mostra l'app.
-    //           Il 1280x800 sopra resta la dimensione "ripristinata" quando si riduce la finestra.
+    //           La misura di misuraFinestra() (1280x800, o meno su uno schermo piccolo) resta la
+    //           dimensione "ripristinata" quando si riduce la finestra.
     // ENGLISH: Normal path: when the window is ready, close the splash, maximize (full window with
-    //          the title bar — not fullscreen) and show the app. The 1280x800 above stays as the
-    //          "restored" size when the window is un-maximized.
+    //          the title bar — not fullscreen) and show the app. The size from misuraFinestra()
+    //          (1280x800, or less on a small screen) stays as the "restored" size when the
+    //          window is un-maximized.
     mainWindow.once('ready-to-show', () => mostraApp(true));
 
     // ITALIANO: Reti di sicurezza. Prima, se la pagina non arrivava MAI a "pronto" (renderer
