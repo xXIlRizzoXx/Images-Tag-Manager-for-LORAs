@@ -153,6 +153,17 @@ console.log('\n--- modello bloccato fuori dalla linea flash (pro) ---');
     dice('3.6-pro bloccato, elenco guidato da 3.7-flash: "piu\' recente: gemini-3.7-flash" come prima', nuovo('gemini-3.7-flash'), r.notifiche);
 }
 
+/* ITALIANO: gemini-helium, scelto dopo la prova, non ha un numero di versione: non si puo' dire che un flash sia
+   piu' recente (helium e' uscito dopo gemini-3.8-flash). Vale la frase "fuori dal confronto".
+   ENGLISH: gemini-helium, picked after the test, has no version number: a flash cannot be called newer (helium
+   came out after gemini-3.8-flash). The "outside the comparison" sentence applies. */
+{
+    const r = await controllaOra('gemini-helium', ['gemini-3.8-flash', 'gemini-3.6-flash']);
+    dice('gemini-helium bloccato: NON "piu\' recente: gemini-3.8-flash"', fuori('gemini-helium'), r.notifiche);
+    dice('...e il modello resta bloccato sul suo', ['gemini-helium', true], [r.stato.aiModel, r.stato.aiModelloFissato]);
+    dice('gemini-4-hydrogen bloccato: la stessa frase', fuori('gemini-4-hydrogen'), (await controllaOra('gemini-4-hydrogen', ['gemini-3.8-flash'])).notifiche);
+}
+
 /* ITALIANO: il modello IN USO gia' scartato da "Prova i modelli recenti" (a pagamento, senza accesso, non
    adatto): la scheda lo dice, ma "Controlla ora" rispondeva in verde "sei gia' sul piu' recente della
    linea gratuita". Ora dice la stessa cosa della scheda.

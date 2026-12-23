@@ -344,6 +344,12 @@ console.log('\n--- nella tendina solo modelli sensati, e il "gratis" solo dove l
     dice('...ma nemmeno "a pagamento" (2.5-lite invece ce l\'ha)', false, S.getModelTier('gemini-2.5-flash-lite') === 'paid');
     dice('il modello video NON si dichiara "gratuito con limiti"', false, S.getModelTier('gemini-omni-1.1-flash') === 'limited');
     dice('il flash pieno resta "gratuito con limiti"', 'limited', S.getModelTier('gemini-3.8-flash'));
+    // ITALIANO: i nomi nuovi senza "flash": hydrogen e helium sono gratuiti, carbon no, e dal nome non si sa.
+    //           Erano tutti "a pagamento", e senza un esito della prova usciva l'avviso "no free tier".
+    // ENGLISH: the new names without "flash": hydrogen and helium are free, carbon is not, and the name cannot
+    //          tell. They were all "paid", and with no test outcome the "no free tier" notice came out.
+    for (const id of ['gemini-4-hydrogen', 'gemini-helium', 'gemini-4-carbon', 'gemini-4-prometheus']) dice(`${id}: dal nome non si sa`, 'unknown', S.getModelTier(id));
+    for (const id of ['gemini-2.5-pro', 'gemini-3.1-pro-preview', 'gemini-pro-latest']) dice(`${id}: un pro resta "a pagamento"`, 'paid', S.getModelTier(id));
 }
 
 googleCon({ generate: async () => { throw VERI.fretta(); } });

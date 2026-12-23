@@ -2092,7 +2092,9 @@ export default function App() {
                         // ENGLISH: a model "Test recent models" already ruled out with this key is not announced: the
                         //          dropdown shows it as paid or turned off, and the notice contradicted it.
                         const nuovo = elenco.find(m => !['aPagamento', 'senzaAccesso', 'nonAdatto'].includes(modelliProvati?.find(p => p.id === m.id)?.stato || ''));
-                        if (nuovo && confrontaVersioni(versioneDi(nuovo.id), versioneDi(inUso)) > 0) showNotification(t.aiModelNewerAvailable.replace('{a}', nuovo.id), 'info');
+                        // ITALIANO: un modello in uso senza numero (gemini-helium) non si puo' dire piu' vecchio.
+                        // ENGLISH: a model in use with no number (gemini-helium) cannot be called older.
+                        if (nuovo && versioneDi(inUso).length > 0 && confrontaVersioni(versioneDi(nuovo.id), versioneDi(inUso)) > 0) showNotification(t.aiModelNewerAvailable.replace('{a}', nuovo.id), 'info');
                         else if (!elenco.some(m => m.id === inUso)) showNotification(t.aiModelOutsideFreeLine.replace('{a}', inUso), 'info');
                         else diModelloInUso(inUso, false);
                     }
@@ -2106,7 +2108,7 @@ export default function App() {
             const esito = await aggiornaModelloAutomatico(geminiApiKey, aiModel, rotto, ancoraValido);
             if (!ancoraValido()) return;
             tieniElenco(esito.disponibili);
-            if (esito.esito !== 'nonRaggiungibile' && esito.esito !== 'chiaveNonValida' && esito.esito !== 'progettoRifiutato' && esito.esito !== 'creditoFinito' && esito.esito !== 'occupato') segnaControllo();
+            if (esito.esito !== 'nonRaggiungibile' && esito.esito !== 'chiaveNonValida' && esito.esito !== 'progettoRifiutato' && esito.esito !== 'progettoDaVerificare' && esito.esito !== 'creditoFinito' && esito.esito !== 'occupato') segnaControllo();
 
             // ITALIANO: mentre Google rispondeva (da pochi secondi a qualche minuto: elenco e fino a tre prove da 60 s)
             //           l'utente ha scelto a mano un modello preciso, ed e' ancora bloccato: vale
@@ -2178,6 +2180,7 @@ export default function App() {
                 if (esito.esito === 'nonRaggiungibile') showNotification(t.aiModelCheckFailed, 'error');
                 else if (esito.esito === 'chiaveNonValida') showNotification(t.aiModelCheckKeyInvalid, 'error');
                 else if (esito.esito === 'progettoRifiutato') showNotification(t.aiModelCheckProjectRefused, 'error');
+                else if (esito.esito === 'progettoDaVerificare') showNotification(t.aiProjectToVerify, 'error');
                 else if (esito.esito === 'creditoFinito') showNotification(t.aiCreditExhausted, 'error');
                 else if (esito.esito === 'occupato') showNotification(t.aiModelCheckBusy, 'info');
                 else if (esito.esito === 'nessunoValido') showNotification(t.aiModelNoneWorking, 'error');
@@ -2194,8 +2197,9 @@ export default function App() {
             // ENGLISH: ...nor is a refused project, too many requests or Google overloaded: the same
             //          sentences as the automatic round. "Unreachable" stays for the network.
             if (dilloComunque && ancoraValido()) {
-                const { kind, creditoFinito } = classifyGeminiError(err);
+                const { kind, creditoFinito, daVerificare } = classifyGeminiError(err);
                 if (kind === 'invalid_key') showNotification(t.aiModelCheckKeyInvalid, 'error');
+                else if (daVerificare) showNotification(t.aiProjectToVerify, 'error');
                 else if (kind === 'billing_required') showNotification(t.aiModelCheckProjectRefused, 'error');
                 else if (creditoFinito) showNotification(t.aiCreditExhausted, 'error');
                 else if (kind === 'rate_limit' || kind === 'busy') showNotification(t.aiModelCheckBusy, 'info');
@@ -2266,6 +2270,7 @@ export default function App() {
             } else if (r.esito === 'nessunModello') showNotification(t.aiProbeNoneFound, 'error');
             else if (r.esito === 'chiaveNonValida') showNotification(t.aiModelCheckKeyInvalid, 'error');
             else if (r.esito === 'progettoRifiutato') showNotification(t.aiModelCheckProjectRefused, 'error');
+            else if (r.esito === 'progettoDaVerificare') showNotification(t.aiProjectToVerify, 'error');
             else if (r.esito === 'creditoFinito') showNotification(t.aiCreditExhausted, 'error');
             // ITALIANO: una frase sua: quella del controllo del modello prometteva "verra' ripetuto piu'
             //           avanti", ma la prova parte solo dal pulsante e niente la ripete da sola.
@@ -7915,7 +7920,7 @@ export default function App() {
                 return 0;
             }
             console.error('AI tag failed', e);
-            const { kind, quotaGiorno, creditoFinito, progetto } = classifyGeminiError(e);
+            const { kind, quotaGiorno, creditoFinito, progetto, daVerificare } = classifyGeminiError(e);
             if (kind === 'invalid_key') setIsApiKeyDialogOpen(true);
             // ITALIANO: `invalid_key` e' il caso piu' frequente di tutti — la chiave sbagliata o
             //           scaduta — ed era l'unico che cadeva sul messaggio grezzo di Google, sempre
@@ -7927,10 +7932,10 @@ export default function App() {
             //          key dialog): it was simply never used here.
             const friendly = kind === 'invalid_key'
                 ? (t.aiKeyInvalid || 'API key not valid')
-                // ITALIANO: API Gemini spenta o progetto sospeso: non e' la fatturazione (`progetto`).
-                // ENGLISH: Gemini API turned off or project suspended: it is not billing (`progetto`).
+                // ITALIANO: API Gemini spenta, progetto sospeso o da verificare: non e' la fatturazione (`progetto`).
+                // ENGLISH: Gemini API turned off, project suspended or to be verified: it is not billing (`progetto`).
                 : kind === 'billing_required'
-                ? (progetto ? t.aiProjectRefused : (t.aiBillingRequired || 'This model requires billing enabled on your Google Cloud project.'))
+                ? (daVerificare ? t.aiProjectToVerify : progetto ? t.aiProjectRefused : (t.aiBillingRequired || 'This model requires billing enabled on your Google Cloud project.'))
                 : kind === 'rate_limit'
                 ? (creditoFinito ? t.aiCreditExhausted : quotaGiorno ? t.aiDailyQuota : (t.aiRateLimit || 'Rate limit exceeded. Wait a moment or upgrade tier.'))
                 : kind === 'model_unavailable'
@@ -8171,7 +8176,7 @@ export default function App() {
                         // ENGLISH: also with the key changed meanwhile: an "invalid key" from the old one,
                         //          already replaced, does not reopen the key dialog.
                         if (aiCancelRequestedRef.current || chiaveCambiata()) { cancelled = true; break; }
-                        const { kind, message, quotaGiorno, creditoFinito, progetto } = classifyGeminiError(err);
+                        const { kind, message, quotaGiorno, creditoFinito, progetto, daVerificare } = classifyGeminiError(err);
                         console.warn(`[AI] ${i + 1}/${daTaggare.length} ${current.file.name} (attempt ${attempt + 1}): ${kind} — ${message}`);
                         // ITALIANO: tolta mentre la richiesta poi fallita era in volo: saltata, non «non riuscita», e
                         //           nessuna frase parla di lei. Un errore che ferma tutto lo ferma comunque (sotto).
@@ -8193,7 +8198,7 @@ export default function App() {
                         }
                         if (kind === 'billing_required' || kind === 'model_unavailable') {
                             const friendly = kind === 'billing_required'
-                                ? (progetto ? t.aiProjectRefused : (t.aiBillingRequired || 'Model requires billing on your Google Cloud project.'))
+                                ? (daVerificare ? t.aiProjectToVerify : progetto ? t.aiProjectRefused : (t.aiBillingRequired || 'Model requires billing on your Google Cloud project.'))
                                 : (t.aiModelUnavailable || 'Model unavailable for your account.');
                             showNotification(`${t.aiError || 'AI Error'}: ${friendly}`, 'error');
                             // ITALIANO: la riparazione automatica era collegata solo al tagging di
@@ -8442,7 +8447,7 @@ export default function App() {
                 const friendly = result.errorKind === 'invalid_key'
                     ? (result.forseNuova ? t.aiKeyMaybeNew : (t.aiKeyInvalid || 'API Key invalid'))
                     : result.errorKind === 'billing_required'
-                    ? (result.progetto ? t.aiProjectRefused : (t.aiBillingRequired || 'Billing required on your Google Cloud project.'))
+                    ? (result.daVerificare ? t.aiProjectToVerify : result.progetto ? t.aiProjectRefused : (t.aiBillingRequired || 'Billing required on your Google Cloud project.'))
                     : result.errorKind === 'rate_limit'
                     ? (t.aiRateLimit || 'Rate limit (key valid but throttled).')
                     : result.errorKind === 'busy'

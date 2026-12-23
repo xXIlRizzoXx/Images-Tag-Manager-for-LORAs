@@ -90,6 +90,35 @@ console.log('\n--- ultime tre versioni ---');
     dice('le versioni tenute sono tre', 3, S.GENERAZIONI_TENUTE);
 }
 
+console.log('\n--- un modello con un nome al posto del numero (gemini-helium) ---');
+{
+    // ITALIANO: gemini-helium e' stabile e legge le foto, ma non ha un numero: usciva insieme agli alias, e
+    //           non si poteva scegliere in nessun modo. Gli altri nomi senza numero restano fuori.
+    // ENGLISH: gemini-helium is stable and reads photos, but has no number: it went out together with the
+    //          aliases and could not be picked in any way. The other names with no number stay out.
+    const FUORI = ['gemini-flash-latest', 'gemini-pro-latest', 'gemini-latest', 'gemini-exp', 'gemini-omni', 'gemini-flash', 'gemini-pro', 'gemini-omni-1.2-flash', 'gemini-nano-banana-3', 'gemini-decision-2', 'gemini-transcribe-1', 'gemini-live-1', 'gemini-live', 'gemini-embedding-2'];
+    const NUMERATI = ['gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash'];
+    const oggi = [...FUORI, ...NUMERATI, 'gemini-3.5-flash', 'gemini-helium'];
+    dice('c\'e\', in cima, non toglie il posto a una delle tre versioni, e gli altri senza numero no', ['gemini-helium', ...NUMERATI], S.scegliModelliChiave(oggi.map(M)).map(m => m.id));
+    dice('il tetto non lo taglia', true, S.scegliModelliChiave([...Array.from({ length: 70 }, (_, i) => `gemini-4-prova${i}`), 'gemini-helium'].map(M)).some(m => m.id === 'gemini-helium'));
+    const g = google({ modelli: oggi.map(M) });
+    const r = await S.provaTuttiIModelli(CHIAVE, undefined, undefined, 0);
+    dice('viene provato davvero, ed e\' utilizzabile', [true, 'utilizzabile'], [g.chiamate.includes('gemini-helium'), r.modelli.find(m => m.id === 'gemini-helium')?.stato]);
+    dice('resta nell\'esito gia\' salvato', r.modelli.map(m => m.id), S.ultimeGenerazioni(JSON.parse(JSON.stringify(r.modelli))).map(m => m.id));
+    dice('una voce salvata rovinata non manda in errore', ['gemini-helium'], S.ultimeGenerazioni([{ id: 5 }, { id: 'gemini-helium' }, {}]).map(m => m.id));
+    dice('la scelta automatica non cambia: resta la linea Flash', ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash'], S.scegliCandidati(oggi.map(M)).map(m => m.id));
+}
+{
+    // ITALIANO: il programma confronta solo i modelli Flash: le frasi non parlano di tutta la linea gratuita,
+    //           dove oggi ci sono modelli piu' recenti.
+    // ENGLISH: the app only compares the Flash models: the sentences do not speak of the whole free line,
+    //          which today has newer models.
+    const c = await esbuild.build({ entryPoints: [path.join(radice, 'src/constants.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent' });
+    const lingue = (await import('data:text/javascript;base64,' + Buffer.from(c.outputFiles[0].text).toString('base64'))).translations;
+    const mancano = ['it', 'en', 'fr', 'es', 'de', 'zh', 'ja', 'pt', 'ru'].flatMap(l => ['aiModelUpToDate', 'aiModelAutoHint', 'aiModelNewerAvailable', 'aiModelOutsideFreeLine', 'aiModelNoneWorking'].filter(k => !/Flash/.test(lingue[l][k])).map(k => l + '.' + k));
+    dice('le frasi sul controllo nominano Flash in nove lingue', [], mancano);
+}
+
 console.log('\n--- il tetto dopo l\'ordine ---');
 {
     // ITALIANO: 70 modelli vecchi PRIMA dei nuovi nell'ordine di Google: i nuovi devono restare.
