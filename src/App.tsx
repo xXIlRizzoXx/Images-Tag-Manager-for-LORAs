@@ -58,6 +58,7 @@ import { scanDirectoryHandle, fileDiMac } from './utils/folderScan';
 import { eFileImmagine } from './utils/imageFile';
 import { fileDiAdesso } from './utils/freshFile';
 import { fotoGiaAperte } from './utils/alreadyOpen';
+import { bulkPanelDaRidurre } from './utils/bulkPanel';
 import { flagUri, flagUriForLang } from './utils/flags';
 import { translateTag, translateCategory } from './utils/tagTranslation';
 import { TagFileEditor } from './components/TagFileEditor';
@@ -464,6 +465,18 @@ export default function App() {
     // ENGLISH: the bulk panel's "Type a tag to add..." box: Confirm also takes the text left there
     //          without Enter (see applyBulkTags).
     const bulkAddInputRef = useRef<HTMLInputElement>(null);
+    // ITALIANO: il pannello in blocco ridotto alla sola riga del titolo. Si decide quando comincia una scelta (vedi
+    //           bulkPanelDaRidurre); da li' in poi comanda il pulsante accanto alla X. Il resto del pannello si
+    //           nasconde senza toglierlo: la scelta, i tag preparati e il testo gia' scritto restano.
+    // ENGLISH: the bulk panel reduced to its title row. It is decided when a selection starts (see
+    //          bulkPanelDaRidurre); from then on the button next to the X is in charge. The rest of the panel is
+    //          hidden, not removed: the selection, the staged tags and the text already typed stay.
+    const [bulkPanelRidotto, setBulkPanelRidotto] = useState(false);
+    const zonaFotoRef = useRef<HTMLDivElement>(null);
+    const sceltaInBlocco = selectedForBulk.length > 0;
+    useLayoutEffect(() => {
+        if (sceltaInBlocco && zonaFotoRef.current) setBulkPanelRidotto(bulkPanelDaRidurre(zonaFotoRef.current.clientHeight, window.innerHeight));
+    }, [sceltaInBlocco]);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isTrashOpen, setIsTrashOpen] = useState(false);
     // ITALIANO: acceso mentre lo svuotamento sta spostando i file: spegne "Ripristina tutte" e
@@ -10074,15 +10087,16 @@ export default function App() {
                         </div>
                     </div>
 
-                    <div className="flex-1 flex flex-row overflow-hidden relative">
+                    <div ref={zonaFotoRef} className="flex-1 flex flex-row overflow-hidden relative">
                         <div className={`p-4 md:p-6 ${isDarkMode ? 'bg-black/20' : 'bg-gray-200/40'} flex-1 overflow-y-auto min-h-0 relative`}>
                             {images.length === 0 ? <div className={`flex flex-col items-center justify-center h-full ${isDarkMode ? 'opacity-60' : 'opacity-100'}`}><ImageIcon size={64} className={`${isDarkMode ? 'text-gray-600' : 'text-gray-400'} mb-4`} /><p className={`text-lg font-bold ${isDarkMode ? 'text-gray-400' : 'text-gray-700'}`}>{t.noImagesTitle}</p><p className={`text-sm ${isDarkMode ? 'text-gray-500' : 'text-gray-600'} mt-2 font-bold`}>{t.noImagesDesc}</p></div> :
                             // ITALIANO: col pannello di selezione aperto lascio SOTTO (pb-[52vh]) spazio per scorrere
                             //           TUTTE le card sopra il pannello: prima le ultime restavano coperte e non si
-                            //           riusciva a scrivere/toccare i loro tag.
+                            //           riusciva a scrivere/toccare i loro tag. Ridotto, basta molto meno (pb-20).
                             // ENGLISH: with the selection panel open I leave space BELOW (pb-[52vh]) to scroll ALL
-                            //          cards above the panel: the last ones used to stay covered and unusable.
-                            <div className={`grid gap-4 md:gap-6 transition-all duration-300 items-start relative z-0 ${selectedForBulk.length > 0 ? 'pb-[52vh]' : 'pb-2'}`} style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${imageWidth}px, 1fr))`, ['--card-h' as any]: viewMode === 'square' ? `${imageWidth + 180}px` : '320px' }}>
+                            //          cards above the panel: the last ones used to stay covered and unusable. When it is
+                            //          reduced much less is enough (pb-20).
+                            <div className={`grid gap-4 md:gap-6 transition-all duration-300 items-start relative z-0 ${selectedForBulk.length === 0 ? 'pb-2' : bulkPanelRidotto ? 'pb-20' : 'pb-[52vh]'}`} style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${imageWidth}px, 1fr))`, ['--card-h' as any]: viewMode === 'square' ? `${imageWidth + 180}px` : '320px' }}>
                                 {displayedImages.map((img) => (
                                     <GalleryCard
                                         key={img.id}
@@ -10116,9 +10130,18 @@ export default function App() {
                     </div>
 
                     {selectedForBulk.length > 0 && (
-                        <div className={`absolute bottom-6 left-0 right-0 mx-auto w-[95%] max-w-6xl backdrop-blur-xl border p-4 z-[150] shadow-2xl animate-in slide-in-from-bottom-12 flex flex-col gap-3 max-h-[46vh] rounded-2xl ring-1 ring-black/5 ${isDarkMode ? 'bg-gray-900/95 border-gray-700' : 'bg-white/95 border-gray-200'}`}>
+                        <div className={`absolute ${bulkPanelRidotto ? 'bottom-2 max-w-lg p-2' : 'bottom-6 max-w-6xl p-4'} left-0 right-0 mx-auto w-[95%] backdrop-blur-xl border z-[150] shadow-2xl animate-in slide-in-from-bottom-12 flex flex-col gap-3 max-h-[46vh] rounded-2xl ring-1 ring-black/5 ${isDarkMode ? 'bg-gray-900/95 border-gray-700' : 'bg-white/95 border-gray-200'}`}>
                             <div className="w-full flex flex-col gap-3 h-full min-h-0">
-                                <div className="flex justify-between items-center shrink-0"><div className="flex items-center gap-3"><div className={`p-1.5 rounded-lg ${isDarkMode ? 'bg-indigo-900/50 text-indigo-400' : 'bg-indigo-100 text-indigo-600'}`}><Grid3X3 size={18} /></div><div><h3 className={`text-sm font-bold leading-tight ${isDarkMode ? 'text-gray-200' : 'text-gray-800'}`}>{t.bulkPanelTitle.replace('{n}', String(selectedForBulk.length))}</h3></div></div><button onClick={() => { setSelectedForBulk([]); setStagedBulkTags([]); }} className={`p-1.5 rounded-full border hover:bg-red-500 hover:border-red-500 hover:text-white transition-all shadow-sm shrink-0 ${isDarkMode ? 'border-gray-600 text-gray-400' : 'border-gray-300 text-gray-500'}`}><X size={14} /></button></div>
+                                <div className="flex justify-between items-center gap-3 shrink-0"><div className="flex items-center gap-3 min-w-0"><div className={`p-1.5 rounded-lg ${isDarkMode ? 'bg-indigo-900/50 text-indigo-400' : 'bg-indigo-100 text-indigo-600'}`}><Grid3X3 size={18} /></div><div><h3 className={`text-sm font-bold leading-tight ${isDarkMode ? 'text-gray-200' : 'text-gray-800'}`}>{t.bulkPanelTitle.replace('{n}', String(selectedForBulk.length))}</h3></div></div><div className="flex items-center gap-2 shrink-0">
+                                    {/* ITALIANO: ridotto, il pulsante dice a parole cosa fa e quanti tag aspettano Conferma. */}
+                                    {/* ENGLISH: when reduced, the button says in words what it does and how many tags await Confirm. */}
+                                    <button onClick={() => setBulkPanelRidotto(prev => !prev)} title={bulkPanelRidotto ? t.bulkPanelOpen : t.bulkPanelReduce} aria-label={bulkPanelRidotto ? t.bulkPanelOpen : t.bulkPanelReduce} aria-expanded={!bulkPanelRidotto} className={`rounded-full border transition-all shadow-sm shrink-0 flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${bulkPanelRidotto ? 'px-3 py-1 bg-indigo-600 border-indigo-600 hover:bg-indigo-500 text-white' : `p-1.5 hover:bg-indigo-500 hover:border-indigo-500 hover:text-white ${isDarkMode ? 'border-gray-600 text-gray-400' : 'border-gray-300 text-gray-500'}`}`}>
+                                        {bulkPanelRidotto ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                        {bulkPanelRidotto && <span>{t.bulkPanelOpen}</span>}
+                                        {bulkPanelRidotto && stagedBulkTags.length > 0 && <span className="flex items-center gap-0.5"><Check size={12} strokeWidth={3} />{stagedBulkTags.length}</span>}
+                                    </button>
+                                    <button onClick={() => { setSelectedForBulk([]); setStagedBulkTags([]); }} className={`p-1.5 rounded-full border hover:bg-red-500 hover:border-red-500 hover:text-white transition-all shadow-sm shrink-0 ${isDarkMode ? 'border-gray-600 text-gray-400' : 'border-gray-300 text-gray-500'}`}><X size={14} /></button></div></div>
+                                <div className={bulkPanelRidotto ? 'hidden' : 'contents'}>
                                 {hiddenSelectedCount > 0 && (
                                     <div className={`shrink-0 flex items-start gap-2 px-3 py-2 rounded-lg border text-xs leading-snug ${isDarkMode ? 'bg-amber-900/30 border-amber-700/60 text-amber-200' : 'bg-amber-50 border-amber-300 text-amber-800'}`}>
                                         <AlertTriangle size={14} className="shrink-0 mt-0.5" />
@@ -10259,6 +10282,7 @@ export default function App() {
                                         </button>
                                     </div>
                                 )}
+                                </div>
                             </div>
                         </div>
                     )}
