@@ -17,9 +17,9 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { stripImageMetadata, METADATI_NON_PULIBILI } from '../utils/imageMetadata';
 import { fileDiAdesso, type FotoConCartella } from '../utils/freshFile';
 import { eFileImmagine } from '../utils/imageFile';
+import { TXT_TAG_MAX_CHARS } from '../utils/sidecarTags';
 
 const CUSTOM_PROMPT_MAX_LENGTH = 500;
-const TAG_MAX_LENGTH = 60;
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 90_000;
 const VERIFY_TIMEOUT_MS = 30_000;
@@ -179,7 +179,13 @@ const validateAndCleanTags = (raw: unknown, maxTags: number): string[] => {
         //          tags shown as a single pill, the dedupe cannot see them and the tag limit
         //          counts elements instead of tags.
         for (const pezzo of item.split(/[,\n\r]+/)) {
-            const cleaned = pezzo.toLowerCase().trim().slice(0, TAG_MAX_LENGTH);
+            // ITALIANO: lo stesso tetto dei .txt: con 60 caratteri una frase finiva monca nel dataset
+            //           senza avviso. Il secondo trim toglie lo spazio che il taglio puo' lasciare in
+            //           coda: dopo la riapertura lo stesso tag contava come nuovo.
+            // ENGLISH: the same cap as the .txt files: with 60 characters a sentence reached the
+            //          dataset cut off with no notice. The second trim removes the space the cut may
+            //          leave at the end: after reopening, the same tag counted as new.
+            const cleaned = pezzo.toLowerCase().trim().slice(0, TXT_TAG_MAX_CHARS).trim();
             if (!cleaned) continue;
             if (seen.has(cleaned)) continue;
             seen.add(cleaned);
