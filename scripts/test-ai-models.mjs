@@ -327,6 +327,35 @@ dice('la rete assente resta sconosciuta', 'unknown', S.classifyGeminiError(ERR.r
     googleCon({ modelli, generate: async () => { throw VERI.sovraccarico(); } });
     e = await S.aggiornaModelloAutomatico(CHIAVE, 'gemini-3.6-flash', true);
     dice('riparazione con tutti sovraccarichi: occupato, NON "Google non raggiungibile"', ['occupato', 'gemini-3.6-flash', false], [e.esito, e.modello, e.cambiato]);
+
+    // ITALIANO: la quota gratuita e' PER MODELLO (PerProjectPerModel): in una riparazione un 429 sul
+    //           piu' recente non ferma il giro, come il 503. Prima si restava sul modello morto.
+    // ENGLISH: the free quota is PER MODEL (PerProjectPerModel): in a repair a 429 on the newest one
+    //          does not stop the round, like the 503. Before, the dead model stayed in use.
+    const provati = (g) => g.chiamate.filter(x => x.startsWith('generate:')).map(x => x.slice(9));
+    const primo = (err) => async (_k, p) => { if (p.model === 'gemini-3.8-flash') throw err(); return { text: '["ok"]' }; };
+    for (const [nome, err] of [['quota del giorno finita', VERI.frettaGiorno], ['limite al minuto', VERI.fretta]]) {
+        googleCon({ modelli, generate: primo(err) });
+        e = await S.aggiornaModelloAutomatico(CHIAVE, 'gemini-3.5-flash', true);
+        dice(`riparazione, ${nome} sul piu recente: si passa al successivo che funziona`, ['riparato', 'gemini-3.7-flash', true], [e.esito, e.modello, e.cambiato]);
+        g = googleCon({ modelli, generate: primo(err) });
+        e = await S.aggiornaModelloAutomatico(CHIAVE, 'gemini-3.5-flash');
+        dice(`controllo normale, ${nome} sul piu recente: si resta, con una prova sola`, ['occupato', 'gemini-3.5-flash', false, ['gemini-3.8-flash']], [e.esito, e.modello, e.cambiato, provati(g)]);
+        g = googleCon({ modelli, generate: async () => { throw err(); } });
+        e = await S.aggiornaModelloAutomatico(CHIAVE, 'gemini-3.5-flash', true);
+        dice(`riparazione, ${nome} su tutti: occupato, dopo averli provati tutti`, ['occupato', 'gemini-3.5-flash', false, modelli.map(m => m.displayName)], [e.esito, e.modello, e.cambiato, provati(g)]);
+    }
+    googleCon({ modelli, generate: async (_k, p) => { throw p.model === 'gemini-3.8-flash' ? VERI.frettaGiorno() : VERI.chiuso(); } });
+    e = await S.aggiornaModelloAutomatico(CHIAVE, 'gemini-3.5-flash', true);
+    dice('riparazione, quota finita sul primo e gli altri chiusi: occupato, NON nessunoValido', ['occupato', 'gemini-3.5-flash', false], [e.esito, e.modello, e.cambiato]);
+    // ITALIANO: credito, chiave e progetto valgono per TUTTI i modelli: qui ci si ferma alla prima prova.
+    // ENGLISH: credit, key and project hold for EVERY model: here the round stops at the first probe.
+    const credito = () => apiErrore(429, { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Your prepayment credits are depleted. Please go to AI Studio to manage your project and billing.' });
+    for (const [atteso, err] of [['creditoFinito', credito], ['chiaveNonValida', VERI.chiave], ['progettoRifiutato', VERI.servizioSpento]]) {
+        g = googleCon({ modelli, generate: primo(err) });
+        e = await S.aggiornaModelloAutomatico(CHIAVE, 'gemini-3.5-flash', true);
+        dice(`riparazione, ${atteso} sul primo: ci si ferma subito`, [atteso, 'gemini-3.5-flash', ['gemini-3.8-flash']], [e.esito, e.modello, provati(g)]);
+    }
 }
 
 console.log('\n--- nella tendina solo modelli sensati, e il "gratis" solo dove lo e davvero ---');

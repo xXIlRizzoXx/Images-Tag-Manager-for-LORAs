@@ -566,7 +566,8 @@ export const verifyGeminiApiKey = async (apiKey: string): Promise<{ ok: boolean;
       senza averlo controllato.
    4. UN LIMITE DI FREQUENZA NON DICE NIENTE SUL MODELLO. Se la prova torna "troppe richieste",
       il modello esiste eccome: siamo solo di corsa. Trattarlo come uno scarto farebbe scendere
-      il programma di versione al primo momento di traffico.
+      il programma di versione al primo momento di traffico. Se pero' il modello in uso e' gia'
+      morto (riparazione) si prova il candidato dopo: la quota e' per modello.
 
    Se qualunque cosa non torna - rete assente, risposta di forma inattesa, nessun candidato che
    passi la prova - NON si cambia niente e resta il modello di adesso. Meglio fermi che spostati
@@ -590,7 +591,8 @@ export const verifyGeminiApiKey = async (apiKey: string): Promise<{ ok: boolean;
       hoping would be declaring success without checking, all over again.
    4. A RATE LIMIT SAYS NOTHING ABOUT THE MODEL. If the probe comes back "too many requests",
       the model exists just fine - we are simply going too fast. Treating that as a rejection
-      would downgrade the program at the first busy moment.
+      would downgrade the program at the first busy moment. If the model in use is already dead
+      though (a repair), the next candidate is tried: the quota is per model.
 
    If anything does not add up - no network, an unexpected response shape, no candidate passing
    the probe - NOTHING changes and the current model stays. Better still than moved onto
@@ -847,24 +849,26 @@ export const aggiornaModelloAutomatico = async (
     // ENGLISH: already on the newest one and working: not a single call is spent.
     if (!rotto && candidati[0].id === attuale) return { ...fermo('invariato', candidati), disponibili: candidati };
 
-    let sovraccarico = false;
+    let occupato = false;
     for (const c of candidati.slice(0, PROVE_MAX)) {
         if (continua && !continua()) return { ...fermo('invariato', candidati), disponibili: candidati };
         const esito = await provaModello(apiKey, c.id);
         // ITALIANO: non si sa niente del modello: ci si ferma dove si e', dicendo il perche'.
         // ENGLISH: nothing is known about the model: stay put, and say why.
-        if (esito === 'occupato' || esito === 'creditoFinito' || esito === 'chiaveNonValida' || esito === 'progettoRifiutato' || esito === 'progettoDaVerificare') return { ...fermo(esito, candidati), disponibili: candidati };
-        // ITALIANO: un modello sovraccarico. Nel controllo normale si resta dove si e' (niente
-        //           discesa). In una RIPARAZIONE invece il modello di adesso e' gia' morto: restare
-        //           vuol dire restare rotti, quindi si prova il candidato dopo. Se nessuno passa,
-        //           il motivo e' "Google occupato", non "Google non raggiungibile".
-        // ENGLISH: an overloaded model. In the routine check we stay put (no downgrade). In a
-        //          REPAIR instead the current model is already dead: staying means staying broken,
-        //          so the next candidate is tried. If none passes, the reason is "Google busy",
-        //          not "Google unreachable".
-        if (esito === 'sovraccarico') {
+        if (esito === 'creditoFinito' || esito === 'chiaveNonValida' || esito === 'progettoRifiutato' || esito === 'progettoDaVerificare') return { ...fermo(esito, candidati), disponibili: candidati };
+        // ITALIANO: un modello sovraccarico, o con la sua quota finita (Google la conta per
+        //           modello). Nel controllo normale si resta dove si e' (niente discesa). In una
+        //           RIPARAZIONE invece il modello di adesso e' gia' morto: restare vuol dire
+        //           restare rotti, quindi si prova il candidato dopo. Se nessuno passa, il
+        //           motivo e' "Google occupato", non "Google non raggiungibile".
+        // ENGLISH: an overloaded model, or one whose own quota is used up (Google counts it per
+        //          model). In the routine check we stay put (no downgrade). In a REPAIR instead the
+        //          current model is already dead: staying means staying broken, so the next
+        //          candidate is tried. If none passes, the reason is "Google busy", not "Google
+        //          unreachable".
+        if (esito === 'sovraccarico' || esito === 'occupato') {
             if (!rotto) return { ...fermo('occupato', candidati), disponibili: candidati };
-            sovraccarico = true;
+            occupato = true;
             continue;
         }
         if (esito === 'incerto') return { ...fermo('nonRaggiungibile', candidati), disponibili: candidati };
@@ -878,7 +882,7 @@ export const aggiornaModelloAutomatico = async (
             disponibili: candidati,
         };
     }
-    return { ...fermo(sovraccarico ? 'occupato' : 'nessunoValido', candidati), disponibili: candidati };
+    return { ...fermo(occupato ? 'occupato' : 'nessunoValido', candidati), disponibili: candidati };
 };
 
 /* ITALIANO: TUTTI I MODELLI DELLA CHIAVE, PROVATI UNO PER UNO
