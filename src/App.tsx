@@ -1957,6 +1957,18 @@ export default function App() {
             try { localStorage.setItem('aiModelliTrovati', JSON.stringify(elenco)); } catch (_) { }
         };
 
+        // ITALIANO: la frase sul modello in uso che nessuno di piu' recente sostituisce. Se la prova dei modelli l'ha
+        //           dato a pagamento o non adatto, si ripete quello che dice la scheda, non "sei gia' sul piu'
+        //           recente" in verde. `provatoAdesso`: Google ha appena risposto bene, e vale quella prova.
+        // ENGLISH: the sentence on the model in use when nothing newer replaces it. If the test found it paid or
+        //          not suitable, what the card says is repeated, not a green "you are already on the
+        //          newest". `provatoAdesso`: Google has just answered fine, and that test counts.
+        const diModelloInUso = (id: string, provatoAdesso: boolean) => {
+            const stato = provatoAdesso ? undefined : modelliProvati?.find(p => p.id === id)?.stato;
+            if (stato === 'aPagamento') showNotification(t.aiModelPaidWarning, 'info');
+            else if (stato === 'senzaAccesso' || stato === 'nonAdatto') showNotification(t.aiModelNotWorkingWarning, 'info');
+            else showNotification(t.aiModelUpToDate.replace('{a}', id), 'success');
+        };
         try {
             // ITALIANO: modello bloccato e ancora vivo: niente cambi da soli. Si aggiorna solo
             //           l'elenco nella tendina e, se lo si e' chiesto, si dice se ce n'e' uno piu'
@@ -2014,16 +2026,9 @@ export default function App() {
                         // ENGLISH: a model "Test recent models" already ruled out with this key is not announced: the
                         //          dropdown shows it as paid or turned off, and the notice contradicted it.
                         const nuovo = elenco.find(m => !['aPagamento', 'senzaAccesso', 'nonAdatto'].includes(modelliProvati?.find(p => p.id === m.id)?.stato || ''));
-                        const statoInUso = modelliProvati?.find(p => p.id === inUso)?.stato;
                         if (nuovo && confrontaVersioni(versioneDi(nuovo.id), versioneDi(inUso)) > 0) showNotification(t.aiModelNewerAvailable.replace('{a}', nuovo.id), 'info');
                         else if (!elenco.some(m => m.id === inUso)) showNotification(t.aiModelOutsideFreeLine.replace('{a}', inUso), 'info');
-                        // ITALIANO: lo stesso per il modello in uso: se la prova l'ha dato a pagamento o non adatto, si
-                        //           ripete quello che dice la scheda, non "sei gia' sul piu' recente" in verde.
-                        // ENGLISH: the same for the model in use: if the test found it paid or not suitable, what the
-                        //          card says is repeated, not a green "you are already on the newest".
-                        else if (statoInUso === 'aPagamento') showNotification(t.aiModelPaidWarning, 'info');
-                        else if (statoInUso === 'senzaAccesso' || statoInUso === 'nonAdatto') showNotification(t.aiModelNotWorkingWarning, 'info');
-                        else showNotification(t.aiModelUpToDate.replace('{a}', inUso), 'success');
+                        else diModelloInUso(inUso, false);
                     }
                     return;
                 }
@@ -2051,6 +2056,12 @@ export default function App() {
             //          pick. If they went back to Automatic instead, the result stands.
             if (sceltaManualeRef.current !== scelteAllInizio && aiModelloFissatoRef.current) return;
 
+            // ITALIANO: "invariato" arriva anche senza nessuna prova, quando il modello di partenza e' gia' il primo
+            //           dell'elenco (vedi aggiornaModelloAutomatico); in una riparazione la prova c'e' sempre.
+            // ENGLISH: "invariato" also comes with no test at all, when the starting model is already the first in the
+            //          list (see aggiornaModelloAutomatico); in a repair the test is always there.
+            const provatoAdesso = rotto || esito.disponibili[0]?.id !== esito.modello || esito.cambiato;
+
             // ITALIANO: ...e se e' tornato su Automatico, il modello in uso e' quello scelto a mano
             //           (ultimaSceltaRef), non quello da cui il controllo e' partito. Prima si
             //           applicava solo un risultato "cambiato" rispetto alla partenza: partendo gia'
@@ -2073,7 +2084,7 @@ export default function App() {
                     setAiModelloFissato(false);
                     showNotification(t.aiModelSwitched.replace('{da}', ultimaSceltaRef.current).replace('{a}', esito.modello), 'info');
                 } else if (dilloComunque) {
-                    showNotification(t.aiModelUpToDate.replace('{a}', esito.modello), 'success');
+                    diModelloInUso(esito.modello, provatoAdesso);
                 }
                 return;
             }
@@ -2104,7 +2115,7 @@ export default function App() {
                 else if (esito.esito === 'creditoFinito') showNotification(t.aiCreditExhausted, 'error');
                 else if (esito.esito === 'occupato') showNotification(t.aiModelCheckBusy, 'info');
                 else if (esito.esito === 'nessunoValido') showNotification(t.aiModelNoneWorking, 'error');
-                else showNotification(t.aiModelUpToDate.replace('{a}', esito.modello), 'success');
+                else diModelloInUso(esito.modello, provatoAdesso);
             }
         } catch (err) {
             console.warn('[AI] Controllo del modello non riuscito:', err);
@@ -2246,12 +2257,12 @@ export default function App() {
     //          AI's change is not in originalTags yet. Ctrl+Z, instead, does not change it.
     const mcpCambiateRef = useRef<Map<string, ModificaAi & { originali: unknown }>>(new Map());
     // ITALIANO: l'avviso "foto cambiate dall'AI, non ancora salvate", dopo ogni modifica e di nuovo a
-    //           fine lavoro. Si contano le foto cambiate dall'AI ancora da salvare (salvate, chiuse o
-    //           nel cestino escono), ognuna una volta. L'avviso non copre un errore ancora a schermo
+    //           fine lavoro. Si contano le foto cambiate dall'AI ancora da salvare (non quelle salvate,
+    //           chiuse o nel cestino), ognuna una volta. L'avviso non copre un errore ancora a schermo
     //           (per esempio quello di "Salva Modifiche"): arriva alla chiamata dopo.
     // ENGLISH: the "photos changed by the AI, not saved yet" notice, after every change and again at
     //          the end of the work. The photos changed by the AI that still need saving are counted
-    //          (saved, closed or trashed ones leave), each once. The notice does not cover an error
+    //          (not the saved, closed or trashed ones), each once. The notice does not cover an error
     //          still on screen (for example the "Save Changes" one): it comes with the next call.
     const mcpAvvisoRef = useRef<() => void>(() => { });
     mcpAvvisoRef.current = () => {
@@ -2259,7 +2270,11 @@ export default function App() {
         const presente = (m: ModificaAi) => m.messi.length > 0 || m.tolti.length > 0 || m.davanti.length > 0;
         const rimaste = [...mcpCambiateRef.current].filter(([id, voce]) => {
             const img = vive.get(id);
-            if (!img || img.isTrashed) return false;
+            // ITALIANO: chiusa o nel cestino: non si conta (vedi `ancora`), ma la voce resta, perche' Ripristina
+            //           o Ctrl+Z possono rimetterla con la modifica dell'AI ancora da salvare.
+            // ENGLISH: closed or in the trash: not counted (see `ancora`), but the entry stays, because Restore
+            //          or Ctrl+Z may bring it back with the AI's change still to save.
+            if (!img || img.isTrashed) return true;
             if (img.originalTags === voce.originali) return true;
             // ITALIANO: originalTags e' nuovo: la foto resta solo se un tag aggiunto dall'AI c'e' ancora
             //           e non e' in originalTags, o uno tolto dall'AI manca ancora ed e' in originalTags.
@@ -2273,7 +2288,10 @@ export default function App() {
         //           ritocchi a mano) non si conta; la voce resta, perche' Ctrl+Shift+Z puo' rimettere la modifica.
         // ENGLISH: a photo whose AI change Ctrl+Z removed (equal to its .txt, or unsaved only because of retouches
         //          by hand) is not counted; its entry stays, because Ctrl+Shift+Z may put the change back.
-        const ancora = rimaste.filter(([id, voce]) => fotoDaSalvare(vive.get(id), globalTriggersRef.current) && presente(modificaAiRimasta(voce, vive.get(id).tags))).map(([id]) => id);
+        const ancora = rimaste.filter(([id, voce]) => {
+            const img = vive.get(id);
+            return !!img && !img.isTrashed && fotoDaSalvare(img, globalTriggersRef.current) && presente(modificaAiRimasta(voce, img.tags));
+        }).map(([id]) => id);
         if (ancora.length > 0) {
             const message = ancora.length === 1 ? t.mcpEditedNoticeOne : t.mcpEditedNotice.replace('{n}', String(ancora.length));
             setToast(prev => (prev.show && prev.type === 'error' ? prev : { show: true, message, type: 'info', id: Date.now() }));
@@ -3320,6 +3338,14 @@ export default function App() {
             //          It used to go regardless: with the image locked the photo stayed in the app's
             //          trash ("Not removed: 1") but its .txt had already left the disk, and after a
             //          restore Save found nothing to rewrite. The pair stays together.
+            // ITALIANO: il .txt serve a un'altra foto? Si chiede anche PRIMA, senza aspettare la risposta: se il
+            //           progetto si chiude mentre l'immagine si sposta, dopo gli elenchi sono vuoti e la
+            //           risposta sarebbe sempre no, con la gemella ancora sul disco.
+            // ENGLISH: does another photo need the .txt? It is asked BEFORE too, without waiting for the answer: if
+            //          the project closes while the image is moving, the lists are empty afterwards and the
+            //          answer would always be no, with the twin still on disk.
+            const progetto = progettoGenRef.current;
+            const servivaPrima = txtUsatoDaAltre(img, giaTolte);
             const resImg = await api.trashFiles([imgPath]);
             // ITALIANO: 'rifiutato' vuol dire che il Cestino di Windows non e' applicabile a questo
             //           file (cartella di rete, chiavetta, scheda SD, o estensione fuori elenco).
@@ -3346,7 +3372,7 @@ export default function App() {
                 //           foto. Senza, un .txt mai esistito (trashed 0) sembrava uno rimasto qui.
                 // ENGLISH: `condiviso` says WHY the .txt did not leave: it stayed for another photo.
                 //          Without it, a .txt that never existed (trashed 0) looked like one kept here.
-                if (await txtUsatoDaAltre(img, giaTolte)) {
+                if ((progetto !== progettoGenRef.current && await servivaPrima) || await txtUsatoDaAltre(img, giaTolte)) {
                     if (spostati) { spostati.txt = false; spostati.condiviso = true; }
                     return 'trashed';
                 }
@@ -3393,6 +3419,10 @@ export default function App() {
             // ENGLISH: the photo's REAL name, as it is in the folder, and the .txt the import pairs
             //          with it (sidecarTagFileName). With the "cleaned" name, "photo..v2.png" became
             //          "photo.v2.png": ANOTHER photo, if there was one, deleted for good in its place.
+            // ITALIANO: la domanda sul .txt fatta anche prima, come in deleteImageFiles (progetto chiuso a meta').
+            // ENGLISH: the question about the .txt asked before too, as in deleteImageFiles (project closed midway).
+            const progetto = progettoGenRef.current;
+            const servivaPrima = txtUsatoDaAltre(img, giaTolte);
             try { await folder.removeEntry(img.file.name); }
             catch (err: any) {
                 if (!err || err.name !== 'NotFoundError') throw err;
@@ -3401,7 +3431,7 @@ export default function App() {
             }
             // ITALIANO: il .txt in comune con un'altra foto del progetto resta (vedi txtUsatoDaAltre).
             // ENGLISH: a .txt shared with another photo of the project stays (see txtUsatoDaAltre).
-            if (await txtUsatoDaAltre(img, giaTolte)) return esito;
+            if ((progetto !== progettoGenRef.current && await servivaPrima) || await txtUsatoDaAltre(img, giaTolte)) return esito;
             try { await folder.removeEntry(sidecarTagFileName(img.file.name)); } catch (_) { /* il .txt puo' non esserci */ }
             return esito;
         } catch (err) {
@@ -4173,6 +4203,18 @@ export default function App() {
     };
 
     const chiediEliminazioneDefinitiva = (imgs: any[], prima: { done: number; failed: number; senzaCestino?: number; sparite?: number } = { done: 0, failed: 0 }) => {
+        // ITALIANO: arriva dopo un'attesa: se intanto l'utente ha davanti un'altra conferma (Reset, Chiudi
+        //           progetto, «Sovrascrivere?») o la finestra a tre scelte, non le si mette al posto ne' sotto:
+        //           il suo tasto rosso avrebbe cancellato per sempre senza che nessuno l'avesse letto. Le foto
+        //           restano nel cestino dell'app, l'avviso lo dice, e «Svuota cestino» si puo' ripetere.
+        // ENGLISH: it comes after a wait: if the user meanwhile has another confirmation in front (Reset, Close
+        //          project, "Overwrite?") or the three-choice dialog, it does not take its place or go under it:
+        //          its red button would have deleted for good with nobody having read it. The photos stay in the
+        //          app's trash, the notice says so, and "Empty trash" can be repeated.
+        if (confirmDialogRef.current.isOpen || saveCloseDialogRef.current.isOpen) {
+            showNotification(fraseCestinoWindows({ ...prima, failed: prima.failed + imgs.length }), 'error');
+            return;
+        }
         setConfirmDialog({
             isOpen: true,
             title: t.deleteForGood,
@@ -4455,12 +4497,12 @@ export default function App() {
                     if (b && typeof b.lotto === 'string' && lottiInMemoria.has(b.lotto)) b = null;
                     const vive = new Map(imagesRef.current.map((img: any) => [String(img.id), img]));
                     const triggerAdesso = globalTriggersRef.current;
-                    const daRimettere = new Map<string, { prima: string[]; tags: string[] }>();
+                    const daRimettere = new Map<string, { prima: string[]; tags: string[]; da: string }>();
                     if (b) for (const v of conVoce) {
                         const img = vive.get(v.id);
                         if (!img || !Object.prototype.hasOwnProperty.call(b.voci, v.chiave)) continue;
                         const ripresi = ripresiSuFotoAperta(b.voci[v.chiave], img, triggerAdesso);
-                        if (ripresi) daRimettere.set(v.id, { prima: img.tags, tags: ripresi });
+                        if (ripresi) daRimettere.set(v.id, { prima: img.tags, tags: ripresi, da: String(b.voci[v.chiave].da || '') });
                     }
                     // ITALIANO: il riepilogo si riapre solo con un numero diverso ma non zero. Con zero (le foto hanno tutte
                     //           modifiche loro, o la sorgente non si legge) si riapriva senza la casella: la sorgente restava e ogni
@@ -4493,9 +4535,15 @@ export default function App() {
                             if (senza === null) localStorage.removeItem('tagBackup');
                             else if (senza !== grezzo) localStorage.setItem('tagBackup', senza);
                         } catch (_) { /* ignore */ }
+                        // ITALIANO: scartate: escono anche dalle altre sorgenti con la stessa modifica (vedi `da` in tagBackup.ts).
+                        // ENGLISH: discarded: they leave the other sources with the same edit too (see `da` in tagBackup.ts).
+                        if (recuperaBackup === false) for (const f of doppi.keys()) for (const k of [chiaveQui(f), fogliaQui(f)]) {
+                            const v = Object.prototype.hasOwnProperty.call(b.voci, k) ? b.voci[k] : null;
+                            if (v && v.da) lottiSessioneRef.current.add(String(v.da));
+                        }
                     }
                     if (recuperaBackup !== false && daRimettere.size > 0) {
-                        setImages(prev => prev.map(p => { const r = daRimettere.get(String(p.id)); return r && p.tags === r.prima ? { ...p, tags: r.tags } : p; }));
+                        setImages(prev => prev.map(p => { const r = daRimettere.get(String(p.id)); return r && p.tags === r.prima ? { ...p, tags: r.tags, ...(r.da ? { origineCopia: r.da } : {}) } : p; }));
                         showNotification(t.importRestoredFromBackup.replace('{n}', String(daRimettere.size)) + ' · ' + t.importAlreadyOpen.replace('{n}', String(doppi.size)), 'success');
                         return;
                     }
@@ -4591,6 +4639,11 @@ export default function App() {
             //          right one (see below).
             const chiesto = !!(riepilogoAlClic && riepilogoAlClic.recupero);
             let recuperoNuove: { n: number; ts: number | null } | null = null;
+            // ITALIANO: quello che questo import decide della copia di sicurezza, da togliere quando le foto sono entrate
+            //           (vedi `decise` in processImportData).
+            // ENGLISH: what this import decides about the crash backup, to be removed once the photos are in (see
+            //          `decise` in processImportData).
+            const decise: string[] = [];
             try {
                 const chiaveDi = makeBackupKeyer(d.folderOf, d.relPathOf), fogliaDi = makeBackupKeyer(d.folderOf, null);
                 // ITALIANO: contano anche le voci delle foto gia' aperte altrove: processImportData le rimette
@@ -4636,8 +4689,24 @@ export default function App() {
                 //          trash, stays as it is. Every entry used to count, and the final notice said fewer
                 //          photos than the summary. Same source as processImportData (same keys and fingerprint).
                 const aperteConId = aperteRecupero.filter(v => v.id);
+                const b = recuperoNuove ? backupDellImport(grezzo, importFolder, folderSignature(importFolder, immaginiCon(aperteRecupero).map(f => String(f.name || ''))), chiaviCon(aperteRecupero)) : null;
+                if (b) {
+                    // ITALIANO: il lotto che nasce puo' avere un'altra impronta (la sorgente trovata con le sole foto di questa
+                    //           scelta), e la stessa modifica puo' stare anche sotto la sottocartella: la sorgente vecchia
+                    //           restava, e le modifiche scartate tornavano in un'altra sessione. Con la casella tolta
+                    //           escono le voci di queste foto, da ogni sorgente; altrimenti la sorgente intera, solo se
+                    //           non ha voci di foto che questa scelta non riprende (altre foto, o ancora in arrivo).
+                    // ENGLISH: the batch coming in may have another fingerprint (the source found with this choice's photos
+                    //          alone), and the same edit may sit under the subfolder too: the old source stayed, and the
+                    //          discarded edits came back in another session. With the box unticked the entries of these
+                    //          photos leave, from every source; otherwise the whole source, only when it has no
+                    //          entries of photos this choice does not take back (other photos, or still on their way in).
+                    const scarta = recuperaBackup === false;
+                    const queste = new Set([...chiaviCon(aperteRecupero), ...(scarta ? aperteRecupero.map(v => v.chiave) : [])]);
+                    if (scarta) decise.push(...Object.entries(b.voci).filter(([k, v]) => queste.has(k) && v && v.da).map(([, v]) => String(v.da)));
+                    else if (b.lotto && Object.keys(b.voci).every(k => queste.has(k))) decise.push(b.lotto);
+                }
                 if (recuperoNuove && aperteConId.length > 0) {
-                    const b = backupDellImport(grezzo, importFolder, folderSignature(importFolder, immaginiCon(aperteRecupero).map(f => String(f.name || ''))), chiaviCon(aperteRecupero));
                     const vive = new Map(imagesRef.current.map((img: any) => [String(img.id), img]));
                     const triggerAdesso = globalTriggersRef.current;
                     const saltate = new Set(aperteConId.filter(v => b && Object.prototype.hasOwnProperty.call(b.voci, v.chiave)
@@ -4645,7 +4714,7 @@ export default function App() {
                     const n = recuperoNuove.n - saltate.size;
                     recuperoNuove = n > 0 ? { ...recuperoNuove, n } : null;
                 }
-            } catch (_) { recuperoNuove = null; }
+            } catch (_) { recuperoNuove = null; decise.length = 0; }
             // ITALIANO: il riepilogo al clic contava tutte le foto della cartella, anche quelle gia' aperte
             //           che non riprendono la loro voce: se il numero giusto e' un altro, il riepilogo si
             //           riapre con quello (o senza la casella, se non resta niente) invece di annunciare
@@ -4666,7 +4735,7 @@ export default function App() {
             }
             voce.foto = nuove.map((f: any) => ({ ...descritte.get(f), lotto, cartellaImport: importFolder }));
             await processImportData(nuove, txtFiles, d.handle, d.folderOf, d.relPathOf, d.pathOf, d.cartellaRelOf, doppi.size, lotto, recuperaBackup !== false && !!recuperoNuove, aperteRecupero.map(v => v.nome),
-                aperteImpronta, () => imagesRef.current, recuperaBackup !== false && recuperoNuove ? recuperoNuove.n : 0, aperteRecupero);
+                aperteImpronta, () => imagesRef.current, recuperaBackup !== false && recuperoNuove ? recuperoNuove.n : 0, aperteRecupero, decise);
         } finally {
             importInCorsoRef.current = importInCorsoRef.current.filter(v => v !== voce);
         }
@@ -4674,7 +4743,7 @@ export default function App() {
 
     const processImportData = async (imgFiles: any[], txtFiles: any[], handle: any = null, folderOf: Map<any, any> | null = null, relPathOf: Map<any, string> | null = null, pathOf: Map<any, string> | null = null, cartellaRelOf: Map<any, string> | null = null, giaAperte = 0, lottoDaRiusare = '', recuperaBackup = true, nomiImpronta: string[] = [],
         aperteImpronta: { id: string; nome: string; chiave: string }[] = [], leggiAperte: (() => any[]) | null = null, annunciate = 0,
-        aperteRecupero: { id: string; nome: string; chiave: string }[] = aperteImpronta) => {
+        aperteRecupero: { id: string; nome: string; chiave: string }[] = aperteImpronta, decise: string[] = []) => {
         setImportSummary({ isOpen: false, summary: null, pendingData: null });
         // ITALIANO: la cartella globale serve solo come "cartella corrente" (backup anti-crash,
         //           visualizzatore). NON la azzeriamo se questo import non ne ha una — prima
@@ -4882,6 +4951,7 @@ export default function App() {
                 // ITALIANO: Se il backup anti-crash ha tag diversi dai sidecar, ripristina le modifiche non salvate
                 // ENGLISH: If the crash backup differs from the sidecar tags, restore the unsaved edits
                 let finalTags = orderedTags;
+                let ripresa = false;
                 const chiaveBackup = backupKeyOf(imgFiles[i]);
                 let entry: { tags?: unknown; caption?: unknown } | undefined = undefined;
                 if (backupMap) {
@@ -4905,10 +4975,12 @@ export default function App() {
                 const ripristinati = tagDaRipristinare(entry, orderedTags, originalTags, triggerAttive, txtMtime.get(folderKeyOf(imgFiles[i])), backup ? backup.ts : null, txtNonLetti.has(folderKeyOf(imgFiles[i])));
                 if (ripristinati) {
                     finalTags = ripristinati;
+                    ripresa = true;
                     restoredCount++;
                 } else if (entry && recuperataConLeTrigger(entry, orderedTags, originalTags, triggerAttive, txtMtime.get(folderKeyOf(imgFiles[i])), backup ? backup.ts : null, txtNonLetti.has(folderKeyOf(imgFiles[i])))) {
                     // ITALIANO: la modifica e' gia' a schermo grazie alle trigger attive: niente da cambiare, ma conta.
                     // ENGLISH: the edit is already on screen thanks to the active triggers: nothing to change, but it counts.
+                    ripresa = true;
                     restoredCount++;
                 }
                 const discoImport = [...originalTags];
@@ -4934,6 +5006,9 @@ export default function App() {
                     // ENGLISH: the key under which this photo is stored in the crash backup, and the
                     //          import batch with its folder (one fingerprint per folder).
                     backupKey: chiaveBackup,
+                    // ITALIANO: la modifica del backup che la foto ha ripreso (vedi `da` in tagBackup.ts).
+                    // ENGLISH: the backup's edit the photo took back (see `da` in tagBackup.ts).
+                    ...(ripresa && (entry as any)?.da ? { origineCopia: String((entry as any).da) } : {}),
                     lottoImport,
                     cartellaImport: importFolder,
                     // ITALIANO: le foto della cartella gia' aperte in un altro lotto: contano nell'impronta del backup
@@ -5001,7 +5076,7 @@ export default function App() {
             //          .txt has not changed since the backup. The summary used to announce them, they did not
             //          come back, and they vanished for good when the backup was rewritten. In the same step as
             //          the import.
-            const daRimettere = new Map<string, { prima: string[]; tags: string[] }>();
+            const daRimettere = new Map<string, { prima: string[]; tags: string[]; da: string }>();
             if (backupMap && leggiAperte && aperteRecupero.length > 0) {
                 const chiaveDellId = new Map(aperteRecupero.filter(v => v.id).map(v => [v.id, v.chiave]));
                 for (const img of leggiAperte()) {
@@ -5010,13 +5085,20 @@ export default function App() {
                     // ITALIANO: la stessa regola del conteggio in confermaImport (vedi ripresiSuFotoAperta).
                     // ENGLISH: the same rule as the count in confermaImport (see ripresiSuFotoAperta).
                     const ripresi = ripresiSuFotoAperta(backupMap[chiave], img, triggerAttive);
-                    if (ripresi) daRimettere.set(String(img.id), { prima: img.tags, tags: ripresi });
+                    if (ripresi) daRimettere.set(String(img.id), { prima: img.tags, tags: ripresi, da: String(backupMap[chiave].da || '') });
                 }
                 restoredCount += daRimettere.size;
             }
+            // ITALIANO: le foto entrano: le sorgenti e le voci del backup decise da questo import escono con la prossima
+            //           scrittura, la stessa che mette quelle nuove (vedi sorgentiDaTenere). Prima di qui no: un crollo
+            //           durante le miniature, o un import scartato, perderebbe le modifiche.
+            // ENGLISH: the photos are coming in: the backup's sources and entries this import decided leave with the next
+            //          write, the same one that puts the new ones (see sorgentiDaTenere). Not before: a crash during the
+            //          thumbnails, or a dropped import, would lose the edits.
+            for (const x of decise) lottiSessioneRef.current.add(x);
             setImages(prev => {
                 const combined = [...(daRimettere.size > 0
-                    ? prev.map(p => { const r = daRimettere.get(String(p.id)); return r && p.tags === r.prima ? { ...p, tags: r.tags } : p; })
+                    ? prev.map(p => { const r = daRimettere.get(String(p.id)); return r && p.tags === r.prima ? { ...p, tags: r.tags, ...(r.da ? { origineCopia: r.da } : {}) } : p; })
                     : prev), ...newImages];
                 return combined.sort((a, b) => a.file.name.localeCompare(b.file.name));
             });
@@ -7521,6 +7603,14 @@ export default function App() {
     // ENGLISH: "Close without saving" and Cancel of the three-choice dialog. Cancel also forgets that
     //          the question came from the X: the window stays open.
     const handleDiscardAndClose = () => {
+        // ITALIANO: una conferma rimasta aperta sotto questa finestra (per esempio «Elimina per sempre») parla del
+        //           progetto che si chiude: si chiude con lui (vedi handleSaveAndCloseProject). Restava a schermo e il
+        //           suo tasto non faceva niente. La domanda «Sovrascrivere?» (sopra) aspetta una risposta e resta.
+        // ENGLISH: a confirmation left open under this dialog (for example "Delete for good") is about the project
+        //          being closed: it closes with it (see handleSaveAndCloseProject). It stayed on screen and its button
+        //          did nothing. The "Overwrite?" question (sopra) waits for an answer and stays.
+        const nascosta = confirmDialogRef.current;
+        if (nascosta && nascosta.isOpen && !nascosta.sopra) setConfirmDialog(prev => ({ ...prev, isOpen: false }));
         setSaveCloseDialog({ isOpen: false, isSaving: false });
         closeProjectNow();
         chiudiFinestraSeRichiesto();
@@ -7695,18 +7785,20 @@ export default function App() {
         // ITALIANO: Intervallo minimo tra le richieste in base alla RPM target dell'utente
         // ENGLISH: Minimum interval between requests based on user's target RPM
         const minIntervalMs = Math.max(1000, Math.floor(60000 / Math.max(1, aiRpm)));
-        // ITALIANO: Sleep cancellabile — controlla aiCancelRequestedRef ad intervalli di 200ms
-        // ENGLISH: Cancellable sleep — checks aiCancelRequestedRef every 200ms
-        const cancellableSleep = async (ms: number): Promise<void> => {
-            const step = 200;
-            const end = Date.now() + ms;
-            while (Date.now() < end) {
-                if (aiCancelRequestedRef.current) return;
-                const remaining = end - Date.now();
-                if (remaining <= 0) return;
-                await new Promise(r => setTimeout(r, Math.min(step, remaining)));
-            }
-        };
+        // ITALIANO: Sleep cancellabile — un timer solo, chiuso subito dal segnale di annullamento (chi mette
+        //           aiCancelRequestedRef a true chiama sempre anche abort()). Era una catena di timer da 200ms, e a
+        //           finestra nascosta da piu' di 5 minuti Chromium sveglia le catene una volta al minuto: a 5
+        //           foto al minuto il lotto scendeva a una.
+        // ENGLISH: Cancellable sleep — a single timer, closed at once by the cancel signal (whoever sets
+        //          aiCancelRequestedRef to true always calls abort() too). It was a chain of 200ms timers, and with
+        //          the window hidden for over 5 minutes Chromium wakes chains once a minute: at 5 photos a
+        //          minute the batch dropped to one.
+        const cancellableSleep = (ms: number): Promise<void> => new Promise(resolve => {
+            if (ms <= 0 || aiCancelRequestedRef.current || batchSignal.aborted) { resolve(); return; }
+            const fine = () => { clearTimeout(timer); batchSignal.removeEventListener('abort', fine); resolve(); };
+            const timer = setTimeout(fine, ms);
+            batchSignal.addEventListener('abort', fine);
+        });
         let totalTagsAdded = 0;
         let okCount = 0;
         let errorCount = 0;

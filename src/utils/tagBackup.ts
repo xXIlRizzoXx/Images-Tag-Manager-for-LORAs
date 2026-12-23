@@ -75,7 +75,15 @@ const baseDellaFoto = (img: any): string => improntaTag(txtNonLettoInVigore(img)
 //   closed photo, which Ctrl+Z can bring back, does not leave). The backup reads only the other fields.
 export type FotoChiusa = { id: string; name: string; lotto: string; cartella: string; foto?: unknown };
 
-type VoceBackup = { tags: string[]; base: string };
+// ITALIANO: `da` = la prima voce che ha portato questa modifica (lotto + BACKUP_KEY_SEP + chiave), quando non e'
+//   questa. La stessa modifica puo' stare in piu' sorgenti (la sottocartella e la cartella madre, vedi
+//   costruisciBackup): con `da`, decisa in una esce anche dalle altre. Col solo nome, tag e `base` due
+//   dataset con una «10_a» uguale si sarebbero cancellati a vicenda; il lotto e' casuale per ogni import.
+// ENGLISH: `da` = the first entry that carried this edit (batch + BACKUP_KEY_SEP + key), when it is not this one.
+//   The same edit can sit in several sources (the subfolder and the parent folder, see costruisciBackup):
+//   with `da`, once decided in one it leaves the others too. By name, tags and `base` alone two datasets
+//   with an equal "10_a" would have deleted each other's; the batch is random for every import.
+type VoceBackup = { tags: string[]; base: string; da?: string };
 
 // ITALIANO: una foto della cartella gia' aperta in un ALTRO lotto quando il lotto e' entrato (vedi
 //   aperteImpronta in confermaImport): `id` = la foto aperta ('' se non si conosce), `chiave` = la
@@ -190,9 +198,13 @@ const scaduta = (s: any, ora: number): boolean => typeof s.visto === 'number' &&
 //   next: taken back from the backup, that trigger became a tag of its own and "Save" wrote it over the
 //   real file.
 // ITALIANO: `lottiSessione` = i lotti di import entrati in memoria in questa sessione (vedi
-//   scriviBackupSubito e sorgentiDaTenere); null = nessuno noto, come prima.
+//   scriviBackupSubito e sorgentiDaTenere); null = nessuno noto, come prima. Contiene anche cio' che un
+//   import ha deciso (confermaImport): il lotto di una sorgente vecchia gia' recuperata, che esce intera,
+//   e le voci scartate (lotto + BACKUP_KEY_SEP + chiave, come `da` in VoceBackup), che escono da ogni sorgente.
 // ENGLISH: `lottiSessione` = the import batches that entered memory in this session (see
-//   scriviBackupSubito and sorgentiDaTenere); null = none known, as before.
+//   scriviBackupSubito and sorgentiDaTenere); null = none known, as before. It also holds what an import
+//   decided (confermaImport): the batch of an old source already recovered, which leaves whole, and the
+//   discarded entries (batch + BACKUP_KEY_SEP + key, as `da` in VoceBackup), which leave every source.
 export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, cartellaCorrente: string, precedente: string | null = null, triggers: string[] = [], lottiSessione: Set<string> | null = null): { folder: string; sources: SorgenteBackup[] } | null => {
     const ora = Date.now();
     const lotti = new Map<string, { cartella: string; nomi: string[]; chiavi: Set<string>; data: Record<string, VoceBackup>; voci: number; vivi: number; extra: Map<string, FotoAltrove>; ultimoElenco: unknown }>();
@@ -245,6 +257,11 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         }
     };
     const fotoDellId = new Map<string, any>();
+    // ITALIANO: le modifiche recuperate dal backup (`origineCopia`) che la foto non ha piu' da salvare: salvate, o
+    //           tolte a mano. Finche' sono da salvare restano in ogni sorgente, per un altro crollo.
+    // ENGLISH: the edits recovered from the backup (`origineCopia`) the photo no longer has to save: saved, or
+    //          removed by hand. While still to save they stay in every source, for another crash.
+    const finite = new Set<string>();
     const presenti = new Set<string>();
     const chiaviPresenti = new Set<string>();
     const fotoDellaChiave = new Map<string, any>();
@@ -260,7 +277,7 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         fotoDellId.set(String(img.id), img);
         l.vivi++;
         if (img.isTrashed) continue;
-        if (!fotoDaSalvare(img, triggers)) continue;
+        if (!fotoDaSalvare(img, triggers)) { if (img.origineCopia) finite.add(String(img.origineCopia)); continue; }
         // ITALIANO: chiave cartella+nome assegnata all'import (vedi makeBackupKeyer): due foto
         //           omonime in sottocartelle diverse restano separate.
         // ENGLISH: folder+name key assigned at import (see makeBackupKeyer): two same-named photos
@@ -274,7 +291,7 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         //          the same keys and the same `base`, and one's edits would land on the other.
         const chiave = img.backupKey || (BACKUP_KEY_SEP + img.file.name);
         if (chiave.startsWith(BACKUP_KEY_SEP)) continue;
-        l.data[chiave] = { tags: img.tags, base: baseDellaFoto(img) };
+        l.data[chiave] = { tags: img.tags, base: baseDellaFoto(img), ...(img.origineCopia ? { da: String(img.origineCopia) } : {}) };
         l.voci++;
     }
     // ITALIANO: una foto chiusa e poi riportata con Ctrl+Z e' di nuovo in `images`: si conta una volta.
@@ -368,7 +385,9 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         for (const v of altrove) {
             const img = v.id ? fotoDellId.get(v.id) : undefined;
             if (!img || img.isTrashed || v.chiave.startsWith(BACKUP_KEY_SEP) || !fotoDaSalvare(img, triggers)) continue;
-            l.data[v.chiave] = { tags: img.tags, base: baseDellaFoto(img) };
+            const suo = String(img.lottoImport || '');
+            const da = img.origineCopia ? String(img.origineCopia) : suo && img.backupKey ? suo + BACKUP_KEY_SEP + img.backupKey : '';
+            l.data[v.chiave] = { tags: img.tags, base: baseDellaFoto(img), ...(da ? { da } : {}) };
             l.voci++;
         }
         const firma = folderSignature(l.cartella, [...l.nomi, ...altrove.map(v => v.nome)]);
@@ -393,7 +412,7 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
     const sources: SorgenteBackup[] = conFirma
         .filter(l => l.voci > 0 && l.vivi > 0 && !conFirma.some(x => x !== l && x.vivi > 0 && x.firma === l.firma && gemelli(x, l)))
         .map(l => ({ signature: l.firma, data: l.data, visto: ora, ...(l.lotto ? { lotto: l.lotto } : {}) }));
-    sources.unshift(...sorgentiDaTenere(precedente, aperte, new Set([...lotti.keys()].filter(Boolean)), ora, lottiSessione, cartelleInMemoria));
+    sources.unshift(...sorgentiDaTenere(precedente, aperte, new Set([...lotti.keys()].filter(Boolean)), ora, new Set([...(lottiSessione || []), ...finite]), cartelleInMemoria));
     return sources.length > 0 ? { folder: cartellaCorrente, sources } : null;
 };
 
@@ -442,6 +461,10 @@ const cartellaDellaChiave = (chiave: string): string => {
     const i = chiave.lastIndexOf(BACKUP_KEY_SEP);
     return i < 0 ? '' : chiave.slice(0, i);
 };
+// ITALIANO: la modifica di una voce, com'e' scritta in `da` ('' per una sorgente senza lotto, scritta prima).
+// ENGLISH: an entry's edit, as written in `da` ('' for a source with no batch, written earlier).
+const origineDellaVoce = (s: any, chiave: string, v: any): string =>
+    (v && typeof v.da === 'string' && v.da) || (typeof s.lotto === 'string' && s.lotto ? s.lotto + BACKUP_KEY_SEP + chiave : '');
 const sorgentiDaTenere = (precedente: string | null, aperte: Set<string>, lottiAperti: Set<string>, ora: number, lottiSessione: Set<string> | null = null, cartelleInMemoria: Set<string> | null = null): SorgenteBackup[] => {
     if (!precedente) return [];
     let parsed: any = null;
@@ -456,7 +479,10 @@ const sorgentiDaTenere = (precedente: string | null, aperte: Set<string>, lottiA
         const data: Record<string, VoceBackup> = {};
         for (const [chiave, v] of Object.entries(s.data as Record<string, any>)) {
             if (chiave.startsWith(BACKUP_KEY_SEP)) continue;
-            if (v && Array.isArray(v.tags) && typeof v.base === 'string') data[chiave] = { tags: v.tags, base: v.base };
+            // ITALIANO: la stessa modifica, gia' scartata o salvata altrove (vedi `da` in VoceBackup).
+            // ENGLISH: the same edit, already discarded or saved elsewhere (see `da` in VoceBackup).
+            if (lottiSessione !== null && lottiSessione.has(origineDellaVoce(s, chiave, v))) continue;
+            if (v && Array.isArray(v.tags) && typeof v.base === 'string') data[chiave] = { tags: v.tags, base: v.base, ...(typeof v.da === 'string' && v.da ? { da: v.da } : {}) };
         }
         if (Object.keys(data).length > 0) {
             tenute.push({ signature: s.signature, data, visto: typeof s.visto === 'number' ? s.visto : ora, ...(typeof s.lotto === 'string' && s.lotto ? { lotto: s.lotto } : {}) });
@@ -517,7 +543,11 @@ export const backupDellImport = (grezzo: string | null, importFolder: string, im
         //          costruisciBackup) are not applied: they could belong to another set.
         const voci: Record<string, any> = {};
         for (const [chiave, v] of Object.entries(uguali[0].data as Record<string, any>)) {
-            if (!chiave.startsWith(BACKUP_KEY_SEP)) voci[chiave] = v;
+            if (chiave.startsWith(BACKUP_KEY_SEP)) continue;
+            // ITALIANO: ogni voce dice quale modifica e' (vedi `da` in VoceBackup): la foto che la riprende la porta con se'.
+            // ENGLISH: every entry says which edit it is (see `da` in VoceBackup): the photo taking it back carries it.
+            const da = origineDellaVoce(uguali[0], chiave, v);
+            voci[chiave] = da && v && typeof v === 'object' ? { ...v, da } : v;
         }
         return { voci, ts, ...(typeof uguali[0].visto === 'number' ? { visto: uguali[0].visto } : {}), ...(typeof uguali[0].lotto === 'string' && uguali[0].lotto ? { lotto: uguali[0].lotto } : {}) };
     }

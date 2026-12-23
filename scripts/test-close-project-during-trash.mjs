@@ -130,6 +130,76 @@ for (const [nome, chiudi] of [
     }
 }
 
+/* ITALIANO: a.png e a.jpg usano lo stesso a.txt (vedi txtUsatoDaAltre). Se il progetto si chiude mentre a.png si sta
+   spostando o cancellando, gli elenchi delle foto si svuotano: la domanda "il .txt serve a un'altra?", fatta
+   dopo, rispondeva no, e a.txt se ne andava (per sempre su una chiavetta) con a.jpg ancora sul disco.
+   ENGLISH: a.png and a.jpg use the same a.txt (see txtUsatoDaAltre). If the project closes while a.png is being
+   moved or deleted, the photo lists are emptied: the question "does another photo need the .txt?", asked
+   afterwards, answered no, and a.txt left (for good on a USB stick) with a.jpg still on disk. */
+const gemella = (nome, opzioni) => ({ ...foto(nome, opzioni), file: { name: nome, percorso: 'E:\\dataset\\' + nome } });
+const A_PNG = 'E:\\dataset\\a.png', A_JPG = 'E:\\dataset\\a.jpg', A_TXT = 'E:\\dataset\\a.txt';
+for (const [nome, chiudi] of [
+    ['Chiudi progetto', async (app) => { app.render().closeProjectNow(); await app.attendi(2); }],
+    ['Reset', async (app) => { await reset(app); await app.attendi(2); }],
+    ['nessuna chiusura', async () => { }],
+]) {
+    console.log(`\n--- foto gemelle a.png e a.jpg con lo stesso a.txt, "${nome}" a meta' lavoro ---`);
+    // ITALIANO: `durante` = il file che si sta togliendo quando l'utente chiude; `lavora` avvia il lavoro.
+    // ENGLISH: `durante` = the file being removed when the user closes; `lavora` starts the job.
+    const nelCestino = async (elenco, lavora, durante = A_PNG) => {
+        let app = null;
+        const api = apiFinta({ prima: async (p) => { if (p === durante) await chiudi(app); } });
+        app = creaApp(elenco, { api });
+        await lavora(app);
+        await app.attendi(10);
+        return api.chiamate.flat();
+    };
+    const perSempre = async (elenco, cartella, durante = 'a.png') => {
+        let app = null;
+        const cancella = cartella.removeEntry;
+        cartella.removeEntry = async (n) => { if (n === durante) await chiudi(app); return cancella(n); };
+        app = creaApp(elenco, { api: apiFinta({ esitoDi: () => 'rifiutato' }) });
+        await app.render().handleEmptyTrash();
+        await app.attendi();
+        await app.stato.confirmDialog.onConfirm();
+        await app.attendi(10);
+        return cartella.rimossi;
+    };
+    const svuota = (app) => app.render().handleEmptyTrash();
+    const inGalleria = { cestinata: false };
+    dice('"Svuota cestino": parte solo a.png, a.txt resta per a.jpg', [A_PNG], await nelCestino([gemella('a.png'), gemella('a.jpg', inGalleria)], svuota));
+    dice('la X su una foto: lo stesso', [A_PNG], await nelCestino([gemella('a.png'), gemella('a.jpg', inGalleria)], (app) => app.render().handleDeletePermanently('a.png')));
+    {
+        const cartella = cartellaFinta();
+        dice('"Elimina per sempre": cancellata solo a.png', ['a.png'], await perSempre([gemella('a.png', { cartella }), gemella('a.jpg', { cartella, ...inGalleria })], cartella));
+    }
+    // ITALIANO: a.jpg gia' tolta nello stesso lavoro: a.txt non serve piu' a nessuno e parte con l'ultima.
+    // ENGLISH: a.jpg already removed in the same job: nobody needs a.txt any more and it leaves with the last one.
+    dice('tutte e due nel cestino, chiusura durante l\'ultima: a.txt parte', [A_JPG, A_PNG, A_TXT], await nelCestino([gemella('a.jpg'), gemella('a.png')], svuota));
+    {
+        const cartella = cartellaFinta();
+        dice('...e con "Elimina per sempre"', ['a.jpg', 'a.png', 'a.txt'], await perSempre([gemella('a.jpg', { cartella }), gemella('a.png', { cartella })], cartella));
+    }
+}
+
+console.log('\n--- progetto chiuso e la stessa cartella riaperta a meta\' lavoro ---');
+{
+    // ITALIANO: a.jpg era arrivata sul disco dopo: la vede solo il progetto riaperto, e conta anche lei.
+    // ENGLISH: a.jpg had reached the disk later: only the reopened project sees it, and it counts too.
+    let app = null;
+    const api = apiFinta({ prima: async (p) => {
+        if (p !== A_PNG) return;
+        app.render().closeProjectNow();
+        await app.attendi(2);
+        app.modifica(() => [{ ...gemella('a.jpg', { cestinata: false }), id: 'nuova' }]);
+        await app.attendi(2);
+    } });
+    app = creaApp([gemella('a.png')], { api });
+    await app.render().handleEmptyTrash();
+    await app.attendi(10);
+    dice('a.txt resta per la foto del progetto riaperto', [A_PNG], api.chiamate.flat());
+}
+
 console.log('\n--- quello che NON deve cambiare ---');
 {
     const api = apiFinta();

@@ -113,6 +113,66 @@ console.log('\n--- le foto della copia sono tutte gia\' aperte, in un lotto solo
     dice('una foto gia\' ritoccata a mano non si tocca, l\'altra torna', [[2, 1], ['mia', '', 'smile']], [await mia.apri(sciolte(nomi(1, 3))), tagDi(mia, 1, 2, 3)]);
 }
 
+// ITALIANO: la sorgente trovata con l'impronta della sola scelta (2-3), ma le foto entrano nel lotto 1-2-3, che ne ha
+//           un'altra: quella vecchia restava nella copia. Le modifiche scartate tornavano in un'altra sessione,
+//           e dopo «Salva» se ne annunciavano ancora due che non c'erano piu'.
+// ENGLISH: the source is found with the fingerprint of the choice alone (2-3), but the photos join batch 1-2-3, which
+//          has another one: the old one stayed in the backup. The discarded edits came back in another session,
+//          and after "Save" two that were no longer there were still announced.
+console.log('\n--- sorgente trovata con un\'altra impronta: decisa una volta, esce dalla copia ---');
+for (const [insieme, toccate, prima, dopo] of [[[2, 3], [2, 3], [1, 2], [2, 3]], [[3, 4], [3, 4], [1, 2], [1, 2, 3, 4]]]) {
+    const caso = `copia di ${insieme.join('-')}, poi ${prima.join('-')} e ${dopo.join('-')}`;
+    const vuote = toccate.map(() => ''), rosse = toccate.map(() => 'red');
+    const pronta = async () => {
+        const s = creaSessioni();
+        await s.apri(sciolte(nomi(...insieme))); s.tagga(nomi(...toccate), 'red');
+        s.crollo();
+        await s.apri(sciolte(nomi(...prima)));
+        return s;
+    };
+    const senza = await pronta();
+    await senza.apri(sciolte(nomi(...dopo)), false);
+    dice(`${caso}, casella tolta: niente torna e la copia e' vuota`, [vuote, []], [tagDi(senza, ...toccate), senza.sorgenti()]);
+    dice('...riaprendo le stesse foto adesso non si annuncia niente', [null], await senza.apri(sciolte(nomi(...insieme))));
+    senza.crollo();
+    dice('...e nemmeno in un\'altra sessione', [[null], vuote], [await senza.apri(sciolte(nomi(...insieme))), tagDi(senza, ...toccate)]);
+
+    const con = await pronta();
+    await con.apri(sciolte(nomi(...dopo)));
+    dice('recuperate: nella copia una volta sola, sotto il lotto nuovo', [rosse, 1, 2], [tagDi(con, ...toccate), con.sorgenti().length, inCopia(con)]);
+    con.crollo();
+    await con.apri(sciolte(nomi(...prima))); await con.apri(sciolte(nomi(...dopo)));
+    dice('...un altro crollo prima di Salva non le perde', rosse, tagDi(con, ...toccate));
+    con.salvate();
+    dice('...dopo Salva la copia e\' vuota', [], con.sorgenti());
+    con.crollo();
+    dice('...e in un\'altra sessione non si annuncia niente', [null], await con.apri(sciolte(nomi(...insieme))));
+}
+{
+    // ITALIANO: l'import non arriva in fondo (progetto chiuso durante le miniature): la copia non si tocca.
+    // ENGLISH: the import does not get to the end (project closed during the thumbnails): the backup is not touched.
+    const s = creaSessioni();
+    await s.apri(sciolte(nomi(2, 3))); s.tagga(nomi(2, 3), 'red');
+    s.crollo();
+    await s.apri(sciolte(nomi(1, 2)));
+    await s.apriInterrotto(sciolte(nomi(2, 3)), false);
+    dice('premessa: la 3 non e\' entrata', ['F/1.png', 'F/2.png'], Object.keys(s.tag()));
+    dice('import interrotto con la casella tolta: la copia di 2-3 resta', [['|2|2.png|3.png', ['E:/F/2.png', 'E:/F/3.png']]],
+        s.sorgenti().map(([f, k]) => [f, k.map(x => x.split('\\').join('/'))]));
+}
+{
+    // ITALIANO: 1-2-3-5 ha la stessa impronta di 1-2-4-5 (numero, prima e ultima): la voce della 4, che questa
+    //           scelta non ha, non e' stata decisa e resta nella copia.
+    // ENGLISH: 1-2-3-5 has the same fingerprint as 1-2-4-5 (count, first and last): the entry of 4, which this choice
+    //          does not have, was not decided and stays in the backup.
+    const s = creaSessioni();
+    await s.apri(sciolte(nomi(1, 2, 4, 5))); s.tagga(nomi(1, 4), 'red');
+    s.crollo();
+    await s.apri(sciolte(nomi(1, 9)));
+    await s.apri(sciolte(nomi(1, 2, 3, 5)));
+    dice('una modifica di una foto non aperta resta nella copia', ['red', true], [tagDi(s, 1)[0], s.sorgenti().some(([, k]) => k.some(x => x.endsWith('4.png')))]);
+}
+
 console.log('\n--- senza crollo: la copia di questa sessione non e\' un recupero ---');
 {
     const s = creaSessioni();

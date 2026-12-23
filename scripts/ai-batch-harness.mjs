@@ -93,7 +93,7 @@ const DIPENDENZE = ['aiEnabled', 'geminiApiKey', 'aiModel', 'aiMaxTags', 'aiCust
     'soundManager', 'setRiparaModello', 'setIsApiKeyDialogOpen', 'aiCancelRequestedRef', 'setAiCancelRequested',
     'aiAbortControllerRef', 'setIsGlobalAITagging', 'setGlobalAIProgress', 'countNewTagsIgnoringCase', 'globalTriggersRef',
     'hasTagsBeyondTriggers', 'setAiEnabled', 'useCallback', 'Date', 'setTimeout', 'console', 'txtNonLettoInVigore', 'progettoGenRef',
-    'geminiApiKeyRef', 'aiSingolaControllerRef', 'setToast', 'aiLottoRef'];
+    'geminiApiKeyRef', 'aiSingolaControllerRef', 'setToast', 'aiLottoRef', 'clearTimeout'];
 const fabbrica = new Function(...DIPENDENZE, codice + '\nreturn { handleAITagAll, handleCancelAITagging, interruttoreAI };');
 
 export const BUONA = { text: '["cat", "sofa"]' };
@@ -109,8 +109,10 @@ const PNG_MINIMO = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0, 
    sull'interruttore AI; app.annulla() e' il pulsante Annulla.
    ENGLISH: a fake app with `fotoIniziali` (ids and tags). `generate(n, request)` answers request
    number n. app.tutte() starts "Auto-tag all with AI"; app.interruttore(v) is the click on the AI
-   switch; app.annulla() is the Cancel button. */
-export const nuovaApp = (fotoIniziali, generate, { skip = false, trigger = [], modello = 'gemini-3.8-flash', ripara = () => { }, rpm = 14 } = {}) => {
+   switch; app.annulla() is the Cancel button.
+   ITALIANO: `tempi` = { now, setTimeout, clearTimeout } mette un orologio della prova al posto di quello finto.
+   ENGLISH: `tempi` = { now, setTimeout, clearTimeout } puts the test's own clock in place of the fake one. */
+export const nuovaApp = (fotoIniziali, generate, { skip = false, trigger = [], modello = 'gemini-3.8-flash', ripara = () => { }, rpm = 14, tempi = null } = {}) => {
     globalThis.__GOOGLE__ = { chiamate: 0, generate };
     const foto = fotoIniziali.map(({ id, tags = [] }) => ({
         id, isTrashed: false, tags: [...tags], file: new File([PNG_MINIMO], `${id}.png`, { type: 'image/png' }),
@@ -142,9 +144,11 @@ export const nuovaApp = (fotoIniziali, generate, { skip = false, trigger = [], m
         // ITALIANO: orologio finto: ogni attesa fa avanzare il tempo e finisce subito.
         // ENGLISH: fake clock: every wait moves time forward and ends at once.
         Date: { now: () => orologio },
-        // ITALIANO: con app.trattieniTimer le attese di almeno 3 secondi restano in app.timerTrattenuti (la prova le fa scattare).
-        // ENGLISH: with app.trattieniTimer waits of at least 3 seconds stay in app.timerTrattenuti (the test fires them).
-        setTimeout: (f, ms) => { if (app.trattieniTimer && (ms || 0) >= 3000) { app.timerTrattenuti.push(f); return 0; } orologio += Math.max(0, ms || 0); queueMicrotask(f); return 0; },
+        // ITALIANO: con app.trattieniTimer il riepilogo rimandato di 3 secondi resta in app.timerTrattenuti (la prova lo fa
+        //           scattare); le pause fra le foto passano come sempre.
+        // ENGLISH: with app.trattieniTimer the summary put off by 3 seconds stays in app.timerTrattenuti (the test fires
+        //          it); the pauses between photos pass as usual.
+        setTimeout: (f, ms) => { if (app.trattieniTimer && ms === 3000) { app.timerTrattenuti.push(f); return 0; } orologio += Math.max(0, ms || 0); queueMicrotask(f); return 0; },
         console: { log() { }, warn() { }, error() { } },
         txtNonLettoInVigore: sidecar.txtNonLettoInVigore,
         progettoGenRef: { current: 0 },
@@ -154,6 +158,8 @@ export const nuovaApp = (fotoIniziali, generate, { skip = false, trigger = [], m
         // ITALIANO: la richiesta AI di una sola foto (nessuna qui). ENGLISH: the single-photo AI request (none here).
         aiSingolaControllerRef: { current: null },
         aiLottoRef: { current: 0 },
+        clearTimeout: () => { },
+        ...(tempi && { Date: { now: tempi.now }, setTimeout: tempi.setTimeout, clearTimeout: tempi.clearTimeout }),
     };
     // ITALIANO: l'orologio finto, per misurare le attese. ENGLISH: the fake clock, to measure the waits.
     app.tempo = () => orologio;
@@ -163,6 +169,8 @@ export const nuovaApp = (fotoIniziali, generate, { skip = false, trigger = [], m
     app.interruttore = (v) => pezzi().interruttoreAI(v);
     app.chiamate = () => globalThis.__GOOGLE__.chiamate;
     app.annullamentoChiesto = () => dip.aiCancelRequestedRef.current;
+    // ITALIANO: il segnale di annullamento del lotto in corso. ENGLISH: the running batch's cancel signal.
+    app.segnale = () => dip.aiAbortControllerRef.current.signal;
     // ITALIANO: Chiudi progetto e Reset fermano il lotto cosi' (closeProjectNow, handleResetProject): un
     //           progetto nuovo, la richiesta di annullamento e l'abort della richiesta in volo.
     // ENGLISH: Close project and Reset stop the batch this way (closeProjectNow, handleResetProject): a

@@ -63,9 +63,9 @@ export const creaSessioni = () => {
     // ENGLISH: the program crashes and starts again: only the crash backup is left.
     s.crollo = () => {
         copia = s.app ? s.app.backup() : null;
-        if (copia) copia = copia.split('"lotto":"lotto').join(`"lotto":"sessione${sessione}-`);
+        if (copia) for (const campo of ['lotto', 'da']) copia = copia.split(`"${campo}":"lotto`).join(`"${campo}":"sessione${sessione}-`);
         sessione++;
-        s.app = creaApp({ backup: copia }); s.chiuse = new Map(); s.lotti = new Set();
+        s.app = creaApp({ backup: copia }); s.chiuse = new Map(); s.lotti = s.app.refs.lottiSessioneRef.current;
     };
     // ITALIANO: apre `d` e preme «Importa» finche' il riepilogo non resta chiuso; torna le foto annunciate da
     //           ogni riepilogo (null = nessuna casella). Il primo e' calcolato come calculateImportSummary.
@@ -84,6 +84,12 @@ export const creaSessioni = () => {
         }
         s.scrivi();
         return annunciate;
+    };
+    // ITALIANO: come apri, ma il progetto si chiude appena l'import e' partito (durante le miniature).
+    // ENGLISH: as apri, but the project closes as soon as the import has started (during the thumbnails).
+    s.apriInterrotto = async (d, recupera = true) => {
+        const guarda = setInterval(() => { if (s.app.refs.importAttiviRef.current > 0) { clearInterval(guarda); s.app.refs.progettoGenRef.current++; } }, 5);
+        try { return await s.apri(d, recupera); } finally { clearInterval(guarda); }
     };
     s.tagga = (percorsi, ...tag) => { metti(s.app.images.map(i => (percorsi.includes(chi(i)) ? { ...i, tags: [...i.tags, ...tag] } : i))); s.scrivi(); };
     // ITALIANO: «Salva Modifiche» andato bene.  ENGLISH: a successful "Save Changes".

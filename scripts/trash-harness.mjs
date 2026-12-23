@@ -80,7 +80,9 @@ const FUNZIONI = ['handleRestore', 'percorsiSuDisco', 'deleteImageFiles', 'delet
 const FACOLTATIVE = ['fraseCestinoWindows', 'txtUsatoDaAltre', 'copieChiuseDelloStessoFile',
     // ITALIANO: il cambio vero del riquadro delle trigger (render().handleGlobalTagsChange(['ohwx'])).
     // ENGLISH: the real change of the trigger box (render().handleGlobalTagsChange(['ohwx'])).
-    'handleGlobalTagsChange'];
+    'handleGlobalTagsChange',
+    // ITALIANO: «Chiudi senza salvare» della finestra a tre scelte. ENGLISH: "Close without saving" of the three-choice dialog.
+    'handleDiscardAndClose'];
 const testi = [];
 for (const nome of [...FUNZIONI, ...FACOLTATIVE]) {
     const testo = ritaglia(`    const ${nome} = `);
@@ -178,7 +180,12 @@ const NOMI = ['images', 'trashedImages', 'history', 'historyIndex', 'ultimoSvuot
     'svuotamentiRef', 'cronologiaRef', 'fotoNeiPassi',
     // ITALIANO: le foto di un import in corso, che usano anche loro il loro .txt (txtUsatoDaAltre).
     // ENGLISH: the photos of a running import, which use their .txt too (txtUsatoDaAltre).
-    'importInCorsoRef'];
+    'importInCorsoRef',
+    // ITALIANO: le finestre che l'utente ha davanti (la seconda conferma del cestino non le copre), e quello che
+    //           serve a handleDiscardAndClose.
+    // ENGLISH: the dialogs the user has in front (the trash's second confirmation does not cover them), and what
+    //          handleDiscardAndClose needs.
+    'confirmDialogRef', 'saveCloseDialogRef', 'setSaveCloseDialog', 'chiudiFinestraSeRichiesto'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...FUNZIONI, ...nomiFacoltativi, 'handleUndo', ...(redo ? ['handleRedo'] : []), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport'].join(', ') + ' };');
 
@@ -266,7 +273,7 @@ export const apiFinta = ({ esitoDi = () => 'ok', prima = null, ripristino = null
 export const creaApp = (immagini, { api = null, importInCorsoRef = { current: [] } } = {}) => {
     const stato = {
         images: immagini, history: [], historyIndex: -1, ultimoSvuotamento: null, ripristinoInCorso: false, globalTriggers: [],
-        isEmptyingTrash: false, selectedForBulk: [], confirmDialog: { isOpen: false }, isTrashOpen: true,
+        isEmptyingTrash: false, selectedForBulk: [], confirmDialog: { isOpen: false }, saveCloseDialog: { isOpen: false, isSaving: false }, isTrashOpen: true,
     };
     const r = { stato, notifiche: [], revocati: [], avvisi: [] };
     const refs = { imagesRef: { current: immagini }, isUndoRedoAction: { current: false }, fotoChiuseRef: { current: new Map() }, ripristinoInCorsoRef: { current: false }, discoNotoRef: { current: new Map() },
@@ -274,7 +281,7 @@ export const creaApp = (immagini, { api = null, importInCorsoRef = { current: []
         aiCancelRequestedRef: { current: false }, aiAbortControllerRef: { current: null }, svuotamentoInCorsoRef: { current: false },
         customTagsHistoryRef: { current: [] }, customProjectTagsRef: { current: [] }, elencoRegistratoRef: { current: [] },
         tagDelleTriggerRef: { current: new WeakMap() }, txtAllImportRef: { current: new Map() }, passoElencoChiestoRef: { current: false }, svuotamentiRef: { current: 0 },
-        cronologiaRef: { current: { passi: [], indice: -1 } } };
+        cronologiaRef: { current: { passi: [], indice: -1 } }, confirmDialogRef: { current: stato.confirmDialog }, saveCloseDialogRef: { current: stato.saveCloseDialog } };
     const nulla = () => { };
     const memoria = { getItem: () => null, setItem: nulla, removeItem: nulla };
     const coda = [];
@@ -290,6 +297,9 @@ export const creaApp = (immagini, { api = null, importInCorsoRef = { current: []
             // ITALIANO: come App.tsx a ogni disegno: il ref segue isEmptyingTrash.
             // ENGLISH: as App.tsx on every render: the ref follows isEmptyingTrash.
             refs.svuotamentoInCorsoRef.current = stato.isEmptyingTrash;
+            // ITALIANO: e cosi' le due finestre. ENGLISH: and so do the two dialogs.
+            refs.confirmDialogRef.current = stato.confirmDialog;
+            refs.saveCloseDialogRef.current = stato.saveCloseDialog;
             if (stato.images !== prima) {
                 // ITALIANO: gli effetti su [images], nell'ordine di App.tsx: cronologia, imagesRef, ricordo
                 //           del disco, .txt letto all'import.
@@ -322,7 +332,8 @@ export const creaApp = (immagini, { api = null, importInCorsoRef = { current: []
         refs.customTagsHistoryRef, refs.customProjectTagsRef, refs.elencoRegistratoRef,
         H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef, H.portaSegno || ((da, copia) => copia), refs.passoElencoChiestoRef,
         H.conRiquadroTrigger || ((x) => x), C.uniqueTagsIgnoringCase, C.hasTagIgnoringCase, H.segnaTagDelleTrigger || nulla,
-        refs.svuotamentiRef, refs.cronologiaRef, H.fotoNeiPassi, importInCorsoRef);
+        refs.svuotamentiRef, refs.cronologiaRef, H.fotoNeiPassi, importInCorsoRef,
+        refs.confirmDialogRef, refs.saveCloseDialogRef, imposta('saveCloseDialog'), nulla);
     // ITALIANO: il montaggio: l'effetto della cronologia gira una volta con l'elenco iniziale.
     // ENGLISH: the mount: the history effect runs once with the initial list.
     render().effettoCronologia();
@@ -337,6 +348,8 @@ export const creaApp = (immagini, { api = null, importInCorsoRef = { current: []
     // ENGLISH: another user action on the photos (trashing one, editing tags): it goes through
     //          setImages as in the app, so it enters the history.
     r.modifica = (f) => imposta('images')(f);
+    // ITALIANO: apre la finestra a tre scelte di «Chiudi progetto». ENGLISH: opens the three-choice dialog of "Close project".
+    r.treScelte = () => imposta('saveCloseDialog')({ isOpen: true, isSaving: false });
     r.cestina = (id) => r.modifica(prev => prev.map(i => (i.id === id ? { ...i, isTrashed: true } : i)));
     // ITALIANO: quello che mostra la galleria: id e se sta nel cestino.
     // ENGLISH: what the gallery shows: id and whether it is in the trash.

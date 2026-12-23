@@ -123,7 +123,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
     if (!image) return null;
 
     const currentTags = image.tags || [];
-    const filterLc = filterText.toLowerCase();
+    const filterLc = filterText.trim().toLowerCase();
     // ITALIANO: Pannello a due zone (3.8.0): SOPRA i tag già su questa immagine,
     //           SOTTO i tag delle ALTRE immagini del progetto non ancora messi qui.
     //           La zona "sotto" deriva da allTags (unione dei tag di tutte le immagini)
@@ -571,11 +571,13 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                                         {/* ENGLISH: TOP zone — tags already on this image (click = remove) */}
                                         <div className="px-3 pt-3 pb-2">
                                             <div className={`flex items-center gap-1.5 mb-2 text-[10px] font-bold uppercase tracking-wide ${isDarkMode ? 'text-indigo-400' : 'text-indigo-600'}`}>
-                                                <Tag size={12} /> {t.lbAppliedTitle || 'On this image'} <span className="opacity-60">({appliedTags.length})</span>
+                                                <Tag size={12} /> {t.lbAppliedTitle || 'On this image'} <span className="opacity-60">({filterLc ? `${appliedTags.length} / ${currentTags.length}` : appliedTags.length})</span>
                                             </div>
                                             <div className="flex flex-wrap content-start gap-3.5">
+                                                {/* ITALIANO: i tag ci sono ma li nasconde il filtro: non e' una foto senza tag */}
+                                                {/* ENGLISH: the tags are there but hidden by the filter: not a photo without tags */}
                                                 {appliedTags.length === 0
-                                                    ? <p className="text-xs text-gray-500 italic w-full">{t.lbNoApplied || 'No tags on this image yet'}</p>
+                                                    ? <p className="text-xs text-gray-500 italic w-full">{currentTags.length > 0 ? t.noTagsFound : (t.lbNoApplied || 'No tags on this image yet')}</p>
                                                     : appliedTags.map((tag: string) => renderTag(tag, `applied-${tag}`, true))}
                                             </div>
                                         </div>
@@ -588,7 +590,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                                                 </div>
                                                 <div className="flex flex-wrap content-start gap-3.5">
                                                     {availableTags.length === 0
-                                                        ? (filterText ? <p className="text-xs text-gray-500 italic w-full">{t.noTagsFound}</p> : null)
+                                                        ? (filterLc ? <p className="text-xs text-gray-500 italic w-full">{t.noTagsFound}</p> : null)
                                                         : availableTags.map((tag: string) => renderTag(tag, `avail-${tag}`, false))}
                                                 </div>
                                             </div>

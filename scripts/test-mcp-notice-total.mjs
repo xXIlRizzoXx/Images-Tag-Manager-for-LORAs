@@ -282,6 +282,67 @@ console.log('\n--- Ctrl+Z sulla modifica dell\'AI, e una modifica a mano ---');
     dice('l\'AI unisce due grafie dello stesso tag: si conta', [['dog'], [avvisoDi(1), 'info']], [tagDi(g), fine(g)]);
 }
 
+// ITALIANO: una foto nel cestino del programma, o chiusa con la X, non si conta finche' e' fuori; se torna
+//           (Ripristina, Ctrl+Z) con il tag dell'AI ancora da salvare si conta di nuovo. L'avviso girato
+//           mentre era fuori ne buttava via la voce, e il numero restava piu' basso.
+// ENGLISH: a photo in the program's trash, or closed with the X, is not counted while it is out; if it comes
+//          back (Restore, Ctrl+Z) with the AI's tag still to save it counts again. The notice running
+//          while it was out threw its entry away, and the number stayed lower.
+console.log('\n--- foto fuori mentre l\'avviso gira, e poi rimessa ---');
+{
+    const fine = (a) => { a.toast = { ...a.toast, show: false }; a.fineLavoro(); return a.ultimo(); };
+    const cestino = (a, id, isTrashed) => { a.imagesRef.current = a.imagesRef.current.map(f => (f.id === id ? { ...f, isTrashed } : f)); };
+    const sorride = (a, id) => a.chiama('add_tags', { ids: [id], tags: ['smile'] });
+
+    const a = app(3);
+    await sorride(a, 'p0');
+    cestino(a, 'p0', true);
+    await sorride(a, 'p1');
+    dice('nel cestino non si conta: 1', [avvisoDi(1), 'info'], a.ultimo());
+    cestino(a, 'p0', false);
+    dice('ripristinata con il tag dell\'AI da salvare: 2', [avvisoDi(2), 'info'], fine(a));
+    a.salva();
+    dice('...dopo Salva nessun avviso', null, fine(a));
+    a.ritocca('p0', ['smile', 'forest']);
+    dice('...nemmeno con un ritocco a mano', null, fine(a));
+
+    const b = app(2);
+    await sorride(b, 'p0');
+    cestino(b, 'p0', true);
+    dice('l\'unica foto cambiata e\' nel cestino: nessun avviso', null, fine(b));
+    cestino(b, 'p0', false);
+    dice('...ripristinata: 1', [avvisoDi(1), 'info'], fine(b));
+
+    const c = app(2);
+    await sorride(c, 'p0');
+    const c1 = c.imagesRef.current;
+    c.chiudi('p0');
+    dice('chiusa con la X: nessun avviso', null, fine(c));
+    c.annullaA(c1);
+    dice('...rimessa con Ctrl+Z: 1', [avvisoDi(1), 'info'], fine(c));
+
+    // ITALIANO: tolta dal cestino e' tornata senza la modifica dell'AI: non si conta.
+    // ENGLISH: back from the trash without the AI's change: it does not count.
+    const d = app(2);
+    await sorride(d, 'p0');
+    cestino(d, 'p0', true);
+    fine(d);
+    cestino(d, 'p0', false);
+    d.ritocca('p0', ['forest']);
+    dice('rimessa ma senza piu\' il tag dell\'AI: nessun avviso', null, fine(d));
+
+    // ITALIANO: salvata (originalTags nuovo) mentre l'avviso l'aveva vista nel cestino.
+    // ENGLISH: saved (new originalTags) after the notice had seen it in the trash.
+    const e = app(2);
+    await sorride(e, 'p0');
+    cestino(e, 'p0', true);
+    fine(e);
+    cestino(e, 'p0', false);
+    e.salva();
+    e.ritocca('p0', ['smile', 'forest']);
+    dice('rimessa, salvata e ritoccata a mano: nessun avviso', null, fine(e));
+}
+
 console.log('\n--- un avviso d\'errore a schermo ---');
 {
     const a = app(3);
