@@ -116,7 +116,13 @@ export type FormaJson = 'elenco' | Record<string, unknown>;
 export const parseTagShape = (text: string, fileName: string): FormaJson | null => {
     if (!fileName.toLowerCase().endsWith('.json')) return null;
     try {
-        const parsed = JSON.parse(text);
+        // ITALIANO: un numero che JavaScript riscriverebbe diverso (un seme a 20 cifre, che arrotonda) tiene il testo
+        //           del file: prima Salva cambiava le ultime cifre nei campi di un altro programma, senza dirlo.
+        // ENGLISH: a number JavaScript would write back differently (a 20-digit seed, which it rounds) keeps the file's
+        //          text: Save used to change the last digits in another program's fields, without saying so.
+        const rawJSON = (JSON as any).rawJSON;
+        const parsed = JSON.parse(text, (_, v: any, c?: { source?: string }) =>
+            typeof v === 'number' && c?.source && c.source !== String(v) && rawJSON ? rawJSON(c.source) : v);
         if (Array.isArray(parsed)) return 'elenco';
         if (parsed && typeof parsed === 'object' && Array.isArray(parsed.tags)) return parsed;
     } catch (_) { /* ITALIANO: gestito da parseTagFile — ENGLISH: handled by parseTagFile */ }

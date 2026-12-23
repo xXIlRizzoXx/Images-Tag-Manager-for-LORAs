@@ -40,12 +40,14 @@ for (const [cosa, prima, fuori] of [
     ['un altro campo aggiunto', { tags: ['a'] }, { note: 'v1', tags: ['a'] }],
     ['un campo dentro un altro', { info: { by: 'x', n: [1, 2] }, tags: ['a'] }, { info: { by: 'x', n: [2, 1] }, tags: ['a'] }],
     ['un globalTriggers che non e\' un elenco', { globalTriggers: 'ohwx', tags: ['a'] }, { globalTriggers: 'other', tags: ['a'] }],
+    ['le ultime cifre di un numero molto lungo', '{"seed": 14627853902736451829, "tags": ["a"]}', '{"seed": 14627853902736451700, "tags": ["a"]}'],
+    ['...anche dentro un altro campo', '{"info": {"seed": [14627853902736451829]}, "tags": ["a"]}', '{"info": {"seed": [14627853902736451700]}, "tags": ["a"]}'],
     ['un elenco semplice diventato un oggetto', ['a', 'b'], { note: 'v1', tags: ['a', 'b'] }],
 ]) {
     const { e, f } = await salvaDopo(prima, fuori);
     dice(`${cosa}: chiede`, true, chiede(e));
     if (chiede(e)) await e.premi('cancel');
-    dice('...con "Annulla" il file resta com\'e\'', [fuori, 0], [scritto(f), f.scritture]);
+    dice('...con "Annulla" il file resta com\'e\'', [json(fuori), 0], [f.testo, f.scritture]);
 }
 {
     const { e, f } = await salvaDopo({ note: 'v1', tags: ['a'] }, { note: 'v2', tags: ['a'] });
@@ -72,10 +74,18 @@ for (const [cosa, prima, fuori, nome] of [
     ['spazi e a capo diversi', { note: 'v1', tags: ['a'] }, '{\n  "note": "v1",\r\n  "tags": [ "a" ]\n}\n'],
     ['ordine dei campi, dei tag e delle trigger', { globalTriggers: ['x', 'y'], info: { p: 1, q: 2 }, tags: ['a', 'b'] }, { tags: ['b', 'a'], info: { q: 2, p: 1 }, globalTriggers: ['y', 'x'] }],
     ['elenco semplice', ['a', 'b'], '[ "b", "a" ]'],
+    ['un numero molto lungo, spazi e ordine diversi', '{"seed": 14627853902736451829, "note": "v1", "tags": ["a"]}', '{ "note": "v1",\n "seed":14627853902736451829, "tags": ["a"] }'],
     ['un .txt', 'a, b,', 'b\na', 'a.txt'],
 ]) {
     const { e, f } = await salvaDopo(prima, fuori, nome);
     dice(cosa, [false, 1], [chiede(e), f.scritture]);
+}
+{
+    const e = editor(), f = file('tags.json', '{"seed": 14627853902736451829, "tags": ["a"]}');
+    await e.apri(f);
+    e.aggiungi('b'); await e.premi('tagEditorSave');
+    e.aggiungi('c'); await e.premi('tagEditorSave');
+    dice('un numero molto lungo: il secondo Salva non chiede, e il numero e\' ancora quello', [false, 2, true], [chiede(e), f.scritture, f.testo.includes('"seed": 14627853902736451829,')]);
 }
 {
     const e = editor(), f = file('tags.json', json({ globalTriggers: ['ohwx', 'zwx'], note: 'v1', tags: ['a'] }));

@@ -3838,7 +3838,9 @@ export default function App() {
             //          emptying may have written something else. With the record of then, the .txt saved again by the other
             //          photo looked the same, and the photo came back "saved" with tags the .txt does not have.
             const discoAdesso = (img: any): string[] => withLiveOriginalTags([img], discoNotoRef.current)[0].originalTags || [];
-            const txtDaRiprendere = (v: any) => !v.txtPath && v.img.tags.length > 0 && ((v.img.originalTags || []).length > 0 || !!v.img.baseTxtNonLetto);
+            // ITALIANO: e il .txt puo' essere nato con quel Salva: il ricordo di allora e' vuoto, quello di adesso no.
+            // ENGLISH: and the .txt may have been born with that Save: the record of then is empty, the one of now is not.
+            const txtDaRiprendere = (v: any) => !v.txtPath && v.img.tags.length > 0 && (discoAdesso(v.img).length > 0 || (v.img.originalTags || []).length > 0 || !!v.img.baseTxtNonLetto);
             if (daControllare.length > 0 && typeof apiLocale.readSidecarTags === 'function') {
                 const chiave = (p: string) => String(p || '').replace(/\//g, '\\').toLowerCase();
                 try {
@@ -9018,7 +9020,7 @@ export default function App() {
                 </div>
             )}
             
-            {toast.show && <Toast id={toast.id} message={toast.message} type={toast.type} inVisualizzatore={!!selectedImageId} sopraPannelloRidotto={sceltaInBlocco && bulkPanelRidotto} onClose={() => setToast(prev => ({ ...prev, show: false }))} />}
+            {toast.show && <Toast id={toast.id} message={toast.message} type={toast.type} inVisualizzatore={!!selectedImageId} sopraPannelloRidotto={sceltaInBlocco && bulkPanelRidotto} sopraPannelloAperto={sceltaInBlocco && !bulkPanelRidotto} onClose={() => setToast(prev => ({ ...prev, show: false }))} />}
             {/* ITALIANO: Finestre di dialogo per conferme e riepilogo importazione */}
             {/* ENGLISH: Dialog boxes for confirmations and import summary */}
             <ExportChoiceDialog

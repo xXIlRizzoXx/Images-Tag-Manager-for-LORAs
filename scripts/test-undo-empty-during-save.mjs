@@ -61,7 +61,7 @@ const prepara = async (...file) => {
     };
     const app = creaApp(file.map(f => ({ id: f, file: { name: f, size: 1, lastModified: 1 }, thumb: 'x', tags: ['cat'], originalTags: ['cat'], isTrashed: false, dirHandle: ds, width: 1, height: 1 })), { api });
     await app.attendi();
-    const p = { app, disco, attesa, domande: 0 };
+    const p = { app, disco, cestino, attesa, domande: 0 };
     const dialogo = { current: { isOpen: false } }, nulla = () => { };
     const avvia = () => {
         const r = app.refs;
@@ -181,6 +181,46 @@ for (const [come, svuota] of [['insieme', (p) => p.svuota('a.png', 'a.jpg')], ['
         await p.metti('a.jpg', 'cat', 'dog', 'hat'); await p.salva();
         dice('...un tag in piu\' si salva senza domande', [0, 'cat, dog, hat,'], [p.domande, p.disco.get('a.txt')]);
     }
+}
+// ITALIANO: gemelle senza a.txt: lo scrive il primo Salva per a.png, svuotata intanto; poi a.txt se ne va con a.jpg (la X nel
+//           cestino). a.png tornava «salvata» senza il suo .txt e senza avvisi: si guardava il ricordo del disco di allora, vuoto.
+// ENGLISH: twins with no a.txt: the first Save writes it for a.png, emptied meanwhile; then a.txt goes away with a.jpg (the X in
+//          the trash). a.png came back "saved" without its .txt and with no notice: the record of the disk of then, empty, was looked at.
+for (const [quando, durante] of [['DURANTE', true], ['dopo', false]]) {
+    for (const [come, via] of [['con la X su a.jpg', async (p) => { p.app.cestina('a.jpg'); await p.app.attendi(); await p.app.render().handleDeletePermanently('a.jpg'); await p.app.attendi(); }], ['da fuori', async (p) => { p.disco.delete('a.txt'); }]]) {
+        console.log(`\n--- gemelle al primo Salva, a.png svuotata ${quando} il Salva, a.txt sparito ${come} ---`);
+        const p = await prepara('a.png', 'a.jpg', 'b.png');
+        p.disco.delete('a.txt');
+        p.app.modifica(x => x.map(i => (i.id === 'b.png' ? i : { ...i, tags: [], originalTags: [] }))); await p.app.attendi();
+        await p.metti('a.png', 'red hair', 'smile'); await p.metti('b.png', 'cat', 'dog');
+        const finisci = await p.salvaFermo('b.txt');
+        dice('premessa: a.txt e\' gia\' scritto', 'red hair, smile,', p.disco.get('a.txt'));
+        if (durante) { await p.svuota('a.png'); await finisci(); } else { await finisci(); await p.svuota('a.png'); }
+        dice('premessa: a.txt resta, serve ad a.jpg', true, p.disco.has('a.txt'));
+        await via(p);
+        dice('premessa: a.txt non c\'e\' piu\'', false, p.disco.has('a.txt'));
+        const n = p.app.notifiche.length;
+        await p.annullaSvuotamento();
+        dice('a.png torna con i suoi tag, da salvare', [['red hair', 'smile'], []], p.vedi('a.png'));
+        dice('...l\'avviso non dice solo che e\' tornata', false, p.app.notifiche.slice(n).some(([m]) => m === t.undoEmptyDone.replace('{n}', '1')));
+        await p.salva();
+        dice('...e Salva riscrive a.txt senza domande', [0, 'red hair, smile,'], [p.domande, p.disco.get('a.txt')]);
+    }
+}
+{
+    // ITALIANO: lo stesso, svuotate insieme, con a.txt che non torna dal Cestino di Windows.
+    // ENGLISH: the same, emptied together, with a.txt not coming back from the Windows Recycle Bin.
+    const p = await prepara('a.png', 'a.jpg', 'b.png');
+    p.disco.delete('a.txt');
+    p.app.modifica(x => x.map(i => (i.id === 'b.png' ? i : { ...i, tags: [], originalTags: [] }))); await p.app.attendi();
+    await p.metti('a.png', 'red hair', 'smile'); await p.metti('b.png', 'cat', 'dog');
+    const finisci = await p.salvaFermo('b.txt');
+    await p.svuota('a.png', 'a.jpg'); await finisci();
+    dice('gemelle svuotate insieme al primo Salva: a.txt e\' andato via con loro', [false, true], [p.disco.has('a.txt'), p.cestino.delete('a.txt')]);
+    await p.annullaSvuotamento();
+    dice('...se non torna, a.png resta da salvare', [['red hair', 'smile'], []], p.vedi('a.png'));
+    await p.salva();
+    dice('...e Salva riscrive a.txt senza domande', [0, 'red hair, smile,'], [p.domande, p.disco.get('a.txt')]);
 }
 {
     // ITALIANO: una foto senza gemelle: il suo .txt ha gli stessi tag in un altro ordine (Salva li scrive in fila), e

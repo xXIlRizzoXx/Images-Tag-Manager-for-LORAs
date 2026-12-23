@@ -295,7 +295,11 @@ const durataAvviso = (message: any, type: any): number => {
 //           copriva «Apri il pannello» e la X. Comincia sopra la riga.
 // ENGLISH: with the bulk panel reduced (`sopraPannelloRidotto`) its row is at the same height: the notice covered
 //          "Open the panel" and the X. It starts above the row.
-export const Toast = ({ message, type, onClose, id, inVisualizzatore, sopraPannelloRidotto }: any) => {
+// ITALIANO: col pannello aperto (`sopraPannelloAperto`) un avviso di due o piu' righe copriva «Conferma» e «Annulla».
+//           Comincia sopra l'altezza massima del pannello (46vh piu' 49 px di margini e bordi, vedi utils/bulkPanel.ts).
+// ENGLISH: with the panel open (`sopraPannelloAperto`) a notice of two or more lines covered "Confirm" and "Cancel".
+//          It starts above the panel's maximum height (46vh plus 49 px of margins and borders, see utils/bulkPanel.ts).
+export const Toast = ({ message, type, onClose, id, inVisualizzatore, sopraPannelloRidotto, sopraPannelloAperto }: any) => {
     // ITALIANO: i 4 secondi partono con ogni notifica NUOVA (testo, tipo o `id` diversi: l'id
     //           cambia anche quando torna lo stesso testo, es. "Tag copiati" due volte di fila).
     //           Prima dipendevano da onClose, che App crea nuova a ogni disegno: scrivendo nella
@@ -314,7 +318,7 @@ export const Toast = ({ message, type, onClose, id, inVisualizzatore, sopraPanne
     const bgColor = type === 'error' ? 'bg-red-600' : 'bg-emerald-500';
     const infoColor = type === 'info' ? 'bg-blue-600' : bgColor;
     return (
-        <div className={`fixed ${inVisualizzatore ? 'bottom-28 left-8 max-w-[calc(100vw-26rem)]' : sopraPannelloRidotto ? 'bottom-24 right-8 max-w-[90vw]' : 'bottom-8 right-8 max-w-[90vw]'} flex items-center gap-3 px-6 py-3 rounded-full shadow-2xl text-white ${infoColor} animate-in slide-in-from-bottom-10 fade-in z-[9999] w-max`}>
+        <div className={`fixed ${inVisualizzatore ? 'bottom-28 left-8 max-w-[calc(100vw-26rem)]' : sopraPannelloRidotto ? 'bottom-24 right-8 max-w-[90vw]' : sopraPannelloAperto ? 'bottom-[calc(46vh+4rem)] right-8 max-w-[90vw]' : 'bottom-8 right-8 max-w-[90vw]'} flex items-center gap-3 px-6 py-3 rounded-full shadow-2xl text-white ${infoColor} animate-in slide-in-from-bottom-10 fade-in z-[9999] w-max`}>
             {type === 'error' ? <TriangleAlert size={18} /> : type === 'info' ? <Info size={18} /> : <Check size={18} />}
             {/* ITALIANO: va a capo solo quando supera la larghezza massima (w-max lo tiene su una riga
                 altrimenti): un avviso fatto di frasi intere puo' essere lungo, e con nowrap usciva

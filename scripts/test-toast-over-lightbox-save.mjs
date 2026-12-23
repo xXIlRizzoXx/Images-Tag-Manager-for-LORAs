@@ -8,7 +8,8 @@
    una classe che cambia nome fa fallire la prova, che va riletta.
    Lo stesso col pannello in blocco ridotto a una riga (schermi bassi): l'avviso copriva «Apri il pannello» e la
    X. La fascia della riga si ricava dalle classi VERE di src/App.tsx.
-   Casi vicini: in galleria, senza pannello ridotto, l'avviso resta in basso a destra; la X lo chiude sempre.
+   Col pannello aperto un avviso di due righe copriva «Conferma» e «Annulla»: comincia sopra il pannello.
+   Casi vicini: in galleria, senza foto scelte, l'avviso resta in basso a destra; la X lo chiude sempre.
    Uso:  node scripts/test-toast-over-lightbox-save.mjs      (esce con codice 1 se qualcosa non torna)
 
    ENGLISH: TEST OF THE NOTICE NOT COVERING "SAVE .TXT FILE" IN THE VIEWER
@@ -21,7 +22,8 @@
    that changes name fails the test, which must then be read again.
    The same with the bulk panel reduced to one row (low screens): the notice covered "Open the panel" and the X.
    The band of the row is worked out from the REAL classes of src/App.tsx.
-   Neighbouring cases: in the gallery, with no reduced panel, the notice stays at the bottom right; the X always
+   With the panel open a notice of two lines covered "Confirm" and "Cancel": it starts above the panel.
+   Neighbouring cases: in the gallery, with no photos picked, the notice stays at the bottom right; the X always
    closes it.
    Usage:  node scripts/test-toast-over-lightbox-save.mjs      (exits with code 1 if anything is off) */
 
@@ -105,17 +107,30 @@ console.log('\n--- col pannello in blocco ridotto a una riga ---');
     const daSotto = px(pagina, 'md:p') + 1 + px(riga, 'bottom');
     const fascia = [daSotto, daSotto + 2 + 2 * px(riga, 'p') + 18 + 2 * 6];
     dice('premessa: la riga ridotta occupa da 33 a 81 px dal basso', [33, 81], fascia);
+    // ITALIANO: il pannello aperto arriva al massimo al 46% della finestra, sopra bordi e margini.
+    // ENGLISH: the open panel reaches at most 46% of the window, above borders and margins.
+    const aperto = classiApp(/\$\{bulkPanelRidotto \? '[^']*' : '([^']*)'\} left-0 right-0/, 'pannello aperto');
+    const altezza = /left-0 right-0 mx-auto [^`]*\bmax-h-\[(\d+)vh\]/.exec(app);
+    dice('premessa: l\'altezza massima del pannello e\' in vh', true, !!altezza);
+    const cp = classiAvviso(null, true, false);
+    // ITALIANO: il bordo di sotto dell'avviso: bottom-8 o bottom-[calc(46vh+4rem)].  ENGLISH: the notice's lower edge.
+    const sotto = (finestra) => { const m = /^bottom-\[calc\((\d+)vh\+([\d.]+)rem\)\]$/.exec(cp.find(x => x.startsWith('bottom-')) || ''); return m ? finestra * m[1] / 100 + m[2] * 16 : px(cp, 'bottom'); };
+    for (const finestra of [600, 768, 864, 1080, 2160]) {
+        const cima = px(pagina, 'md:p') + 1 + px(aperto, 'bottom') + finestra * altezza[1] / 100;
+        dice(`pannello aperto, finestra alta ${finestra} px: l'avviso comincia sopra «Conferma» e tutto il pannello`, true, sotto(finestra) >= cima && px(cp, 'top') === null);
+    }
+    dice('...a destra, largo al massimo il 90%', [32, true], [px(cp, 'right'), cp.includes('max-w-[90vw]')]);
     const c = classiAvviso(null, true, true);
     dice('l\'avviso comincia sopra «Apri il pannello» e la X, quante che siano le sue righe', true, px(c, 'bottom') >= fascia[1] && px(c, 'top') === null);
     dice('...sempre a destra, largo al massimo il 90%', [32, true], [px(c, 'right'), c.includes('max-w-[90vw]')]);
     const inBasso = classiAvviso(null).join(' ');
-    dice('pannello aperto: l\'avviso resta in basso', inBasso, classiAvviso(null, true, false).join(' '));
     dice('nessuna foto scelta (lo stato «ridotto» resta vero): in basso', inBasso, classiAvviso(null, false, true).join(' '));
     dice('con una foto aperta vale la regola del visualizzatore', classiAvviso('a').join(' '), classiAvviso('a', true, true).join(' '));
+    dice('...anche col pannello aperto', classiAvviso('a').join(' '), classiAvviso('a', true, false).join(' '));
 }
 
 console.log('\n--- la X chiude l\'avviso ---');
-for (const [nome, ...stato] of [['nel visualizzatore', 'a'], ['in galleria', null], ['sopra il pannello ridotto', null, true, true]]) {
+for (const [nome, ...stato] of [['nel visualizzatore', 'a'], ['in galleria', null], ['sopra il pannello ridotto', null, true, true], ['sopra il pannello aperto', null, true, false]]) {
     toast = { ...toast, show: true };
     dice(nome + ': la X riceve i clic', false, classiAvviso(...stato).includes('pointer-events-none'));
     avviso(...stato).props.onClose();
