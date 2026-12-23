@@ -2003,7 +2003,12 @@ export default function App() {
                         //          that one (ultimaSceltaRef, as in the Automatic branch below). The notice
                         //          used to speak of the model the check had started with.
                         const inUso = sceltaManualeRef.current !== scelteAllInizio ? ultimaSceltaRef.current : aiModel;
-                        if (confrontaVersioni(versioneDi(elenco[0].id), versioneDi(inUso)) > 0) showNotification(t.aiModelNewerAvailable.replace('{a}', elenco[0].id), 'info');
+                        // ITALIANO: non si annuncia un modello che «Prova i modelli recenti», con questa chiave, ha gia'
+                        //           scartato: la tendina lo mostra a pagamento o spento, e l'avviso la contraddiceva.
+                        // ENGLISH: a model "Test recent models" already ruled out with this key is not announced: the
+                        //          dropdown shows it as paid or turned off, and the notice contradicted it.
+                        const nuovo = elenco.find(m => !['aPagamento', 'senzaAccesso', 'nonAdatto'].includes(modelliProvati?.find(p => p.id === m.id)?.stato || ''));
+                        if (nuovo && confrontaVersioni(versioneDi(nuovo.id), versioneDi(inUso)) > 0) showNotification(t.aiModelNewerAvailable.replace('{a}', nuovo.id), 'info');
                         else if (!elenco.some(m => m.id === inUso)) showNotification(t.aiModelOutsideFreeLine.replace('{a}', inUso), 'info');
                         else showNotification(t.aiModelUpToDate.replace('{a}', inUso), 'success');
                     }
@@ -2137,7 +2142,13 @@ export default function App() {
                 // ENGLISH: AI off or key removed/changed: stop and save nothing more.
                 if (!aiEnabledRef.current || geminiApiKeyRef.current !== geminiApiKey) { ctrl.abort(); return; }
                 setProvaModelliStato({ fatti, totale: modelli.length });
-                salva(modelli);
+                // ITALIANO: con l'elenco appena arrivato (nessun modello provato) l'esito di prima per questa chiave
+                //           resta: si sostituisce dal primo modello provato. Prima una prova fermata subito (credito
+                //           finito, rete caduta) lo cancellava, e tornava «Non ancora provati» per tutti.
+                // ENGLISH: with the list just arrived (no model tested) this key's earlier outcome stays: it is
+                //          replaced from the first model tested. A test stopped at once (credit used up, network
+                //          down) used to wipe it, and every model went back to "Not tested yet".
+                if (fatti > 0 || modelliChiave?.impronta !== impronta) salva(modelli);
             }, ctrl.signal);
             if (!aiEnabledRef.current || geminiApiKeyRef.current !== geminiApiKey) return;
             const tot = String(r.modelli.length);
@@ -3190,11 +3201,16 @@ export default function App() {
     //          among the closed photos and in the history: one Ctrl+Z put them back in the gallery
     //          with no file, and they still counted in the backup fingerprint. A copy back in the
     //          gallery (brought back with Ctrl+Z) is left alone; when in doubt (an error) it stays.
+    // ITALIANO: anche le copie che stanno SOLO nei passi della cronologia (la cartella riaperta e poi annullata con
+    //           Ctrl+Z): non sono fra le chiuse, e Ctrl+Shift+Z le riportava in galleria senza file.
+    // ENGLISH: the copies that are ONLY in the history steps too (the folder reopened and then undone with Ctrl+Z):
+    //          they are not among the closed ones, and Ctrl+Shift+Z brought them back to the gallery with no file.
     const copieChiuseDelloStessoFile = async (tolte: any[]): Promise<string[]> => {
         const trovate: string[] = [];
         const nonChiuse = new Set([...imagesRef.current.map(i => i.id), ...tolte.map(f => f && f.id)]);
-        for (const [id, voce] of [...fotoChiuseRef.current.entries()]) {
-            const chiusa: any = voce && (voce as any).foto;
+        const candidate = new Map<string, any>(fotoNeiPassi<any>(cronologiaRef.current.passi));
+        fotoChiuseRef.current.forEach((voce: any, id) => candidate.set(id, voce && voce.foto));
+        for (const [id, chiusa] of candidate) {
             if (!chiusa || !chiusa.file || nonChiuse.has(id)) continue;
             for (const img of tolte) {
                 if (!img || !img.file || String(img.file.name).toLowerCase() !== String(chiusa.file.name).toLowerCase()) continue;
@@ -3689,9 +3705,15 @@ export default function App() {
                 //          it enters every step without making one, and with no mark a tag equal to the trigger
                 //          typed by hand was taken for the trigger's and removed when the trigger was removed with
                 //          an empty gallery.
+                // ITALIANO: il ricordo del disco e' quello di ADESSO (discoNotoRef, come con Ctrl+Z): un «Salva Modifiche» che
+                //           aveva gia' scritto il .txt puo' essere finito dopo lo svuotamento. Prima la foto tornava col
+                //           ricordo vecchio, e un tag tolto dopo restava nel .txt con «Nessuna modifica da salvare».
+                // ENGLISH: the record of the disk is the CURRENT one (discoNotoRef, as with Ctrl+Z): a "Save Changes" that had
+                //          already written the .txt may have ended after the emptying. The photo used to come back with the
+                //          old record, and a tag removed afterwards stayed in the .txt with "No changes to save".
                 const comeAllora = tornate.map((v: any) => portaSegno(v.img, senzaTesto.has(v.img.id) ? { ...v.img, isTrashed: true, originalTags: [] }
                     : dalDisco.has(v.img.id) ? { ...v.img, ...tagDopoEditor(v.img.tags, v.img.originalTags || [], dalDisco.get(v.img.id) || [], globalTriggersRef.current, v.img.baseTxtNonLetto), isTrashed: true }
-                    : { ...v.img, isTrashed: true }, tagDelleTriggerRef.current));
+                    : { ...withLiveOriginalTags([v.img], discoNotoRef.current)[0], isTrashed: true }, tagDelleTriggerRef.current));
                 // ITALIANO: e in galleria entrano con le trigger del riquadro di ADESSO (vedi conRiquadroTrigger):
                 //           `triggerDelleFoto` = il riquadro che quelle foto portano, cioe' quello del momento dello
                 //           svuotamento (salvato nel ricordo). Un ricordo senza riquadro usa quello di adesso.
@@ -4486,7 +4508,6 @@ export default function App() {
             //          reopening the folder did not offer their unsaved edits, and the other way round a recovery
             //          announced by the summary was not applied.
             const altroLotto = ([...doppi.entries()] as any[]).filter(([, a]) => !a || String(a.lotto || '') !== lotto);
-            const nomiImpronta = altroLotto.map(([f]) => String(f.name || ''));
             // ITALIANO: e chi sono: l'id della foto aperta e la chiave di backup che quel file ha in QUESTA
             //           cartella. Col solo nome, 0001.png di 10_face e di 20_body sembravano la stessa foto
             //           (l'impronta scritta perdeva le due di 10_face), e la modifica non salvata di una foto
@@ -4496,7 +4517,19 @@ export default function App() {
             //          photo (the written fingerprint lost the two of 10_face), and the unsaved edit of a photo
             //          opened first never reached the whole folder's source.
             const chiaveQui = makeBackupKeyer(d.folderOf, d.relPathOf);
-            const aperteImpronta = altroLotto.map(([f, a]) => ({ id: a && a.id ? String(a.id) : '', nome: String(f.name || ''), chiave: chiaveQui(f) }));
+            const conId = (voci: any[]) => voci.map(([f, a]) => ({ id: a && a.id ? String(a.id) : '', nome: String(f.name || ''), chiave: chiaveQui(f) }));
+            const aperteImpronta = conId(altroLotto);
+            // ITALIANO: per CERCARE la sorgente da recuperare contano tutte le foto gia' aperte, anche dello stesso
+            //           lotto: «Carica immagini» con 1-2 e poi con 1-2-3-4 fa un lotto solo, e la copia ha l'impronta
+            //           di tutte e quattro. Prima si cercava quella delle sole foto nuove: dopo un crash il riepilogo
+            //           annunciava il recupero, «Importa» lo riapriva senza la casella e le modifiche si perdevano.
+            //           Sulle foto nuove si scrive ancora `aperteImpronta`: il loro lotto le conta gia' da se'.
+            // ENGLISH: to LOOK FOR the source to recover every photo already open counts, of the same batch too:
+            //          "Load images" with 1-2 and then with 1-2-3-4 makes a single batch, and the backup has the
+            //          fingerprint of all four. It used to look for the new photos' one only: after a crash the
+            //          summary announced the recovery, "Import" reopened it without the checkbox and the edits were
+            //          lost. The new photos still carry `aperteImpronta`: their batch already counts the others.
+            let aperteRecupero = aperteImpronta;
             // ITALIANO: i .txt delle foto gia' aperte non si rileggono: l'avviso di fine import li
             //           contava di nuovo fra i saltati o gli accorciati (un errore al posto di "N foto
             //           caricate"). Resta ogni .txt che serve a una foto nuova (a.png aperta e a.jpg nuova
@@ -4533,9 +4566,20 @@ export default function App() {
                 //          them back on those photos (see aperteImpronta). The summary used to announce them,
                 //          the import did not apply them and they vanished when the backup was rewritten.
                 const grezzo = localStorage.getItem('tagBackup');
-                const immaginiImpronta = [...nuove, ...nomiImpronta.map(name => ({ name }))];
-                const chiaviImpronta = [...nuove.flatMap((f: any) => [chiaveDi(f), fogliaDi(f)]), ...aperteImpronta.filter(v => v.id).map(v => v.chiave)];
-                recuperoNuove = recuperoDellImport(grezzo, d.handle, immaginiImpronta, chiaviImpronta);
+                // ITALIANO: mai la sorgente di un lotto ancora in memoria: e' la copia viva di questa sessione (come
+                //           in calculateImportSummary).
+                // ENGLISH: never the source of a batch still in memory: it is this session's live backup (as in
+                //          calculateImportSummary).
+                const lottiInMemoria = new Set(imagesRef.current.map((img: any) => String(img.lottoImport || '')).filter(Boolean));
+                const immaginiCon = (aperte: typeof aperteImpronta) => [...nuove, ...aperte.map(v => ({ name: v.nome }))];
+                const chiaviCon = (aperte: typeof aperteImpronta) => [...nuove.flatMap((f: any) => [chiaveDi(f), fogliaDi(f)]), ...aperte.filter(v => v.id).map(v => v.chiave)];
+                const cerca = (aperte: typeof aperteImpronta) => recuperoDellImport(grezzo, d.handle, immaginiCon(aperte), chiaviCon(aperte), lottiInMemoria);
+                // ITALIANO: se con tutte non si trova niente, come prima: la copia puo' avere le sole foto nuove.
+                // ENGLISH: when nothing is found with all of them, as before: the backup may hold the new photos only.
+                const tutteAperte = conId([...doppi.entries()]);
+                recuperoNuove = cerca(tutteAperte);
+                if (recuperoNuove) aperteRecupero = tutteAperte;
+                else recuperoNuove = cerca(aperteImpronta);
                 // ITALIANO: ma solo quelle che processImportData rimettera' davvero (ripresiSuFotoAperta): una
                 //           foto gia' recuperata riaprendo la sottocartella, o con modifiche sue, o nel cestino,
                 //           resta com'e'. Prima contava ogni voce, e l'avviso finale diceva meno foto del
@@ -4544,9 +4588,9 @@ export default function App() {
                 //          already recovered by reopening the subfolder, or with edits of its own, or in the
                 //          trash, stays as it is. Every entry used to count, and the final notice said fewer
                 //          photos than the summary. Same source as processImportData (same keys and fingerprint).
-                const aperteConId = aperteImpronta.filter(v => v.id);
+                const aperteConId = aperteRecupero.filter(v => v.id);
                 if (recuperoNuove && aperteConId.length > 0) {
-                    const b = backupDellImport(grezzo, importFolder, folderSignature(importFolder, immaginiImpronta.map(f => String(f.name || ''))), chiaviImpronta);
+                    const b = backupDellImport(grezzo, importFolder, folderSignature(importFolder, immaginiCon(aperteRecupero).map(f => String(f.name || ''))), chiaviCon(aperteRecupero));
                     const vive = new Map(imagesRef.current.map((img: any) => [String(img.id), img]));
                     const triggerAdesso = globalTriggersRef.current;
                     const saltate = new Set(aperteConId.filter(v => b && Object.prototype.hasOwnProperty.call(b.voci, v.chiave)
@@ -4574,15 +4618,16 @@ export default function App() {
                 return;
             }
             voce.foto = nuove.map((f: any) => ({ ...descritte.get(f), lotto, cartellaImport: importFolder }));
-            await processImportData(nuove, txtFiles, d.handle, d.folderOf, d.relPathOf, d.pathOf, d.cartellaRelOf, doppi.size, lotto, recuperaBackup !== false && !!recuperoNuove, nomiImpronta,
-                aperteImpronta, () => imagesRef.current, recuperaBackup !== false && recuperoNuove ? recuperoNuove.n : 0);
+            await processImportData(nuove, txtFiles, d.handle, d.folderOf, d.relPathOf, d.pathOf, d.cartellaRelOf, doppi.size, lotto, recuperaBackup !== false && !!recuperoNuove, aperteRecupero.map(v => v.nome),
+                aperteImpronta, () => imagesRef.current, recuperaBackup !== false && recuperoNuove ? recuperoNuove.n : 0, aperteRecupero);
         } finally {
             importInCorsoRef.current = importInCorsoRef.current.filter(v => v !== voce);
         }
     };
 
     const processImportData = async (imgFiles: any[], txtFiles: any[], handle: any = null, folderOf: Map<any, any> | null = null, relPathOf: Map<any, string> | null = null, pathOf: Map<any, string> | null = null, cartellaRelOf: Map<any, string> | null = null, giaAperte = 0, lottoDaRiusare = '', recuperaBackup = true, nomiImpronta: string[] = [],
-        aperteImpronta: { id: string; nome: string; chiave: string }[] = [], leggiAperte: (() => any[]) | null = null, annunciate = 0) => {
+        aperteImpronta: { id: string; nome: string; chiave: string }[] = [], leggiAperte: (() => any[]) | null = null, annunciate = 0,
+        aperteRecupero: { id: string; nome: string; chiave: string }[] = aperteImpronta) => {
         setImportSummary({ isOpen: false, summary: null, pendingData: null });
         // ITALIANO: la cartella globale serve solo come "cartella corrente" (backup anti-crash,
         //           visualizzatore). NON la azzeriamo se questo import non ne ha una — prima
@@ -4637,10 +4682,10 @@ export default function App() {
                     // ITALIANO: solo la sorgente con le chiavi di queste foto (vedi backupDellImport).
                     // ENGLISH: only the source holding these photos' keys (see backupDellImport).
                     const chiaveDi = makeBackupKeyer(folderOf, relPathOf), fogliaDi = makeBackupKeyer(folderOf, null);
-                    // ITALIANO: con le chiavi delle foto gia' aperte altrove (vedi aperteImpronta).
-                    // ENGLISH: with the keys of the photos already open elsewhere (see aperteImpronta).
+                    // ITALIANO: con le chiavi delle foto gia' aperte (vedi aperteRecupero in confermaImport).
+                    // ENGLISH: with the keys of the photos already open (see aperteRecupero in confermaImport).
                     backup = backupDellImport(localStorage.getItem('tagBackup'), importFolder, importSignature,
-                        [...imgFiles.flatMap((f: any) => [chiaveDi(f), fogliaDi(f)]), ...aperteImpronta.filter(v => v.id).map(v => v.chiave)]);
+                        [...imgFiles.flatMap((f: any) => [chiaveDi(f), fogliaDi(f)]), ...aperteRecupero.filter(v => v.id).map(v => v.chiave)]);
                 } catch (_) { backup = null; }
             }
             const backupMap = backup ? backup.voci : null;
@@ -4910,8 +4955,8 @@ export default function App() {
             //          come back, and they vanished for good when the backup was rewritten. In the same step as
             //          the import.
             const daRimettere = new Map<string, { prima: string[]; tags: string[] }>();
-            if (backupMap && leggiAperte && aperteImpronta.length > 0) {
-                const chiaveDellId = new Map(aperteImpronta.filter(v => v.id).map(v => [v.id, v.chiave]));
+            if (backupMap && leggiAperte && aperteRecupero.length > 0) {
+                const chiaveDellId = new Map(aperteRecupero.filter(v => v.id).map(v => [v.id, v.chiave]));
                 for (const img of leggiAperte()) {
                     const chiave = chiaveDellId.get(String(img.id));
                     if (!chiave || !Object.prototype.hasOwnProperty.call(backupMap, chiave)) continue;

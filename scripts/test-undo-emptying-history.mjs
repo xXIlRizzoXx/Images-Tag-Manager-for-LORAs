@@ -115,19 +115,47 @@ console.log('\n--- il cestino svuotato aveva TUTTE le foto del progetto: Annulla
     await app.attendi();
     dice('due Ctrl+Z: le foto restano nel cestino dell\'app, la galleria non si svuota', ['A(cestino)', 'B(cestino)'], app.vista());
 }
+for (const terza of [false, true]) {
+    // ITALIANO: X su B, A nel cestino, Svuota Cestino, Ctrl+Z (torna B), Annulla lo svuotamento, Ctrl+Shift+Z: se ne
+    //           va solo B. Con la galleria vuota dopo lo svuotamento i passi «da rifare» restavano vuoti e se ne
+    //           andava anche A, appena tornata, con i suoi tag non salvati.
+    // ENGLISH: X on B, A to the trash, Empty trash, Ctrl+Z (B is back), Undo the emptying, Ctrl+Shift+Z: only B
+    //          leaves. With the gallery empty after the emptying the steps "to redo" stayed empty and A, just
+    //          returned, left too, with its unsaved tags.
+    console.log(`\n--- Ctrl+Z, Annulla lo svuotamento, Ctrl+Shift+Z${terza ? ' (con una terza foto in galleria)' : ''} ---`);
+    const altre = terza ? ['C'] : [];
+    const app = creaApp([], { api: apiFinta() });
+    app.modifica(() => ['A', 'B', ...altre].map(id => foto(id, { cestinata: false })));
+    await app.attendi();
+    app.modifica(prev => prev.filter(i => i.id !== 'B')); await app.attendi();
+    // ITALIANO: dopo la X: una trigger e un tag di A non salvato.  ENGLISH: after the X: a trigger and an unsaved tag on A.
+    app.render().handleGlobalTagsChange(['ohwx']); await app.attendi();
+    app.modifica(prev => prev.map(i => (i.id === 'A' ? { ...i, tags: [...i.tags, 'non salvato'] } : i))); await app.attendi();
+    app.cestina('A'); await app.attendi();
+    await app.render().handleEmptyTrash(); await app.attendi();
+    dice('premessa: svuotato il cestino', altre, app.vista());
+    for (let i = 0; i < 5 && !app.vista().includes('B'); i++) { app.render().handleUndo(); await app.attendi(); }
+    dice('premessa: Ctrl+Z riporta B', ['B', ...altre], app.vista().sort());
+    await app.render().annullaSvuotamento(); await app.attendi();
+    for (let i = 0; i < 5; i++) { app.render().handleRedo(); await app.attendi(); }
+    dice('Ctrl+Shift+Z fino in fondo: A resta nel cestino, B se ne va', ['A(cestino)', ...altre], app.vista().sort());
+    dice('...con il tag non salvato e la trigger', [['non salvato', 'ohwx', 'tag A'], ['ohwx']], [[...(tagDi(app, 'A') || [])].sort(), app.stato.globalTriggers]);
+    for (let i = 0; i < 5 && !app.vista().includes('B'); i++) { app.render().handleUndo(); await app.attendi(); }
+    dice('e Ctrl+Z riporta B accanto ad A', ['A(cestino)', 'B', ...altre], app.vista().sort());
+}
 {
-    // ITALIANO: la regola pura: i passi vuoti dal secondo fino a quello attuale ricevono le foto; il
-    //           primo (la galleria di prima dell'import) e quelli dopo l'attuale restano vuoti; quelli
-    //           pieni le ricevono come prima.
-    // ENGLISH: the pure rule: the empty steps from the second up to the current one receive the
-    //          photos; the first one (the gallery before the import) and those after the current one
-    //          stay empty; the non-empty ones receive them as before.
+    // ITALIANO: la regola pura: i passi vuoti dal secondo in poi ricevono le foto, anche quelli dopo l'attuale
+    //           (i passi «da rifare»); il primo (la galleria di prima dell'import) resta vuoto; quelli pieni
+    //           le ricevono come prima.
+    // ENGLISH: the pure rule: the empty steps from the second on receive the photos, those after the current
+    //          one too (the steps "to redo"); the first one (the gallery before the import) stays empty; the
+    //          non-empty ones receive them as before.
     const P = { id: 'P' };
     const X = { id: 'X' };
     const h = [[], [X], [], []];
     const dopo = cronologia.addPhotosToHistory(h, [P], 2);
-    dice('passo attuale vuoto: riceve la foto; il passo 0 e quello dopo restano vuoti; il passo pieno la riceve',
-        [[], ['X', 'P'], ['P'], []], dopo.map(s => s.map(f => f.id)));
+    dice('passo attuale vuoto: riceve la foto; il passo 0 resta vuoto; il passo pieno e quello dopo la ricevono',
+        [[], ['X', 'P'], ['P'], ['P']], dopo.map(s => s.map(f => f.id)));
     dice('tutti i passi vuoti (cestino con tutte le foto): ricevono la foto tutti, anche il primo', [['P'], ['P'], ['P'], ['P']],
         cronologia.addPhotosToHistory([[], [], [], []], [P], 3).map(s => s.map(f => f.id)));
     dice('senza indice del passo attuale: i passi vuoti restano vuoti, come prima', [[], ['X', 'P'], [], []],

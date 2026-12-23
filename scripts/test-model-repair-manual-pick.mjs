@@ -54,7 +54,7 @@ const programma = (fissato) => {
     const p = { modello: VECCHIO, fissato, avvisi: [], controlli: 0 };
     let stato, iniziato = false, dipendenze, cambi = [];
     const env = {
-        t, geminiApiKey: CHIAVE, geminiApiKeyRef: { current: CHIAVE }, controlloModelloRef: { current: false }, sceltaManualeRef: { current: 0 }, ultimaSceltaRef: { current: '' },
+        t, geminiApiKey: CHIAVE, geminiApiKeyRef: { current: CHIAVE }, controlloModelloRef: { current: false }, sceltaManualeRef: { current: 0 }, ultimaSceltaRef: { current: '' }, modelliProvati: null,
         aiModelloFissatoRef: { get current() { return p.fissato; } }, aiEnabledRef: { current: true }, get aiModel() { return p.modello; }, get aiModelloFissato() { return p.fissato; },
         setControlloModelloInCorso: (v) => { if (v) p.controlli++; }, setModelloControllatoIl() { }, setModelliDisponibili() { }, showNotification: (m) => p.avvisi.push(m),
         setAiModel: (v) => { p.modello = v; }, setAiModelloFissato: (v) => { p.fissato = v; }, localStorage: { getItem: () => null, setItem() { } },

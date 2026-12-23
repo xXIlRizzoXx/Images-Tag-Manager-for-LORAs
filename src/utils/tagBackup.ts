@@ -247,9 +247,12 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
     const fotoDellId = new Map<string, any>();
     const presenti = new Set<string>();
     const chiaviPresenti = new Set<string>();
+    const fotoDellaChiave = new Map<string, any>();
     for (const img of images) {
         presenti.add(img.id);
-        chiaviPresenti.add(String(img.lottoImport || '') + BACKUP_KEY_SEP + (img.backupKey || (BACKUP_KEY_SEP + img.file.name)));
+        const chiaveNelLotto = String(img.lottoImport || '') + BACKUP_KEY_SEP + (img.backupKey || (BACKUP_KEY_SEP + img.file.name));
+        chiaviPresenti.add(chiaveNelLotto);
+        fotoDellaChiave.set(chiaveNelLotto, img);
         const l = lottoDi(String(img.lottoImport || ''), String(img.cartellaImport || ''));
         l.nomi.push(img.file.name);
         l.chiavi.add(img.backupKey || (BACKUP_KEY_SEP + img.file.name));
@@ -290,7 +293,22 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         const fotoChiusa: any = c.foto;
         const chiaveChiusa = (fotoChiusa && typeof fotoChiusa.backupKey === 'string' && fotoChiusa.backupKey) || (BACKUP_KEY_SEP + c.name);
         const chiaveCompleta = String(c.lotto || '') + BACKUP_KEY_SEP + chiaveChiusa;
-        if (chiaviPresenti.has(chiaveCompleta)) continue;
+        if (chiaviPresenti.has(chiaveCompleta)) {
+            // ITALIANO: le foto di una cartella madre aperta prima ricordano questa foto con l'id VECCHIO
+            //           (`aperteImpronta`): lo si collega al suo lotto e alla copia ripresa. Prima l'impronta della
+            //           madre contava una foto in meno, e dopo un crash le sue modifiche non tornavano. Solo per
+            //           le chiavi con la cartella (vedi sotto).
+            // ENGLISH: the photos of a parent folder opened earlier remember this photo with its OLD id
+            //          (`aperteImpronta`): it is linked to its batch and to the copy taken back. The parent's
+            //          fingerprint used to count one photo less, and after a crash its edits did not come back.
+            //          Only for keys with the folder (see below).
+            if (!chiaveChiusa.startsWith(BACKUP_KEY_SEP)) {
+                lottoDellId.set(String(c.id), String(c.lotto || ''));
+                const ripresa = fotoDellaChiave.get(chiaveCompleta);
+                if (ripresa) fotoDellId.set(String(c.id), ripresa);
+            }
+            continue;
+        }
         const lc = lottoDi(String(c.lotto || ''), String(c.cartella || ''));
         lc.nomi.push(c.name);
         lc.chiavi.add(chiaveChiusa);
@@ -322,10 +340,22 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         //   photo closed with the X and taken back by reopening the folder counts once. With no id (a photo
         //   still on its way in) the earlier rule by name applies.
         const propri = l.extra.size > 0 ? new Set(l.nomi) : null;
+        const chiaviAltrove = new Set<string>();
         const altrove = propri ? [...l.extra.values()].filter(v => {
             if (l.chiavi.has(v.chiave)) return false;
             if (v.id) { const suo = lottoDellId.get(v.id); return suo !== undefined && suo !== lotto; }
             return !propri.has(v.nome) && [...(lottiDelNome.get(v.nome) || [])].some(x => x !== lotto);
+        // ITALIANO: una foto chiusa e ripresa puo' esserci due volte (id vecchio e id nuovo) con la stessa
+        //   chiave: conta una volta. Dopo il filtro, che toglie gli id non piu' in memoria; le chiavi senza
+        //   cartella (nel browser) possono essere di due foto omonime, e restano.
+        // ENGLISH: a photo closed and taken back can be there twice (old id and new id) with the same key: it
+        //   counts once. After the filter, which removes the ids no longer in memory; keys with no folder (in
+        //   the browser) can belong to two same-named photos, and stay.
+        }).filter(v => {
+            if (v.chiave.startsWith(BACKUP_KEY_SEP)) return true;
+            if (chiaviAltrove.has(v.chiave)) return false;
+            chiaviAltrove.add(v.chiave);
+            return true;
         }) : [];
         // ITALIANO: la modifica non salvata di una foto aperta altrove entra ANCHE in questo lotto, con la
         //   chiave che ha in questa cartella: una riapertura normale della cartella intera la trova. Prima
@@ -351,6 +381,13 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         const forme = new Set([...chiavi, ...[...chiavi].map(k => k.slice(cartellaDellaChiave(k).lastIndexOf('/') + 1))]);
         conFirma.push({ firma, lotto, data: l.data, voci: l.voci, vivi: l.vivi, chiavi, forme });
     }
+    // ITALIANO: anche le cartelle che le foto gia' aperte altrove hanno in questi lotti (10_b aperta da sola e poi
+    //   ds: «ds/10_b»). Senza, dopo un crash la sorgente vecchia di ds con le sole foto di 10_b restava accanto a
+    //   quella nuova con la stessa impronta, e al crash dopo, con due sorgenti uguali, non tornava niente.
+    // ENGLISH: the folders the photos already open elsewhere have in these batches too (10_b opened alone and then
+    //   ds: "ds/10_b"). Without them, after a crash ds's old source with 10_b's photos only stayed beside the new
+    //   one with the same fingerprint, and at the next crash, with two equal sources, nothing came back.
+    for (const l of conFirma) for (const k of l.chiavi) cartelleInMemoria.add(cartellaDellaChiave(k));
     const gemelli = (a: { chiavi: Set<string>; forme: Set<string> }, b: { chiavi: Set<string>; forme: Set<string> }) =>
         [...a.chiavi].some(k => b.forme.has(k)) || [...b.chiavi].some(k => a.forme.has(k));
     const sources: SorgenteBackup[] = conFirma

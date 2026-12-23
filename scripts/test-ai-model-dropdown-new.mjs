@@ -4,6 +4,8 @@
    nella tendina non c'era e non si poteva scegliere, finche' non si rifaceva tutta la prova. La regola: i
    modelli trovati da un controllo fatto dopo la prova entrano fra i «Non ancora provati»; l'esito della prova
    e il suo riepilogo non cambiano.
+   E «Controlla ora» non annuncia un modello che la prova, con questa chiave, ha gia' dato a pagamento, senza
+   accesso o non adatto: la tendina lo mostra a pagamento o spento, e sceglierlo faceva fallire la prima foto.
    Si eseguono i testi VERI di controllaModello e della tendina di src/App.tsx, con un Google finto (niente rete).
    Uso:  node scripts/test-ai-model-dropdown-new.mjs      (esce con codice 1 se qualcosa non torna)
 
@@ -13,6 +15,8 @@
    the dropdown and could not be picked until the whole test was run again. The rule: the models found by a
    check made after the test go among the "Not tested yet" ones; the test's outcome and its summary do not
    change.
+   And "Check now" does not announce a model the test, with this key, already found paid, without access or
+   unsuitable: the dropdown shows it as paid or turned off, and picking it made the first photo fail.
    The REAL code of controllaModello and of the dropdown of src/App.tsx is run, with a fake Google (no network).
    Usage:  node scripts/test-ai-model-dropdown-new.mjs      (exits with code 1 if anything is off) */
 
@@ -100,6 +104,24 @@ console.log('\n--- dopo «Prova i modelli recenti» esce gemini-3.8-flash e si p
     const a = nuova({ esito: [provato('gemini-3.8-pro', 'aPagamento'), ...TRE], google: ['gemini-3.8-flash', 'gemini-3.6-flash'] });
     await a.adesso().controllaModello(false, true);
     dice('con gemini-3.8-pro gia\' provato, gemini-3.8-flash si puo\' scegliere lo stesso', [`${NP}:gemini-3.8-flash`], solo(a.tendina(), 'gemini-3.8-flash'));
+}
+
+console.log('\n--- «Controlla ora» e i modelli che la prova ha gia\' scartato ---');
+{
+    const annuncia = async (stati, google = Object.keys(stati), opzioni = {}) => {
+        const a = nuova({ esito: Object.entries(stati).map(([id, stato]) => provato(id, stato)), google, ...opzioni });
+        if (opzioni.altraChiave) a.s.modelliChiave.impronta = 'altra';
+        await a.adesso().controllaModello(false, true);
+        return a.avvisi;
+    };
+    const nuovo = (id) => [t.aiModelNewerAvailable.replace('{a}', id)], gia = [t.aiModelUpToDate.replace('{a}', 'gemini-3.6-flash')];
+    const con = (stato) => ({ 'gemini-3.8-flash': stato, 'gemini-3.6-flash': 'utilizzabile' });
+    for (const stato of ['aPagamento', 'senzaAccesso', 'nonAdatto']) dice(`gemini-3.8-flash «${stato}»: non si annuncia`, gia, await annuncia(con(stato)));
+    for (const stato of ['occupato', 'utilizzabile', undefined]) dice(`gemini-3.8-flash «${stato || 'non provato'}»: si annuncia come prima`, nuovo('gemini-3.8-flash'), await annuncia(con(stato)));
+    dice('3.8 a pagamento ma 3.7 utilizzabile: si annuncia 3.7', nuovo('gemini-3.7-flash'), await annuncia({ ...con('aPagamento'), 'gemini-3.7-flash': 'utilizzabile' }));
+    dice('l\'esito di un\'altra chiave non conta', nuovo('gemini-3.8-flash'), await annuncia(con('aPagamento'), undefined, { altraChiave: true }));
+    dice('tutti scartati: nessun errore, il modello in uso e\' fuori dal confronto', [t.aiModelOutsideFreeLine.replace('{a}', 'gemini-3.6-flash')],
+        await annuncia(con('aPagamento'), ['gemini-3.8-flash']));
 }
 
 console.log('\n--- quello che NON deve cambiare ---');

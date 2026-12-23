@@ -157,7 +157,11 @@ console.log('\n--- foto gia\' aperte: l\'impronta dell\'import puo\' trovare un 
     const h3 = cartella('disco4', 'ds');
     const prima3 = creaApp();
     await prima3.conferma(riepilogo(h3, ['c.png']));
-    const salvato = JSON.stringify({ ts: 1, ...B.costruisciBackup(prima3.images.map(i => ({ ...i, tags: [...i.tags, 'nuovo'] })), [], 'ds') });
+    // ITALIANO: il lotto della sessione vecchia ha un altro nome, come gli id casuali del programma: con lo stesso
+    //           la sorgente sembrerebbe la copia viva di questa sessione, che non si propone.
+    // ENGLISH: the old session's batch has another name, like the program's random ids: with the same one the
+    //          source would look like this session's live backup, which is not offered.
+    const salvato = JSON.stringify({ ts: 1, ...B.costruisciBackup(prima3.images.map(i => ({ ...i, tags: [...i.tags, 'nuovo'] })), [], 'ds') }).split('"lotto":"lotto').join('"lotto":"vecchio-lotto');
     const app = creaApp({ backup: salvato });
     await app.conferma(riepilogo(h3, ['a.png', 'b.png']));
     const d = riepilogo(h3, ['a.png', 'b.png', 'c.png']);

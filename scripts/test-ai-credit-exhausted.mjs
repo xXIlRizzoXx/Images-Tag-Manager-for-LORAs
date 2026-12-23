@@ -87,10 +87,11 @@ const ELENCO = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gem
 const elenco = async () => ({ async *[Symbol.asyncIterator]() { for (const n of ELENCO) yield { name: 'models/' + n, displayName: n, supportedActions: ['generateContent'] }; } });
 const google = (generate, list = elenco) => { globalThis.__GOOGLE__ = { chiamate: 0, generate, list }; };
 const chiamate = () => globalThis.__GOOGLE__.chiamate;
-const pulsanti = async (azione, { fissato = false, aiModel = 'gemini-3.6-flash' } = {}) => {
-    const app = { notifiche: [], modello: aiModel, fissato, scritti: [], salvata: null };
+// ITALIANO: `gia` = l'esito gia' salvato di una prova precedente.  ENGLISH: `gia` = the outcome already saved by an earlier test.
+const pulsanti = async (azione, { fissato = false, aiModel = 'gemini-3.6-flash', gia = null } = {}) => {
+    const app = { notifiche: [], modello: aiModel, fissato, scritti: [], salvata: gia };
     const dip = {
-        t, geminiApiKey: CHIAVE, geminiApiKeyRef: { current: CHIAVE }, aiEnabledRef: { current: true }, improntaChiave: 'impronta',
+        t, geminiApiKey: CHIAVE, geminiApiKeyRef: { current: CHIAVE }, aiEnabledRef: { current: true }, improntaChiave: 'impronta', modelliProvati: null, modelliChiave: gia,
         aiModel, aiModelloFissato: fissato, aiModelloFissatoRef: { current: fissato }, sceltaManualeRef: { current: 0 }, ultimaSceltaRef: { current: '' },
         controlloModelloRef: { current: false }, provaModelliRef: { current: null }, setControlloModelloInCorso: () => { }, setModelloControllatoIl: () => { },
         setModelliDisponibili: () => { }, setProvaModelliStato: () => { }, setModelliChiave: (v) => { app.salvata = v; },
@@ -105,7 +106,7 @@ const pulsanti = async (azione, { fissato = false, aiModel = 'gemini-3.6-flash' 
     return { ...app, controllato: app.scritti.includes('aiModelloControllatoIl') };
 };
 const controllaOra = (rotto, dillo, opzioni) => pulsanti(p => p.controllaModello(rotto, dillo), opzioni);
-const provaRecenti = () => pulsanti(p => p.provaModelliChiave());
+const provaRecenti = (gia) => pulsanti(p => p.provaModelliChiave(), { gia });
 const fraseModelli = [t.aiCreditExhausted, 'error'];
 console.warn = () => { };
 
@@ -171,6 +172,26 @@ for (const [nome, crea] of Object.entries(FINITI)) {
         google(rifiuta, async () => { throw crea(); });
         dice('"Prova i modelli recenti", elenco rifiutato: l\'avviso dice il credito', [fraseModelli], (await provaRecenti()).notifiche);
     }
+}
+
+console.log('\n--- una seconda «Prova i modelli recenti» che si ferma subito non butta l\'esito di quella prima ---');
+{
+    const PRIMA = { impronta: 'impronta', il: 1000, modelli: ELENCO.map((id, i) => ({ id, label: id, versione: S.versioneDi(id), stato: i === 1 ? 'senzaAccesso' : 'utilizzabile' })) };
+    const rete = () => { throw new TypeError('fetch failed'); };
+    const buona = async () => { google(() => BUONA); return provaRecenti(PRIMA); };
+    for (const [nome, generate, avviso] of [['credito finito', () => { throw FINITI['credito prepagato finito'](); }, t.aiCreditExhausted], ['rete caduta dopo l\'elenco', rete, t.aiModelCheckFailed]]) {
+        google(generate);
+        const p = await provaRecenti(PRIMA);
+        dice(`${nome}: restano esito e data di prima, a schermo e nel localStorage`, [PRIMA, []], [p.salvata, p.scritti]);
+        dice(`${nome}: l'avviso resta lo stesso`, [[avviso, 'error']], p.notifiche);
+        google(generate);
+        const altra = await provaRecenti({ ...PRIMA, impronta: 'altra-chiave' });
+        dice(`${nome}: l'esito di un'ALTRA chiave non resta, si salva l'elenco nuovo`, ['impronta', 0], [altra.salvata.impronta, altra.salvata.modelli.filter(m => m.stato).length]);
+    }
+    const q = await buona();
+    dice('una seconda prova completa sostituisce l\'esito e la data', [true, ['utilizzabile', 'utilizzabile', 'utilizzabile', 'utilizzabile']], [q.salvata.il > PRIMA.il, q.salvata.modelli.map(m => m.stato)]);
+    google((n) => { if (n <= 2) return BUONA; throw FINITI['credito prepagato finito'](); });
+    dice('fermata a meta\': si salvano i modelli provati adesso', ['utilizzabile', 'utilizzabile', undefined, undefined], (await provaRecenti(PRIMA)).salvata.modelli.map(m => m.stato));
 }
 
 console.log('\n--- quello che NON deve cambiare (anche questi testi dicono "billing details") ---');

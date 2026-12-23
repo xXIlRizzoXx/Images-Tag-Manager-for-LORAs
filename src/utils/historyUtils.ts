@@ -32,21 +32,21 @@ export const purgeIdsFromHistory = <T extends { id: string }>(history: T[][], id
 //   sono tornati dal Cestino di Windows si aggiungono in fondo a OGNI passo che non le ha, cosi'
 //   il loro ritorno non e' un passo da annullare. Prima lo era: un Ctrl+Z subito dopo le toglieva
 //   dall'app mentre i file erano di nuovo nella cartella, e una foto il cui .txt non era tornato
-//   perdeva anche i tag che c'erano solo in memoria. I passi vuoti (la galleria di prima
-//   dell'import) restano vuoti. Il numero dei passi non cambia; la cronologia passata non si tocca.
+//   perdeva anche i tag che c'erano solo in memoria. Il passo vuoto della galleria di prima
+//   dell'import resta vuoto. Il numero dei passi non cambia; la cronologia passata non si tocca.
 // ENGLISH: The opposite of purgeIdsFromHistory, for "Undo the emptying": the photos whose files came
 //   back from the Windows Recycle Bin are appended to EVERY step that lacks them, so their return
 //   is not a step to undo. It used to be: a Ctrl+Z right after took them out of the app while the
 //   files were back in the folder, and a photo whose .txt had not come back also lost the tags
-//   that existed only in memory. Empty steps (the gallery before the import) stay empty. The
+//   that existed only in memory. The empty step of the gallery before the import stays empty. The
 //   number of steps does not change; the history passed in is left untouched.
-// ITALIANO: `indiceAttuale` = il passo che e' a schermo. I passi vuoti dal secondo fino a lui
+// ITALIANO: `indiceAttuale` = il passo che e' a schermo. Quando c'e', i passi vuoti dal secondo in poi
 //   ricevono le foto anche loro: sono vuoti solo perche' lo svuotamento ne ha tolto TUTTE le foto
 //   del progetto. Senza, ogni passo restava vuoto, le foto tornate non entravano in nessuno e, dopo
 //   "Ripristina tutto", un Ctrl+Z svuotava la galleria mentre i loro file erano di nuovo nella
 //   cartella. Il primo passo (la galleria vuota di prima dell'import) resta vuoto, e un Ctrl+Z fin
 //   li' toglie le foto come sempre quando si annulla l'import.
-// ENGLISH: `indiceAttuale` = the step on screen. The empty steps from the second one up to it
+// ENGLISH: `indiceAttuale` = the step on screen. When given, the empty steps from the second one on
 //   receive the photos too: they are empty only because the emptying took out EVERY photo of the
 //   project. Without it, every step stayed empty, the returned photos entered none and, after
 //   "Restore all", a Ctrl+Z emptied the gallery while their files were back in the folder. The first
@@ -60,10 +60,18 @@ export const purgeIdsFromHistory = <T extends { id: string }>(history: T[][], id
 //   receives the returned photos too. Otherwise the steps with the photos were all equal, Ctrl+Z
 //   skipped them and reached the empty gallery: a single Ctrl+Z right after "Undo the emptying"
 //   took every photo just returned out of the app (and the tags that existed only in memory).
+// ITALIANO: anche i passi DOPO quello a schermo: fatto un Ctrl+Z fra lo svuotamento e il suo annullamento, i
+//   passi «da rifare» restavano vuoti, e Ctrl+Shift+Z toglieva dalla galleria e dal cestino le foto appena
+//   tornate. I passi vuoti vengono da foto chiuse, cestinate o svuotate, e con un'altra foto in galleria le
+//   foto tornate entravano gia' anche in quelli.
+// ENGLISH: the steps AFTER the one on screen too: with a Ctrl+Z between the emptying and its undoing, the steps
+//   "to redo" stayed empty, and Ctrl+Shift+Z took the photos just returned out of the gallery and the trash.
+//   Empty steps come from photos closed, trashed or emptied, and with another photo in the gallery the returned
+//   photos already entered those too.
 export const addPhotosToHistory = <T extends { id: string }>(history: T[][], photos: T[], indiceAttuale = -1): T[][] => {
     const tuttiVuoti = history.every(passo => passo.length === 0);
     return history.map((passo, indice) => {
-        if (passo.length === 0 && !tuttiVuoti && !(indice > 0 && indice <= indiceAttuale)) return passo;
+        if (passo.length === 0 && !tuttiVuoti && !(indice > 0 && indiceAttuale >= 0)) return passo;
         const presenti = new Set(passo.map(foto => foto.id));
         const mancanti = photos.filter(foto => !presenti.has(foto.id));
         return mancanti.length > 0 ? [...passo, ...mancanti] : passo;

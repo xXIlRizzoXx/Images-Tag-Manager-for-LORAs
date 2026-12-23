@@ -81,6 +81,9 @@ export const creaApp = ({ iniziali = [], percorsi = true, backup = null, trigger
         removeItem: (k) => { if (k === 'tagBackup') backupVivo = null; },
     };
     app.backup = () => backupVivo;
+    // ITALIANO: lo stesso localStorage finto, per scriverci il backup vero (vedi backup-sessions-harness.mjs).
+    // ENGLISH: the same fake localStorage, to write the real backup into (see backup-sessions-harness.mjs).
+    app.memoria = memoria;
     const finestra = percorsi ? { electronAPI: { getPathForFile: (f) => f.percorso || '' } } : {};
     const setImages = (f) => {
         // ITALIANO: come l'effetto della cronologia: un cambio con isUndoRedoAction non diventa un passo.

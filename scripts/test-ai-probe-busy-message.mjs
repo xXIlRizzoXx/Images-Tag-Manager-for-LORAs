@@ -67,7 +67,7 @@ const modulo = `
 type ModelloChiave = any; type ProvaSalvata = any;
 export const render = (env: any) => {
     const { t, geminiApiKey, geminiApiKeyRef, controlloModelloRef, aiEnabledRef, provaModelliRef, improntaChiave,
-            setProvaModelliStato, setModelliChiave, provaTuttiIModelli, showNotification, localStorage } = env;
+            setProvaModelliStato, setModelliChiave, provaTuttiIModelli, showNotification, localStorage, modelliChiave } = env;
 ${app.slice(i, f.index + f[0].length)}
     return { provaModelliChiave };
 };`;
@@ -87,7 +87,7 @@ const clic = async (t, risposta) => {
     const notifiche = [];
     const env = {
         t, geminiApiKey: CHIAVE, geminiApiKeyRef: { current: CHIAVE }, controlloModelloRef: { current: null }, aiEnabledRef: { current: true },
-        provaModelliRef: { current: null }, improntaChiave: 'impronta', setProvaModelliStato: () => { }, setModelliChiave: () => { },
+        provaModelliRef: { current: null }, improntaChiave: 'impronta', modelliChiave: null, setProvaModelliStato: () => { }, setModelliChiave: () => { },
         provaTuttiIModelli: (k, cb, segnale) => S.provaTuttiIModelli(k, cb, segnale, 0, 10),
         showNotification: (m, tipo) => notifiche.push([m, tipo]), localStorage: { setItem() { } },
     };
