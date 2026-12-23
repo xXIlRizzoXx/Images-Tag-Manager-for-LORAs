@@ -58,7 +58,7 @@ const codice = (await esbuild.transform([
     ritaglia('    const handleDroppedFiles = useCallback(', /\r?\n    \}, \[[^\]\r\n]*\]\);\r?\n/g),
 ].join('\n'), { loader: 'ts' })).code;
 const NOMI = ['window', 't', 'showNotification', 'setImportSummary', 'folderInputRef', 'imagesInputRef', 'scanDirectoryHandle', 'useCallback', 'isTagEditorOpen',
-    'isApiKeyDialogOpen', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'fileDiMac', 'eFileImmagine', 'aperturaCartellaRef', 'cartellaProtettaOraRef', 'svuotamentoInCorsoRef', 'svuotamentiRef', 'imagesRef',
+    'isApiKeyDialogOpen', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'fileDiMac', 'eFileImmagine', 'aperturaCartellaRef', 'cartellaProtettaOraRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 'svuotamentiRef', 'imagesRef',
     'makeFolderKeyer', 'cartellaImmagine', 'cartellaTesto', 'fileDaSidecar', 'BACKUP_KEY_SEP', 'recuperoDellImport', 'localStorage', 'console', 'importSummaryRef'];
 const fabbrica = new Function(...NOMI, codice + '\nreturn { handleLoadFolderClick, handleFolderUploadFallback, handleImagesUpload, handleDroppedFiles };');
 
@@ -79,7 +79,7 @@ const ambiente = (inCorso, { selettore = true, dir = null } = {}) => {
     const finestra = { electronAPI: { beginFolderPick: async () => { r.registrazioni++; }, takePickedFolderPath: async () => { await r.nelPercorso?.(); return 'E:\\img'; }, getPathForFile: (f) => 'E:\\img\\' + f.name, readSidecarTags: async () => { await r.neiTesti?.(); return []; } } };
     if (selettore) finestra.showDirectoryPicker = async () => { r.selettori++; return dir || cartella(); };
     r.fn = fabbrica(finestra, t, (m, tipo) => r.avvisi.push([m, tipo]), (v) => { if (v.isOpen) r.riepiloghi++; }, { current: r.campoCartella }, { current: r.campoFoto }, FS.scanDirectoryHandle, (f) => f, false,
-        false, null, { isOpen: false }, { current: { isOpen: false } }, FS.fileDiMac, IF.eFileImmagine, { current: false }, { current: 0 }, r.spia, r.conto, { current: [] },
+        false, null, { isOpen: false }, { current: { isOpen: false } }, FS.fileDiMac, IF.eFileImmagine, { current: false }, { current: 0 }, r.spia, { current: false }, r.conto, { current: [] },
         S.makeFolderKeyer, S.cartellaImmagine, S.cartellaTesto, S.fileDaSidecar, B.BACKUP_KEY_SEP, B.recuperoDellImport, { getItem: () => null }, { log() { }, warn() { }, error() { } }, { current: { isOpen: false } });
     return r;
 };

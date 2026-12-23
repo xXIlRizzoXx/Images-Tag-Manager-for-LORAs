@@ -304,6 +304,11 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         if (img.origineCopia) vive.set(String(img.origineCopia), l.data[chiave]);
         l.voci++;
     }
+    // ITALIANO: `soloChiuse` = le chiavi (con il lotto) che nel lotto ci sono solo come foto chiuse con la X: contano
+    //           nell'impronta, ma la loro voce in una sorgente vecchia non l'ha ripresa ne' scartata nessuno (vedi sotto).
+    // ENGLISH: `soloChiuse` = the keys (with the batch) that are in the batch only as photos closed with the X: they count
+    //          in the fingerprint, but nobody took back or discarded their entry in an old source (see below).
+    const soloChiuse = new Set<string>();
     // ITALIANO: una foto chiusa e poi riportata con Ctrl+Z e' di nuovo in `images`: si conta una volta.
     // ENGLISH: a photo closed and then brought back with Ctrl+Z is in `images` again: counted once.
     // ITALIANO: lo stesso per una foto chiusa e poi ripresa riaprendo la sua cartella: la copia
@@ -344,6 +349,7 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         const lc = lottoDi(String(c.lotto || ''), String(c.cartella || ''));
         lc.nomi.push(c.name);
         lc.chiavi.add(chiaveChiusa);
+        soloChiuse.add(chiaveCompleta);
         segna(c.name, String(c.lotto || ''), fotoChiusa, String(c.id));
         // ITALIANO: una foto chiusa, ripresa riaprendo la cartella e chiusa di nuovo lascia fra le
         //           chiuse due voci (id vecchio e id nuovo) con lo stesso lotto e la stessa chiave: e'
@@ -427,7 +433,14 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
     const sources: SorgenteBackup[] = conFirma
         .filter(l => l.voci > 0 && l.vivi > 0 && !conFirma.some(x => x !== l && x.vivi > 0 && x.firma === l.firma && gemelli(x, l)))
         .map(l => ({ signature: l.firma, data: l.data, visto: ora, ...(l.lotto ? { lotto: l.lotto } : {}) }));
-    sources.unshift(...sorgentiDaTenere(precedente, aperte, new Set([...lotti.keys()].filter(Boolean)), ora, new Set([...(lottiSessione || []), ...finite]), cartelleInMemoria, vive, conFirma));
+    // ITALIANO: senza le foto chiuse con la X: con 1-2-3 nella copia e la 2 modificata, 1-2 aperte, la X sulla 2 e poi 1-3,
+    //   l'impronta tornava quella di 1-2-3 e la modifica della 2, mai annunciata, spariva. Se era stata ripresa o scartata
+    //   esce lo stesso (`finite`, `lottiSessione`).
+    // ENGLISH: without the photos closed with the X: with 1-2-3 in the backup and 2 edited, 1-2 open, the X on 2 and then
+    //   1-3, the fingerprint became 1-2-3's again and the edit of 2, never announced, vanished. When it had been taken back
+    //   or discarded it leaves all the same (`finite`, `lottiSessione`).
+    const conFirmaAperte = conFirma.map(l => ({ firma: l.firma, forme: new Set([...l.forme].filter(k => !soloChiuse.has(l.lotto + BACKUP_KEY_SEP + k))) }));
+    sources.unshift(...sorgentiDaTenere(precedente, aperte, new Set([...lotti.keys()].filter(Boolean)), ora, new Set([...(lottiSessione || []), ...finite]), cartelleInMemoria, vive, conFirmaAperte));
     return sources.length > 0 ? { folder: cartellaCorrente, sources } : null;
 };
 
@@ -483,11 +496,11 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
 //   removed the new one too. When the version changes `visto` is renewed: the summary shows its date, and
 //   whoever discards knows which one it is about.
 // ITALIANO: `conFirma` = i lotti in memoria con la loro impronta e le chiavi delle loro
-//   foto (`forme`). Per le foto sciolte (impronta senza cartella, comincia con «|») la chiave porta il percorso vero, quindi
+//   foto aperte (`forme`). Per le foto sciolte (impronta senza cartella, comincia con «|») la chiave porta il percorso vero, quindi
 //   si sa quali foto della sorgente sono aperte: escono solo le loro voci. 1-3-4 e 1-2-4 hanno la stessa impronta: prima,
 //   dopo un crollo di 1-3-4, aprire 1-2-4 toglieva anche la modifica della 3, mai aperta, senza dirlo. Con «Carica
 //   cartella» la chiave e' relativa e non lo dice: la sorgente cade intera, come prima.
-// ENGLISH: `conFirma` = the batches in memory with their fingerprint and their photos' keys (`forme`). For loose photos (a
+// ENGLISH: `conFirma` = the batches in memory with their fingerprint and their open photos' keys (`forme`). For loose photos (a
 //   fingerprint with no folder, starting with "|") the key carries the real path, so it is known which of the source's
 //   photos are open: only their entries leave. 1-3-4 and 1-2-4 share the fingerprint: after a crash of 1-3-4, opening
 //   1-2-4 used to remove the edit of 3 too, never opened, without saying so. With "Load folder" the key is relative and

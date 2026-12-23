@@ -235,6 +235,16 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
     const testoCasellaRef = useRef<string>('');
     testoCasellaRef.current = inputValue;
     const foglioRef = useRef(0);
+    // ITALIANO: il foglio che «Salva come» sta scrivendo (null = nessuno): il file scelto diventa quello del foglio solo
+    //           alla fine, e fino ad allora un altro salvataggio dello stesso foglio aspetta (vedi salva).
+    // ENGLISH: the sheet "Save as" is writing (null = none): the picked file becomes the sheet's only at the end, and
+    //          until then another save of the same sheet waits (see salva).
+    const salvaComeRef = useRef<number | null>(null);
+    // ITALIANO: quante volte la finestra dell'editor si e' chiusa: un salvataggio che sta rileggendo il file lo guarda
+    //           prima di chiedere «Sovrascrivere?». Un conto e non «e' aperta?»: puo' essersi gia' riaperta.
+    // ENGLISH: how many times the editor window was closed: a save re-reading the file looks at it before asking
+    //          "Overwrite?". A count and not "is it open?": it may already be open again.
+    const chiusureRef = useRef(0);
     const triggersRef = useRef<string[]>([]);
     // ITALIANO: nome e forma del .json aperto, per risalvarlo nella sua forma (vedi parseTagShape).
     // ENGLISH: name and shape of the opened .json, to save it back in its own shape (see parseTagShape).
@@ -334,10 +344,13 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
     }, [isOpen]);
 
     // ITALIANO: la finestra dell'editor si chiude con la domanda «Sovrascrivere?» aperta: vale "no" (il file
-    //           resta com'e'), invece di lasciare il salvataggio in attesa e la domanda alla riapertura.
+    //           resta com'e'), invece di lasciare il salvataggio in attesa e la domanda alla riapertura. Una domanda
+    //           non ancora nata non nasce piu' (`chiusureRef`, vedi salva).
     // ENGLISH: the editor window closes with the "Overwrite?" question open: it counts as "no" (the file
-    //          stays as it is), instead of leaving the save waiting and the question there on reopening.
+    //          stays as it is), instead of leaving the save waiting and the question there on reopening. A question
+    //          not born yet is not born any more (`chiusureRef`, see salva).
     useEffect(() => { if (!isOpen && rispostaSovrascritturaRef.current) rispostaSovrascritturaRef.current(false); }, [isOpen]);
+    useEffect(() => { if (!isOpen) chiusureRef.current++; }, [isOpen]);
 
     if (!isOpen) return null;
 
@@ -536,6 +549,11 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
         // ITALIANO: conta anche un altro salvataggio di questo stesso file non ancora finito (un secondo Salva).
         // ENGLISH: another save of this very file, not finished yet, counts too (a second Save).
         if (siScrive(handleRef.current ? nome : '')) return false;
+        // ITALIANO: e «Salva come» di questo foglio non ancora finito, che scrive un file con un altro nome: il tag aggiunto
+        //           intanto finiva nel file di prima, e spariva dall'elenco quando il foglio passava a quello nuovo.
+        // ENGLISH: and this sheet's "Save as" not finished yet, which writes a file with another name: the tag added
+        //          meanwhile landed in the earlier file, and vanished from the list when the sheet moved to the new one.
+        if (salvaComeRef.current === foglioRef.current) { showNotification(t.saveWaitForWrite, 'info'); return false; }
         // ITALIANO: FOTOGRAFIA dei tag al momento del salvataggio. La scrittura e' asincrona e puo'
         //           durare (OneDrive, cartella di rete, antivirus che scansiona): se nel frattempo
         //           l'utente aggiunge un tag, a fine scrittura NON devo dichiarare "tutto salvato"
@@ -611,9 +629,17 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
             //          replaced without asking: with "no" it stays as it is, the edits stay unsaved and
             //          "Save and close" does not close. A handle that cannot be read back is not checked.
             const ricordo = savedTagsRef.current;
+            const chiusure = chiusureRef.current;
             segnaFile(nome);
             if (typeof bersaglio.getFile === 'function' && await fileTagCambiato(bersaglio, nome, ricordo)) {
                 segnaFile('');
+                // ITALIANO: durante la rilettura si e' chiusa la finestra o si e' aperto un altro file: le modifiche sono gia'
+                //           state scartate, e vale "no". Prima la domanda compariva alla riapertura, o sull'altro file, e con
+                //           «si'» il file riprendeva i tag scartati e perdeva quelli scritti da fuori.
+                // ENGLISH: during the re-read the window was closed or another file was opened: the edits were already
+                //          discarded, and it counts as "no". The question used to show on reopening, or over the other file,
+                //          and with "yes" the file took the discarded tags back and lost the ones written from outside.
+                if (foglioRef.current !== foglio || chiusureRef.current !== chiusure) return false;
                 if (!(await chiediSovrascrittura())) return false;
                 segnaFile(nome);
             }
@@ -659,6 +685,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                     ],
                 });
                 segnaFile(handle.name);
+                salvaComeRef.current = foglio;
                 // ITALIANO: il formato lo decide l'estensione scelta nella finestra di salvataggio
                 // ENGLISH: the format follows the extension chosen in the save dialog
                 const guasto = await scriviFileScelto(handle, serializeTagFile(istantanea, handle.name, triggersRef.current, formaJsonRef.current));
@@ -692,7 +719,12 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                     showNotification(t.tagEditorSaveError, 'error');
                 }
                 return false;
-            } finally { segnaFile(''); }
+            } finally {
+                segnaFile('');
+                // ITALIANO: solo il proprio segno: un altro foglio aperto intanto puo' avere il suo.
+                // ENGLISH: only its own mark: another sheet opened meanwhile may have its own.
+                if (salvaComeRef.current === foglio) salvaComeRef.current = null;
+            }
         }
 
         // ITALIANO: riserva per browser senza selettore di salvataggio

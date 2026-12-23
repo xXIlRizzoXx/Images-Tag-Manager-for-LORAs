@@ -1288,10 +1288,12 @@ export default function App() {
     svuotamentoInCorsoRef.current = isEmptyingTrash;
     // ITALIANO: quante volte il programma ha FINITO di togliere dal disco delle foto del cestino. Chi legge una
     //           cartella lo guarda all'inizio e alla fine: uno svuotamento cominciato e finito in mezzo non si vede
-    //           dalla spia qui sopra, e il riepilogo contava foto che sul disco non c'erano piu'.
+    //           dalla spia qui sopra, e il riepilogo contava foto che sul disco non c'erano piu'. Conta anche la fine di
+    //           "Annulla lo svuotamento": letta in mezzo, la cartella aveva le immagini tornate senza i loro .txt.
     // ENGLISH: how many times the program has FINISHED removing the trash's photos from the disk. Whoever reads a
     //          folder looks at it at the start and at the end: an emptying begun and ended in between does not show
-    //          in the flag above, and the summary counted photos no longer on disk.
+    //          in the flag above, and the summary counted photos no longer on disk. The end of "Undo the emptying" counts
+    //          too: read in between, the folder had the images back without their .txt files.
     const svuotamentiRef = useRef(0);
     const chiusuraInSvuotamentoRef = useRef(false);
     if (!isEmptyingTrash) chiusuraInSvuotamentoRef.current = false;
@@ -4021,6 +4023,7 @@ export default function App() {
             if (progetto === progettoGenRef.current) showNotification(t.undoEmptyFailed, 'error');
         } finally {
             setRipristinoInCorso(false);
+            svuotamentiRef.current++;
             ripristinoInCorsoRef.current = false;
         }
     };
@@ -4740,17 +4743,21 @@ export default function App() {
                 // ITALIANO: ...e quelle del lotto chiuse con la X: il file e' ancora sul disco e costruisciBackup le conta
                 //           nell'impronta. Prima qui no: con 1-2-3 nella copia, 1-2 aperte e la 2 chiusa, caricando 1-3 non si
                 //           annunciava niente, e la scrittura dopo toglieva le voci della 1 e della 3. Una chiave conta una
-                //           volta sola (ripresa, o chiusa due volte), come la'. Non si rimette niente su una foto chiusa.
+                //           volta sola (ripresa, o chiusa due volte), come la'. Non si rimette niente su una foto chiusa: per
+                //           questo `id` e' vuoto, conta il nome e non la chiave. Con la chiave vinceva una copia che aveva solo
+                //           la modifica della 2 chiusa, e quella della 1, annunciata, stava in un'altra e non tornava.
                 // ENGLISH: ...and those of the batch closed with the X: the file is still on disk and costruisciBackup counts them
                 //          in the fingerprint. Not here before: with 1-2-3 in the backup, 1-2 open and 2 closed, loading 1-3
                 //          announced nothing, and the next write removed the entries of 1 and 3. A key counts only once
-                //          (taken back, or closed twice), as there. Nothing is put back on a closed photo.
+                //          (taken back, or closed twice), as there. Nothing is put back on a closed photo: hence the empty
+                //          `id`, the name counts and the key does not. With the key a backup holding only the edit of the
+                //          closed 2 won, and that of 1, announced, sat in another one and did not come back.
                 const chiaviLotto = new Set([...nuove.map(chiaveDi), ...interoLotto.map(v => v.chiave)]);
                 const chiuseNelLotto = new Map<string, { id: string; nome: string; chiave: string }>();
                 for (const c of fotoChiuseRef.current.values()) {
                     const chiave = String((c.foto as any)?.backupKey || '');
                     if (String(c.lotto || '') !== lotto || !chiave || chiave.startsWith(BACKUP_KEY_SEP) || chiaviLotto.has(chiave)) continue;
-                    chiuseNelLotto.set(chiave, { id: String(c.id), nome: c.name, chiave });
+                    chiuseNelLotto.set(chiave, { id: '', nome: c.name, chiave });
                 }
                 // ITALIANO: se con tutte non si trova niente, come prima: la copia puo' avere le sole foto di questa
                 //           scelta, o le sole nuove.
@@ -5244,9 +5251,16 @@ export default function App() {
         //          openings already check this before starting: here the scan begun before the emptying is
         //          stopped. Returns false when the summary does not open.
         if (svuotamentoInCorsoRef.current) { showNotification(t.openWhileEmptying, 'info'); return false; }
-        // ITALIANO: lo stesso se lo svuotamento e' cominciato e FINITO durante la lettura (vedi svuotamentiRef):
+        // ITALIANO: lo stesso mentre "Annulla lo svuotamento" rimette i file: prima le immagini e poi i .txt. A progetto
+        //           chiuso le foto tornate non contano come gia' aperte (vedi confermaImport): il riepilogo le dava senza
+        //           testo, e finito l'annullamento "Importa" le faceva entrare senza tag, come gia' salvate.
+        // ENGLISH: the same while "Undo the emptying" puts the files back: the images first and then the .txt files. With
+        //          the project closed the photos back do not count as already open (see confermaImport): the summary gave
+        //          them as without text, and once the undo was over "Import" brought them in untagged, as already saved.
+        if (ripristinoInCorsoRef.current) { showNotification(t.undoEmptyWorking, 'info'); return false; }
+        // ITALIANO: lo stesso se uno dei due e' cominciato e FINITO durante la lettura (vedi svuotamentiRef):
         //           `svuotamentiAllInizio` = il conto quando chi chiama ha cominciato a leggere (null = nessuna attesa).
-        // ENGLISH: the same when the emptying began and ENDED during the read (see svuotamentiRef):
+        // ENGLISH: the same when either of them began and ENDED during the read (see svuotamentiRef):
         //          `svuotamentiAllInizio` = the count when the caller started reading (null = no wait).
         if (svuotamentiAllInizio !== null && svuotamentiRef.current !== svuotamentiAllInizio) { showNotification(t.openTrashChanged, 'info'); return false; }
         // ITALIANO: stesso abbinamento cartella+nome del vero import, cosi' il conteggio
@@ -5407,9 +5421,10 @@ export default function App() {
         // ENGLISH: with an import's summary already open (Enter or Tab on the button under the overlay) the
         //          second choice took its place, without saying so. No notice: the summary is already in front.
         if (importSummaryRef.current.isOpen) return;
-        // ITALIANO: non mentre si svuota il cestino (vedi calculateImportSummary).
-        // ENGLISH: not while the trash is being emptied (see calculateImportSummary).
+        // ITALIANO: non mentre si svuota il cestino, o si annulla lo svuotamento (vedi calculateImportSummary).
+        // ENGLISH: not while the trash is being emptied, or the emptying undone (see calculateImportSummary).
         if (svuotamentoInCorsoRef.current) { showNotification(t.openWhileEmptying, 'info'); return; }
+        if (ripristinoInCorsoRef.current) { showNotification(t.undoEmptyWorking, 'info'); return; }
         if ('showDirectoryPicker' in window) {
             // ITALIANO: avviso il processo principale che sta per essere scelta una cartella: da
             //           questo momento e' l'unico a poter registrare il percorso che Electron gli
@@ -5469,8 +5484,8 @@ export default function App() {
     const handleFolderUploadFallback = async (e: any) => {
         // ITALIANO: come "Carica Cartella"; il campo si libera, o la stessa scelta non ripartirebbe.
         // ENGLISH: as "Load Folder"; the field is cleared, or the same choice would not fire again.
-        if (svuotamentoInCorsoRef.current) {
-            showNotification(t.openWhileEmptying, 'info');
+        if (svuotamentoInCorsoRef.current || ripristinoInCorsoRef.current) {
+            showNotification(svuotamentoInCorsoRef.current ? t.openWhileEmptying : t.undoEmptyWorking, 'info');
             if (folderInputRef.current) folderInputRef.current.value = '';
             return;
         }
@@ -5588,9 +5603,10 @@ export default function App() {
         // ENGLISH: without the Mac hidden files ("._name"), as in "Load folder".
         const files = Array.from(e.target.files as FileList).filter((f: any) => !fileDiMac(f.name));
         try {
-            // ITALIANO: come "Carica Cartella": non mentre si svuota il cestino.
-            // ENGLISH: as "Load Folder": not while the trash is being emptied.
+            // ITALIANO: come "Carica Cartella": non mentre si svuota il cestino o si annulla lo svuotamento.
+            // ENGLISH: as "Load Folder": not while the trash is being emptied or the emptying undone.
             if (svuotamentoInCorsoRef.current) { showNotification(t.openWhileEmptying, 'info'); return; }
+            if (ripristinoInCorsoRef.current) { showNotification(t.undoEmptyWorking, 'info'); return; }
             const imgFiles = files.filter(f => eFileImmagine(f));
             if (imgFiles.length === 0) { showNotification(t.noImagesTitle, 'info'); return; }
             // ITALIANO: i .txt non si scelgono a mano: li trovo io accanto alle immagini
@@ -5680,9 +5696,10 @@ export default function App() {
         //          opens by itself), with "Save before closing?" (z 500) and with "Overwrite?" (`sopra`, z 510).
         //          Not the other confirms: they sit at the summary's own height, and it shows.
         if (isTagEditorOpen || isApiKeyDialogOpen || aiuto || saveCloseDialog.isOpen || (confirmDialogRef.current.isOpen && confirmDialogRef.current.sopra)) { showNotification(t.dropCloseWindowFirst, 'info'); return; }
-        // ITALIANO: come "Carica Cartella": non mentre si svuota il cestino.
-        // ENGLISH: as "Load Folder": not while the trash is being emptied.
+        // ITALIANO: come "Carica Cartella": non mentre si svuota il cestino o si annulla lo svuotamento.
+        // ENGLISH: as "Load Folder": not while the trash is being emptied or the emptying undone.
         if (svuotamentoInCorsoRef.current) { showNotification(t.openWhileEmptying, 'info'); return; }
+        if (ripristinoInCorsoRef.current) { showNotification(t.undoEmptyWorking, 'info'); return; }
         const svuotamentiAllInizio = svuotamentiRef.current;
         // ITALIANO: una cartella trascinata da sola si apre come con «Carica Cartella»; piu' cartelle,
         //           o una cartella insieme ad altri file, non si indovinano: lo si dice.

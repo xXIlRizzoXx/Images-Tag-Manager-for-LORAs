@@ -60,7 +60,7 @@ const testi = [
 ];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const NOMI = ['BACKUP_KEY_SEP', 'window', 'cartellaImmagine', 'cartellaTesto', 'fileDaSidecar', 'useCallback', 'showNotification', 't', 'calculateImportSummary', 'console', 'isTagEditorOpen', 'isApiKeyDialogOpen', 'fileDiMac', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'eFileImmagine', 'cartellaProtettaOraRef', 'svuotamentoInCorsoRef',
-    'svuotamentiRef', 'makeFolderKeyer', 'importSummaryRef', 'aperturaCartellaRef'];
+    'ripristinoInCorsoRef', 'svuotamentiRef', 'makeFolderKeyer', 'importSummaryRef', 'aperturaCartellaRef'];
 const fabbricaVera = new Function(...NOMI, codice + '\nreturn { makeBackupKeyer, handleDroppedFiles };');
 const { fileDiMac } = await carica('src/utils/folderScan.ts');
 // ITALIANO: la regola vera di "e' un'immagine?" (src/utils/imageFile.ts), che le strade di import usano.
@@ -68,7 +68,7 @@ const { fileDiMac } = await carica('src/utils/folderScan.ts');
 const { eFileImmagine } = await carica('src/utils/imageFile.ts');
 // ITALIANO: gli ultimi: nessuna finestra aperta sopra, e la regola vera dei file nascosti del Mac.
 // ENGLISH: the last ones: no window open on top, and the real rule for the Mac hidden files.
-const fabbrica = (...a) => fabbricaVera(...a.slice(0, 10), false, false, fileDiMac, null, { isOpen: false }, { current: { isOpen: false } }, eFileImmagine, { current: 0 }, { current: false }, { current: 0 }, S.makeFolderKeyer, { current: { isOpen: false } }, { current: false });
+const fabbrica = (...a) => fabbricaVera(...a.slice(0, 10), false, false, fileDiMac, null, { isOpen: false }, { current: { isOpen: false } }, eFileImmagine, { current: 0 }, { current: false }, { current: false }, { current: 0 }, S.makeFolderKeyer, { current: { isOpen: false } }, { current: false });
 
 const SEP = B.BACKUP_KEY_SEP;
 const NOMI_FOTO = Array.from({ length: 10 }, (_, i) => `IMG_${String(i + 1).padStart(4, '0')}.JPG`);

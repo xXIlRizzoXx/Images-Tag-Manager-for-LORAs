@@ -69,7 +69,7 @@ const pezzoDrop = sorgente.slice(inizioDrop, fineDrop.index + fineDrop[0].length
 const pezzoFoto = sorgente.includes('    const handleLoadImagesClick = ') ? ritaglia('    const handleLoadImagesClick = ', '    const handleImagesUpload = async (')
     : '    const handleLoadImagesClick = () => imagesInputRef.current?.click();\n';
 const js = (await esbuild.transform(pezzoCartella + pezzoFoto + ritaglia('    const handleImagesUpload = async (', '    // ITALIANO: TRASCINAMENTO (drag & drop)') + pezzoDrop, { loader: 'ts' })).code;
-const fabbrica = new Function('svuotamentiRef', 'svuotamentoInCorsoRef', 'window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle',
+const fabbrica = new Function('svuotamentiRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 'window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle',
     'useCallback', 'loadSidecarTxtFiles', 'isTagEditorOpen', 'isApiKeyDialogOpen', 'fileDiMac', 'aperturaCartellaRef', 'aiuto', 'saveCloseDialog', 'confirmDialogRef',
     'importSummaryRef', 'imagesInputRef', 'eFileImmagine', js + '\nreturn { handleLoadFolderClick, handleLoadImagesClick, handleImagesUpload, apriCartellaTrascinata, handleDroppedFiles };');
 
@@ -118,7 +118,7 @@ const ambiente = ({ selettore = null, testi = async () => { } } = {}) => {
             },
         },
     };
-    const fn = fabbrica({ current: 0 }, { current: false }, window, t, (m, tipo) => r.notifiche.push([m, tipo]),
+    const fn = fabbrica({ current: 0 }, { current: false }, { current: false }, window, t, (m, tipo) => r.notifiche.push([m, tipo]),
         (img, txt, handle, folderOf, relPathOf, pathOf) => {
             r.riepilogo.current = { isOpen: true };
             r.riepiloghi.push({ cartella: handle ? handle.name : null, percorsi: pathOf ? img.map(f => pathOf.get(f) || '') : null });

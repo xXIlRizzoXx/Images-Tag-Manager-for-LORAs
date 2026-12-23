@@ -166,7 +166,12 @@ export const TagInput = ({ tags, setTags, placeholder = "", isGlobal = false, ma
         let visti = -1;
         let nuovi = tags.filter((x: string) => x !== tag || ++visti !== occorrenza);
         if (splitTagInput(inputValue).length > 0) {
-            nuovi = [...nuovi, ...tagScritti()];
+            // ITALIANO: con i tag rimasti, non con quelli di prima (tagScritti): correggendo solo le maiuscole («OHWX»
+            //           scritto, X su «ohwx») il nuovo risultava gia' presente, e sparivano tutti e due.
+            // ENGLISH: against the tags left, not the earlier ones (tagScritti): correcting only the case ("OHWX" typed,
+            //          X on "ohwx") the new one counted as already there, and both vanished.
+            const rimasti = nuovi;
+            nuovi = [...rimasti, ...splitTagInput(inputValue).filter(x => x !== tag && !hasTagIgnoringCase(rimasti, x))];
             setInputValue('');
         }
         setTags(nuovi);

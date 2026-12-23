@@ -53,7 +53,7 @@ if (inizio < 0 || fine < inizio) {
     process.exit(1);
 }
 const js = (await esbuild.transform(sorgente.slice(inizio, fine), { loader: 'ts' })).code;
-const fabbrica = new Function('svuotamentiRef', 'svuotamentoInCorsoRef', 'window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle',
+const fabbrica = new Function('svuotamentiRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 'window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle',
     'aperturaCartellaRef', 'importSummaryRef', js + '\nreturn handleLoadFolderClick;');
 
 // ITALIANO: gli avvisi in console della scansione sono ATTESI: si mettono da parte.
@@ -88,7 +88,7 @@ const prova = async (selettore) => {
             takePickedFolderPath: async (prove) => { r.ritiri.push(prove.length); return ''; },
         },
     };
-    const fn = fabbrica({ current: 0 }, { current: false }, window, t, (m, tipo) => r.notifiche.push([m, tipo]),
+    const fn = fabbrica({ current: 0 }, { current: false }, { current: false }, window, t, (m, tipo) => r.notifiche.push([m, tipo]),
         (img, txt) => { r.importate = { img: img.map(f => f.name), txt: txt.map(f => f.name) }; },
         { current: { click: () => { r.clic++; } } }, scanDirectoryHandle, { current: false }, { current: { isOpen: false } });
     await fn();

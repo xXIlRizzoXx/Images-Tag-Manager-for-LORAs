@@ -61,8 +61,8 @@ const riepilogo = (salvato, d) => {
     let stato = null;
     // ITALIANO: nessuna foto in memoria (imagesRef): il backup trovato non e' quello vivo di questa sessione.
     // ENGLISH: no photo in memory (imagesRef): the backup found is not this session's live one.
-    new Function('svuotamentoInCorsoRef', 'makeFolderKeyer', 'setImportSummary', 'recuperoDellImport', 'localStorage', 'BACKUP_KEY_SEP', 'imagesRef', codice + '\nreturn calculateImportSummary;')(
-        { current: false }, S.makeFolderKeyer, (v) => { stato = v; }, B.recuperoDellImport, { getItem: (k) => (k === 'tagBackup' ? salvato : null) }, B.BACKUP_KEY_SEP, { current: [] },
+    new Function('svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 'makeFolderKeyer', 'setImportSummary', 'recuperoDellImport', 'localStorage', 'BACKUP_KEY_SEP', 'imagesRef', codice + '\nreturn calculateImportSummary;')(
+        { current: false }, { current: false }, S.makeFolderKeyer, (v) => { stato = v; }, B.recuperoDellImport, { getItem: (k) => (k === 'tagBackup' ? salvato : null) }, B.BACKUP_KEY_SEP, { current: [] },
     )(d.imgFiles, d.txtFiles, d.handle, d.folderOf, d.relPathOf, d.pathOf, d.cartellaRelOf);
     return stato && stato.summary ? stato.summary.recupero : 'nessun riepilogo';
 };
