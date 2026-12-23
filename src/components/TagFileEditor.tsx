@@ -264,6 +264,14 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
     // ENGLISH: how many times the editor window was closed: a save re-reading the file looks at it before asking
     //          "Overwrite?". A count and not "is it open?": it may already be open again.
     const chiusureRef = useRef(0);
+    // ITALIANO: quanti file si sono scelti con «Apri»: una lettura lenta (rete, OneDrive) superata da un'altra scelta
+    //           non deve prenderne il posto. `fileLetto` = un file arrivato quando nel foglio c'erano modifiche fatte
+    //           mentre lo si leggeva: aspetta la risposta alla domanda di scarto (vedi leggiEApri).
+    // ENGLISH: how many files were picked with "Open": a slow read (network, OneDrive) overtaken by another pick must
+    //          not take its place. `fileLetto` = a file that arrived when the sheet held edits made while it was being
+    //          read: it awaits the answer to the discard question (see leggiEApri).
+    const aperturaRef = useRef(0);
+    const [fileLetto, setFileLetto] = useState<null | { testo: string; nome: string; handle: any; vale: () => boolean }>(null);
     const triggersRef = useRef<string[]>([]);
     // ITALIANO: nome e forma del .json aperto, per risalvarlo nella sua forma (vedi parseTagShape).
     // ENGLISH: name and shape of the opened .json, to save it back in its own shape (see parseTagShape).
@@ -470,35 +478,84 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
         soundManager.chime();
     };
 
+    // ITALIANO: legge il file scelto e lo apre. Durante la lettura il foglio resta modificabile: prima, con un file
+    //           lento, i tag aggiunti e il testo scritto intanto sparivano senza domande, e un file arrivato tardi
+    //           sostituiva quello aperto dopo di lui. Ora la lettura superata (altro file scelto, «Nuovo», «Chiudi
+    //           file») si ignora, errori compresi, e con modifiche nuove si chiede prima. Si confronta con il foglio
+    //           com'era alla scelta e non si guarda solo «modificato»: le modifiche gia' scartate al clic lo tengono
+    //           acceso, e la domanda usciva due volte.
+    // ENGLISH: reads the picked file and opens it. During the read the sheet can still be edited: with a slow file the
+    //          tags added and the text typed meanwhile used to vanish without asking, and a file arriving late replaced
+    //          the one opened after it. Now an overtaken read (another file picked, "New", "Close file") is ignored,
+    //          errors included, and with new edits it asks first. The comparison is with the sheet as it was at the pick
+    //          and not just with "modified": the edits already discarded at the click keep it on, and the question
+    //          would have come up twice.
+    const leggiEApri = async (prendiFile: () => any, handle: any) => {
+        const apertura = ++aperturaRef.current;
+        const foglio = foglioRef.current;
+        const chiusure = chiusureRef.current;
+        const contenuto = () => tagsRef.current.join('\x1f') + '\x1e' + testoCasellaRef.current;
+        const allaScelta = contenuto();
+        const vale = () => aperturaRef.current === apertura && foglioRef.current === foglio;
+        try {
+            const file = await prendiFile();
+            if (!vale()) return;
+            // ITALIANO: un file di tag legittimo pesa pochi KB. Oltre 1 MB e' sospetto (file
+            //           enorme/sbagliato) e leggerlo tutto potrebbe bloccare l'app: lo rifiuto.
+            // ENGLISH: a legit tag file weighs a few KB. Over 1 MB is suspicious (huge/wrong
+            //          file) and reading it all could freeze the app: reject it.
+            if (file.size > EDITOR_MAX_BYTES) { showNotification(t.tagEditorOpenError, 'error'); return; }
+            const testo = await leggiTestoSidecar(file);
+            if (!vale()) return;
+            if (contenuto() !== allaScelta && (dirtyRef.current || testoCasellaRef.current.trim() !== '')) {
+                // ITALIANO: un file illeggibile lo si dice subito, prima di chiedere di scartare qualcosa.
+                // ENGLISH: an unreadable file is reported at once, before asking to discard anything.
+                parseTagFile(testo, file.name);
+                setFileLetto({ testo, nome: file.name, handle, vale: () => vale() && chiusureRef.current === chiusure });
+                return;
+            }
+            // ITALIANO: prima il parse (puo' lanciare), poi affido l'handle: se il file non e'
+            //           leggibile l'handle di scrittura NON cambia.
+            // ENGLISH: parse first (may throw), then adopt the handle: if the file is unreadable
+            //          the write handle does NOT change.
+            caricaTesto(testo, file.name);
+            handleRef.current = handle;
+        } catch (err: any) {
+            if (!vale() || (err && err.name === 'AbortError')) return;
+            console.error('[Editor tag] file illeggibile', err);
+            showNotification(t.tagEditorOpenError, 'error');
+        }
+    };
+    // ITALIANO: la domanda di scarto per `fileLetto`: mai sopra un'altra domanda gia' aperta.
+    // ENGLISH: the discard question for `fileLetto`: never over another question already open.
+    const chiediPerFileLetto = !!fileLetto && fileLetto.vale() && !discardAction && !chiusuraFile && !domandaSovrascrittura;
+    const annullaScarto = () => { setDiscardAction(null); setFileLetto(null); };
+    const confermaScarto = () => {
+        annullaScarto();
+        if (discardAction) discardAction();
+        else if (fileLetto && fileLetto.vale()) { caricaTesto(fileLetto.testo, fileLetto.nome); handleRef.current = fileLetto.handle; }
+    };
+
     const apri = () => guardDiscard(async () => {
         // ITALIANO: selettore moderno se disponibile: cosi' possiamo anche RISALVARE
         //           sullo stesso file senza richiedere di nuovo dove metterlo.
         // ENGLISH: modern picker when available: it also lets us SAVE BACK into the same
         //          file without asking again where to put it.
         if ('showOpenFilePicker' in window) {
+            let handle: any;
             try {
-                const [handle] = await (window as any).showOpenFilePicker({
+                [handle] = await (window as any).showOpenFilePicker({
                     id: 'itm-tag-editor',
                     types: [{ description: `${t.tagEditor} (.txt, .json)`, accept: { 'text/plain': ['.txt'], 'application/json': ['.json'] } }],
                 });
-                const file = await handle.getFile();
-                // ITALIANO: un file di tag legittimo pesa pochi KB. Oltre 1 MB e' sospetto (file
-                //           enorme/sbagliato) e leggerlo tutto potrebbe bloccare l'app: lo rifiuto.
-                // ENGLISH: a legit tag file weighs a few KB. Over 1 MB is suspicious (huge/wrong
-                //          file) and reading it all could freeze the app: reject it.
-                if (file.size > EDITOR_MAX_BYTES) { showNotification(t.tagEditorOpenError, 'error'); return; }
-                // ITALIANO: prima il parse (puo' lanciare), poi affido l'handle: se il file non e'
-                //           leggibile l'handle di scrittura NON cambia.
-                // ENGLISH: parse first (may throw), then adopt the handle: if the file is unreadable
-                //          the write handle does NOT change.
-                caricaTesto(await leggiTestoSidecar(file), file.name);
-                handleRef.current = handle;
             } catch (err: any) {
                 if (err && err.name !== 'AbortError') {
                     console.error('[Editor tag] file illeggibile', err);
                     showNotification(t.tagEditorOpenError, 'error');
                 }
+                return;
             }
+            await leggiEApri(() => handle.getFile(), handle);
             return;
         }
         fallbackInputRef.current?.click();
@@ -508,17 +565,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
         const file = e.target.files?.[0];
         e.target.value = '';
         if (!file) return;
-        try {
-            // ITALIANO: stesso limite dell'altra via: niente file oltre 1 MB.
-            // ENGLISH: same cap as the other path: no files over 1 MB.
-            if (file.size > EDITOR_MAX_BYTES) { showNotification(t.tagEditorOpenError, 'error'); return; }
-            const testo = await leggiTestoSidecar(file);
-            caricaTesto(testo, file.name);
-            handleRef.current = null; // ITALIANO: senza handle si salva con "Salva come" — ENGLISH: no handle: saving goes through "Save as"
-        } catch (err) {
-            console.error('[Editor tag] file illeggibile', err);
-            showNotification(t.tagEditorOpenError, 'error');
-        }
+        await leggiEApri(() => file, null); // ITALIANO: senza handle si salva con "Salva come" — ENGLISH: no handle: saving goes through "Save as"
     };
 
     // ITALIANO: mostra la domanda «Sovrascrivere?» e aspetta la risposta (true = sovrascrivi). Una domanda
@@ -933,13 +980,13 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
 
             {/* ITALIANO: conferma "scarta modifiche" A TEMA (prima era il window.confirm di sistema). */}
             {/* ENGLISH: THEMED "discard changes" confirm (used to be the system window.confirm). */}
-            {discardAction && (
-                <div className="fixed inset-0 z-[340] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in" onClick={() => setDiscardAction(null)}>
+            {(discardAction || chiediPerFileLetto) && (
+                <div className="fixed inset-0 z-[340] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in" onClick={annullaScarto}>
                     <div className={`w-[90%] max-w-sm rounded-2xl shadow-2xl border p-5 flex flex-col gap-4 animate-in zoom-in-95 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'}`} onClick={e => e.stopPropagation()}>
                         <p className={`text-sm ${testo}`}>{t.tagEditorDiscardConfirm}</p>
                         <div className="flex justify-end gap-2">
-                            <button onClick={() => setDiscardAction(null)} className={`${tastoBase} ${isDarkMode ? 'bg-gray-700 hover:bg-gray-600 text-gray-200' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'}`}>{t.cancel}</button>
-                            <button onClick={() => { const a = discardAction; setDiscardAction(null); if (a) a(); }} className={`${tastoBase} bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 text-white shadow-md`}>{t.closeWithoutSaving}</button>
+                            <button onClick={annullaScarto} className={`${tastoBase} ${isDarkMode ? 'bg-gray-700 hover:bg-gray-600 text-gray-200' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'}`}>{t.cancel}</button>
+                            <button onClick={confermaScarto} className={`${tastoBase} bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 text-white shadow-md`}>{t.closeWithoutSaving}</button>
                         </div>
                     </div>
                 </div>

@@ -87,7 +87,7 @@ const scena = async ({ rotta = false } = {}) => {
     s.salvaTxtRef = { current: { attivo: false, finiti: 0 } };
     s.salva = () => {
         s.lavoro = esegui(salvataggio, {
-            images: app.stato.images, globalTriggers: [], t, imagesRef: app.refs.imagesRef, window: { electronAPI: api }, document: {}, URL, Blob, console: muto, salvaTxtRef: s.salvaTxtRef,
+            images: app.stato.images, globalTriggers: [], t, imagesRef: app.refs.imagesRef, importInCorsoRef: { current: [] }, window: { electronAPI: api }, document: {}, URL, Blob, console: muto, salvaTxtRef: s.salvaTxtRef,
             salvataggioSingoloInCorso: () => false, sidecarTagFileName: P.sidecarTagFileName, buildTagFileName: P.buildTagFileName, tagDopoEditor: S.tagDopoEditor, testoTxtSulDisco: S.testoTxtSulDisco,
             txtCambiatoSulDisco: S.txtCambiatoSulDisco, txtNonLettoInVigore: S.txtNonLettoInVigore, fotoDaSalvare: S.fotoDaSalvare, TXT_MAX_BYTES: 1 << 20, globalTriggersRef: app.refs.globalTriggersRef,
             tagDelleTriggerRef: app.refs.tagDelleTriggerRef, portaSegno: H.portaSegno, withLiveOriginalTags: H.withLiveOriginalTags, fotoNeiPassi: H.fotoNeiPassi, seguiTxtNeiPassi: H.seguiTxtNeiPassi,

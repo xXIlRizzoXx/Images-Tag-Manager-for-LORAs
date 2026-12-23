@@ -485,7 +485,11 @@ export default function App() {
     //          enter the gallery only at the end, and without this list reopening the same folder
     //          while the thumbnails were made brought them all in twice. `progetto` = the project the
     //          import started in: after Reset or Close project those photos no longer count.
-    const importInCorsoRef = useRef<{ progetto: number; foto: any[] }[]>([]);
+    // ITALIANO: `txtScritti` = i nomi (minuscoli) dei .txt che il programma ha scritto mentre l'import era in corso,
+    //           da rileggere prima di creare le foto (vedi processImportData).
+    // ENGLISH: `txtScritti` = the names (lower case) of the .txt files the program wrote while the import was running,
+    //          to be read again before making the photos (see processImportData).
+    const importInCorsoRef = useRef<{ progetto: number; foto: any[]; txtScritti?: Set<string> }[]>([]);
     const [importProgress, setImportProgress] = useState(0);
     // ITALIANO: Stessa barra di avanzamento, ma durante il SALVATAGGIO. Riusa importProgress
     //           per la percentuale; isSaving decide se mostrarla e con quale etichetta.
@@ -2960,6 +2964,14 @@ export default function App() {
         //          "synced" it (same name, and isSameEntry was proven by the .json itself): the photo
         //          counted as saved while its .txt stayed as it was.
         if (!savedName.toLowerCase().endsWith('.txt')) return;
+        // ITALIANO: un import in corso che l'ha gia' letto lo rilegge (vedi processImportData): segnato subito, prima di
+        //           ogni attesa. E la galleria e' quella di adesso, non quella del clic su Salva (`images`): l'import
+        //           puo' essere finito durante una scrittura lenta. Prima la foto teneva i tag vecchi, «salvata».
+        // ENGLISH: a running import that has already read it reads it again (see processImportData): marked at once,
+        //          before any wait. And the gallery is the current one, not that of the click on Save (`images`): the
+        //          import may have ended during a slow write. The photo used to keep the old tags, "saved".
+        importInCorsoRef.current.forEach(v => v.txtScritti?.add(savedName.toLowerCase()));
+        const inGalleria: any[] = imagesRef.current;
         // ITALIANO: il nome si confronta SENZA maiuscole, come fa l'import (makeFolderKeyer):
         //           IMG_001.JPG e img_001.txt sono una coppia. L'identita' vera la prova isSameEntry.
         // ENGLISH: the name is compared WITHOUT case, as the import does (makeFolderKeyer):
@@ -2979,7 +2991,7 @@ export default function App() {
         //          tags, "saved", while the .txt held the editor's.
         const fuori = fuoriGalleria();
         const matchIds = new Set<string>();
-        for (const img of [...images, ...fuori]) {
+        for (const img of [...inGalleria, ...fuori]) {
             if (img.file.name.split('.').slice(0, -1).join('.').toLowerCase() !== base) continue;
             const dir = img.dirHandle;
             if (!dir || typeof dir.getFileHandle !== 'function') continue;
@@ -3008,7 +3020,7 @@ export default function App() {
             //          path (the same channel as the import): only if the disk holds something other
             //          than originalTags does the photo sync, as above. A same-named photo from another
             //          folder, with its .txt unchanged, does not change.
-            const senzaCartella = [...images, ...fuori].filter(img => !img.dirHandle && img.file.name.split('.').slice(0, -1).join('.').toLowerCase() === base);
+            const senzaCartella = [...inGalleria, ...fuori].filter(img => !img.dirHandle && img.file.name.split('.').slice(0, -1).join('.').toLowerCase() === base);
             const api = senzaCartella.length > 0 ? (window as any).electronAPI : null;
             const conApi = !!api && typeof api.readSidecarTags === 'function' && typeof api.getPathForFile === 'function';
             for (const img of conApi ? senzaCartella : []) {
@@ -3026,7 +3038,7 @@ export default function App() {
             }
         }
         if (matchIds.size === 0 && dalDisco.size === 0) return;
-        const fonte = images.find(i => matchIds.has(i.id))?.id;
+        const fonte = inGalleria.find(i => matchIds.has(i.id))?.id;
         const seguite = new Map<string, TxtSeguito>();
         for (const img of fuori) {
             const tags = matchIds.has(img.id) ? savedTags : dalDisco.get(img.id);
@@ -3035,7 +3047,7 @@ export default function App() {
         seguiFuoriGalleria([], seguite);
         // ITALIANO: nessuna foto in galleria da allineare: niente setImages, che farebbe un passo vuoto.
         // ENGLISH: no gallery photo to sync: no setImages, which would make an empty step.
-        if (!images.some(i => matchIds.has(i.id) || dalDisco.has(i.id))) return;
+        if (!inGalleria.some(i => matchIds.has(i.id) || dalDisco.has(i.id))) return;
         // ITALIANO: una trigger word ancora da salvare resta sulla foto (vedi tagDopoEditor): l'editor
         //           non l'ha mai vista, e prima spariva insieme alla sua scrittura nel .txt.
         // ENGLISH: a trigger word still to be saved stays on the photo (see tagDopoEditor): the editor
@@ -4481,7 +4493,7 @@ export default function App() {
         //           solo le nuove, fino alla fine del loro import (anche se fallisce o viene scartato).
         // ENGLISH: these photos count as "on their way in" already during the wait below; afterwards
         //          only the new ones stay, until their import ends (even when it fails or is dropped).
-        const voce = { progetto, foto: d.imgFiles.map((f: any) => ({ ...descritte.get(f), lotto: '', cartellaImport: importFolder })) };
+        const voce = { progetto, foto: d.imgFiles.map((f: any) => ({ ...descritte.get(f), lotto: '', cartellaImport: importFolder })), txtScritti: new Set<string>() };
         importInCorsoRef.current = [...importInCorsoRef.current, voce];
         try {
             const doppi = await fotoGiaAperte(d.imgFiles, (f: any) => descritte.get(f)!, aperte);
@@ -4867,7 +4879,7 @@ export default function App() {
             }
             voce.foto = nuove.map((f: any) => ({ ...descritte.get(f), lotto, cartellaImport: importFolder }));
             await processImportData(nuove, txtFiles, d.handle, d.folderOf, d.relPathOf, d.pathOf, d.cartellaRelOf, doppi.size, lotto, recuperaBackup !== false && !!recuperoNuove, aperteRecupero.map(v => v.nome),
-                aperteImpronta, () => imagesRef.current, recuperaBackup !== false && recuperoNuove ? recuperoNuove.n : 0, aperteRecupero, decise);
+                aperteImpronta, () => imagesRef.current, recuperaBackup !== false && recuperoNuove ? recuperoNuove.n : 0, aperteRecupero, decise, voce.txtScritti);
         } finally {
             importInCorsoRef.current = importInCorsoRef.current.filter(v => v !== voce);
         }
@@ -4875,7 +4887,7 @@ export default function App() {
 
     const processImportData = async (imgFiles: any[], txtFiles: any[], handle: any = null, folderOf: Map<any, any> | null = null, relPathOf: Map<any, string> | null = null, pathOf: Map<any, string> | null = null, cartellaRelOf: Map<any, string> | null = null, giaAperte = 0, lottoDaRiusare = '', recuperaBackup = true, nomiImpronta: string[] = [],
         aperteImpronta: { id: string; nome: string; chiave: string }[] = [], leggiAperte: (() => any[]) | null = null, annunciate = 0,
-        aperteRecupero: { id: string; nome: string; chiave: string }[] = aperteImpronta, decise: string[] = []) => {
+        aperteRecupero: { id: string; nome: string; chiave: string }[] = aperteImpronta, decise: string[] = [], txtScritti: Set<string> = new Set()) => {
         setImportSummary({ isOpen: false, summary: null, pendingData: null });
         // ITALIANO: la cartella globale serve solo come "cartella corrente" (backup anti-crash,
         //           visualizzatore). NON la azzeriamo se questo import non ne ha una — prima
@@ -4896,7 +4908,7 @@ export default function App() {
         // ITALIANO: i nomi dei .txt saltati: l'avviso di fine import dice i primi (vedi avvisoImport).
         // ENGLISH: the names of the skipped .txt files: the end-of-import notice names the first ones (see avvisoImport).
         const nomiSaltati: string[] = [];
-        let shortenedTxtCount = 0;
+        const accorciati = new Set<string>();
         let restoredCount = 0;
         try {
             await new Promise(r => setTimeout(r, 300));
@@ -5014,7 +5026,7 @@ export default function App() {
                         const letti = parseSidecarText(text);
                         if (letti.truncated) {
                             console.warn('[Import] .txt oltre i limiti, accorciato / over the caps, shortened:', txtFiles[i].name);
-                            shortenedTxtCount++;
+                            accorciati.add(folderKeyOf(txtFiles[i]));
                         }
                         textMap.set(folderKeyOf(txtFiles[i]), letti.tags);
                         txtMtime.set(folderKeyOf(txtFiles[i]), Number(txtFiles[i].lastModified) || 0);
@@ -5056,6 +5068,49 @@ export default function App() {
                 await Promise.all(batch);
             }
 
+            // ITALIANO: i .txt che il programma ha scritto dopo la lettura qui sopra (l'editor dei file di tag, il Salva di
+            //           una gemella: a.png aperta e a.jpg in arrivo) si rileggono, ognuno accanto alla SUA foto: un'omonima
+            //           di un'altra cartella ritrova i suoi tag. Prima la foto entrava coi tag vecchi, «salvata», senza
+            //           nessun avviso. Si ripete se intanto ne arrivano altri; se non si legge, restano i tag di prima.
+            // ENGLISH: the .txt files the program wrote after the read above (the tag file editor, a twin's Save: a.png open
+            //          and a.jpg on its way in) are read again, each next to ITS photo: a namesake in another folder finds
+            //          its own tags. The photo used to come in with the old tags, "saved", with no notice. It repeats if
+            //          more come meanwhile; when one cannot be read, the earlier tags stay.
+            const riletti = new Set<string>();
+            while (txtScritti.size > 0) {
+                const scritti = new Set(txtScritti);
+                txtScritti.clear();
+                const viste = new Set<string>();
+                for (const f of imgFiles) {
+                    const chiave = folderKeyOf(f), nome = sidecarTagFileName(f.name);
+                    if (viste.has(chiave) || !scritti.has(nome.toLowerCase())) continue;
+                    viste.add(chiave);
+                    const dir = asDirHandle(folderOf && folderOf.get(f)) || handle;
+                    const api = (window as any).electronAPI;
+                    let testo: unknown;
+                    try {
+                        if (dir) testo = await testoTxtSulDisco(dir, nome, TXT_MAX_BYTES);
+                        else if (api && typeof api.readSidecarTags === 'function' && typeof api.getPathForFile === 'function') {
+                            const letto = (await api.readSidecarTags([api.getPathForFile(f)].filter(Boolean)))?.[0];
+                            if (letto && !letto.skipped) testo = letto.content;
+                        }
+                    } catch (e) { console.warn('[Import] .txt non riletto / not read again:', nome, e); }
+                    if (typeof testo !== 'string') continue;
+                    const letti = parseSidecarText(testo);
+                    textMap.set(chiave, letti.tags);
+                    txtMtime.set(chiave, Date.now());
+                    riletti.add(chiave);
+                    if (letti.truncated) accorciati.add(chiave); else accorciati.delete(chiave);
+                    // ITALIANO: ora si legge: l'avviso di fine import non lo da' piu' per saltato.
+                    // ENGLISH: it can be read now: the end-of-import notice no longer counts it as skipped.
+                    if (txtNonLetti.delete(chiave)) {
+                        skippedTxtCount--;
+                        const i = nomiSaltati.findIndex(n => n.toLowerCase() === nome.toLowerCase());
+                        if (i >= 0) nomiSaltati.splice(i, 1);
+                    }
+                }
+            }
+
             // ITALIANO: le trigger di adesso, non quelle di quando si e' premuto Importa (vedi
             //           globalTriggersRef). Da qui a setImages non c'e' nessuna attesa.
             // ENGLISH: the current triggers, not those from when Import was pressed (see
@@ -5079,7 +5134,7 @@ export default function App() {
                 //          nothing on disk there: the photo is unsaved. It used to count as saved, "Save changes"
                 //          wrote nothing and the photo stayed with no caption. In the browser the path is unknown
                 //          and relPathOf is missing: as before.
-                const txtDaAltrove = !handle && !!relPathOf && relPathOf.has(imgFiles[i]) && !txtNonLetti.has(folderKeyOf(imgFiles[i]));
+                const txtDaAltrove = !handle && !!relPathOf && relPathOf.has(imgFiles[i]) && !txtNonLetti.has(folderKeyOf(imgFiles[i])) && !riletti.has(folderKeyOf(imgFiles[i]));
                 const originalTags = txtDaAltrove ? [] : delTxt;
                 // ITALIANO: Se il backup anti-crash ha tag diversi dai sidecar, ripristina le modifiche non salvate
                 // ENGLISH: If the crash backup differs from the sidecar tags, restore the unsaved edits
@@ -5246,7 +5301,7 @@ export default function App() {
             //          backup and skipped .txt files are told in whole sentences (avvisoImport).
             // ITALIANO: `annunciate` = le foto che il riepilogo ha promesso di recuperare: se ne tornano meno, l'avviso lo dice.
             // ENGLISH: `annunciate` = the photos the summary promised to recover: if fewer come back, the notice says so.
-            const avviso = avvisoImport(t, { caricate: newImages.length, ripristinate: restoredCount, saltati: skippedTxtCount, accorciati: shortenedTxtCount, nomiSaltati, giaAperte, annunciate });
+            const avviso = avvisoImport(t, { caricate: newImages.length, ripristinate: restoredCount, saltati: skippedTxtCount, accorciati: accorciati.size, nomiSaltati, giaAperte, annunciate });
             showNotification(avviso.testo, avviso.tipo);
         } catch (error: any) {
             console.error('[Import] Failed', error);
@@ -6318,6 +6373,9 @@ export default function App() {
                 const k = nomeTxt(foto);
                 perNome.set(k, [...(perNome.get(k) || []), { foto, tags: s.tags }]);
             }
+            // ITALIANO: una gemella in arrivo con un import in corso non e' ancora qui: l'import rilegge questi .txt.
+            // ENGLISH: a twin on its way in with a running import is not here yet: the import reads these .txt again.
+            importInCorsoRef.current.forEach(v => perNome.forEach((_, k) => v.txtScritti?.add(k)));
             const scritteIds = new Set(scritte.map(s => s.id));
             for (const altra of insieme) {
                 if (scritteIds.has(altra.id)) continue;

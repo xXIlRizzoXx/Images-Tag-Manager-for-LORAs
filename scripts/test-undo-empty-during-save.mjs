@@ -65,7 +65,7 @@ const prepara = async (...file) => {
     const dialogo = { current: { isOpen: false } }, nulla = () => { };
     const avvia = () => {
         const r = app.refs;
-        const amb = { images: app.stato.images, globalTriggers: [], t, imagesRef: r.imagesRef, window: { electronAPI: api }, document: {}, URL, Blob, console: { log: nulla, warn: nulla, error: nulla },
+        const amb = { images: app.stato.images, globalTriggers: [], t, imagesRef: r.imagesRef, importInCorsoRef: { current: [] }, window: { electronAPI: api }, document: {}, URL, Blob, console: { log: nulla, warn: nulla, error: nulla },
             sidecarTagFileName: P.sidecarTagFileName, buildTagFileName: P.buildTagFileName, ...S, TXT_MAX_BYTES: 1 << 20,
             globalTriggersRef: r.globalTriggersRef, tagDelleTriggerRef: r.tagDelleTriggerRef, cronologiaRef: r.cronologiaRef, discoNotoRef: r.discoNotoRef, isUndoRedoAction: r.isUndoRedoAction,
             portaSegno: H.portaSegno, withLiveOriginalTags: H.withLiveOriginalTags, fotoNeiPassi: H.fotoNeiPassi, seguiTxtNeiPassi: H.seguiTxtNeiPassi,

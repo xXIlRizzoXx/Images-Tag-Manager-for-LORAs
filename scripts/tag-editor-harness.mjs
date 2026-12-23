@@ -97,6 +97,10 @@ export const editor = (altre = {}) => {
         await e.premi('tagEditorOpen');
         if (e.chiede('tagEditorDiscardConfirm')) await e.premi('closeWithoutSaving');
     };
+    // ITALIANO: «Apri» senza rispondere alla domanda di scarto, e la via di riserva (il campo file, senza handle).
+    // ENGLISH: "Open" without answering the discard question, and the fallback way (the file input, no handle).
+    e.scegli = async (f) => { globalThis.showOpenFilePicker = async () => [f]; await e.premi('tagEditorOpen'); };
+    e.scegliRiserva = async (f) => { disegna().find(n => n.t === 'input' && n.p.type === 'file').p.onChange({ target: { files: [f], value: '' } }); await attendi(); disegna(); };
     e.nuovo = async () => { await e.premi('tagEditorNew'); if (e.chiede('tagEditorDiscardConfirm')) await e.premi('closeWithoutSaving'); };
     e.salvaCome = async (f) => { globalThis.showSaveFilePicker = async () => f; await e.premi('tagEditorSaveAs'); };
     e.salvaEChiudi = async () => { await e.premi('tagEditorCloseFile'); await e.premi('saveAndClose'); };
