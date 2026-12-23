@@ -23,7 +23,7 @@ import { translateTag } from '../utils/tagTranslation';
 import { TagSuggestionsPanel } from './TagSuggestionsPanel';
 import { buildTagFileName, dividiNomeFile, sidecarTagFileName } from '../utils/pathUtils';
 import { copiaNegliAppunti, creaRiscontroCopia, statoPulsanteCopia, testoMotivoCopia, type RiscontroCopia } from '../utils/riscontroCopia';
-import { hasTagIgnoringCase, splitTagInput, countNewTagsIgnoringCase } from '../utils/tagCase';
+import { hasTagIgnoringCase, splitTagInput, countNewTagsIgnoringCase, incollaElencoTag } from '../utils/tagCase';
 import { qualityWarningText } from '../utils/imageQuality';
 import { useChiusuraSfondo } from '../utils/backdropClose';
 import type { Strings } from '../constants';
@@ -530,7 +530,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                                         <ClipboardPaste size={13} /> {t.pasteTags}{copiedTags && copiedTags.length > 0 ? ` (${copiedTags.length})` : ''}
                                     </button>
                                 </div>
-                                <input type="text" value={filterText} onChange={e => setFilterText(e.target.value)} onKeyDown={handleSidebarKeyDown} placeholder={t.searchOrAdd} className={`w-full mt-1 ${isDarkMode ? 'bg-gray-800 border-gray-600 text-gray-200' : 'bg-white border-gray-300 text-gray-800'} border rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500`} />
+                                <input type="text" value={filterText} onChange={e => setFilterText(e.target.value)} onKeyDown={handleSidebarKeyDown} onPaste={incollaElencoTag} placeholder={t.searchOrAdd} className={`w-full mt-1 ${isDarkMode ? 'bg-gray-800 border-gray-600 text-gray-200' : 'bg-white border-gray-300 text-gray-800'} border rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500`} />
 
                                 <button
                                     onClick={() => setIsTagSuggestionsOpen(!isTagSuggestionsOpen)}

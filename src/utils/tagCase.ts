@@ -86,3 +86,27 @@ export const hasTagsBeyondTriggers = (tags: string[], triggers: string[]): boole
 //   already split this way.
 export const splitTagInput = (testo: string): string[] =>
     uniqueTagsIgnoringCase(String(testo || '').split(/[,\n\r]+/).map(tag => tag.trim()).filter(tag => tag.length > 0));
+
+// ITALIANO: l'onPaste delle caselle di una riga che aggiungono tag con Invio (visualizzatore, pannello in
+//   blocco, tag del progetto, editor dei file di tag). Quelle caselle non tengono gli a capo: Chromium li cambia
+//   in spazi mentre incolla, e un elenco con un tag per riga (come lo esporta il programma) diventava UN tag
+//   lungo prima che splitTagInput lo vedesse. Le righe entrano al cursore separate da virgole, e l'utente le
+//   vede prima di premere Invio. Senza un a capo fra due righe l'incolla resta al browser.
+// ENGLISH: the onPaste of the single-line boxes that add tags with Enter (viewer, bulk panel, project tags, tag
+//   file editor). Those boxes do not keep line breaks: Chromium turns them into spaces while pasting, and a
+//   list with one tag per line (as the program exports it) became ONE long tag before splitTagInput saw it.
+//   The lines go in at the caret separated by commas, and the user sees them before pressing Enter. With no
+//   line break between two lines the paste is left to the browser.
+export const incollaElencoTag = (e: any): void => {
+    const testo = String(e.clipboardData?.getData('text') || '').trim();
+    if (!/[\n\r]/.test(testo)) return;
+    const elenco = testo.split(/[\n\r]+/).map(riga => riga.replace(/^[\s,]+|[\s,]+$/g, '')).filter(Boolean).join(', ');
+    if (!elenco) return;
+    e.preventDefault();
+    // ITALIANO: insertText tiene il Ctrl+Z della casella e avvisa React (evento input); il ripiego fa solo il secondo.
+    // ENGLISH: insertText keeps the box's Ctrl+Z and tells React (input event); the fallback does only the latter.
+    if (document.execCommand('insertText', false, elenco)) return;
+    const campo = e.currentTarget as HTMLInputElement;
+    campo.setRangeText(elenco, campo.selectionStart ?? campo.value.length, campo.selectionEnd ?? campo.value.length, 'end');
+    campo.dispatchEvent(new Event('input', { bubbles: true }));
+};

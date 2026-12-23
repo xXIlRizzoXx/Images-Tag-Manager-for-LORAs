@@ -977,9 +977,14 @@ export const provaModelloChiave = async (apiKey: string, id: string, segnale?: A
     }
 };
 
+// ITALIANO: `appesi` = i modelli segnati "occupato" solo perche' la connessione era appesa (vedi
+//           TEMPI_SCADUTI_MAX): quell'esito non dice niente di loro.
+// ENGLISH: `appesi` = the models marked "occupato" only because the connection was hung (see
+//          TEMPI_SCADUTI_MAX): that outcome says nothing about them.
 export type EsitoProvaModelli = {
     esito: 'fatto' | 'fermato' | 'occupato' | 'nessunModello' | FermaProva;
     modelli: ModelloChiave[];
+    appesi?: string[];
 };
 
 // ITALIANO: il giro completo: elenco, poi una prova alla volta con una pausa fra l'una e l'altra
@@ -1042,7 +1047,7 @@ export const provaTuttiIModelli = async (
         //          connection (proxy, antivirus, dropped VPN). Stop as "Google unreachable" instead
         //          of waiting a minute for each model left.
         scadutiDiFila = r.scaduto ? scadutiDiFila + 1 : 0;
-        if (scadutiDiFila >= TEMPI_SCADUTI_MAX) return { esito: 'nonRaggiungibile', modelli };
+        if (scadutiDiFila >= TEMPI_SCADUTI_MAX) return { esito: 'nonRaggiungibile', modelli, appesi: modelli.slice(i + 1 - scadutiDiFila, i + 1).map(m => m.id) };
     }
     return { esito: 'fatto', modelli };
 };

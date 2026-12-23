@@ -15,7 +15,7 @@ import { X, FilePlus2, FolderOpen, Save, Tag as TagIcon, ListPlus, FileX2 } from
 import { getTagCategory, getActiveCategoryColor } from '../utils/tagCategorization';
 import { translateTag } from '../utils/tagTranslation';
 import { soundManager } from '../utils/soundManager';
-import { uniqueTagsIgnoringCase, hasTagIgnoringCase, countNewTagsIgnoringCase } from '../utils/tagCase';
+import { uniqueTagsIgnoringCase, hasTagIgnoringCase, countNewTagsIgnoringCase, incollaElencoTag } from '../utils/tagCase';
 import { leggiTestoSidecar } from '../utils/sidecarTags';
 import { scriviFileScelto } from '../utils/scriviFileScelto';
 import type { Strings } from '../constants';
@@ -836,6 +836,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                         value={inputValue}
                         onChange={e => setInputValue(e.target.value)}
                         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); aggiungiTag(); } }}
+                        onPaste={incollaElencoTag}
                         placeholder={t.tagEditorPlaceholder}
                         className={`flex-1 px-3 py-2 rounded-xl border text-sm outline-none transition-all focus:ring-2 focus:ring-indigo-500/50 ${isDarkMode ? 'bg-gray-900 border-gray-700 text-gray-100 placeholder-gray-500' : 'bg-white border-gray-300 text-gray-900 placeholder-gray-400'}`}
                     />

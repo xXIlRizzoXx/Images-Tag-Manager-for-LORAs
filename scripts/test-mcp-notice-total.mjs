@@ -214,6 +214,22 @@ console.log('\n--- Ctrl+Z sulla modifica dell\'AI, e una modifica a mano ---');
     b.annullaA(b1);
     dice('...Ctrl+Shift+Z rimette il tag dell\'AI: si conta di nuovo', [avvisoDi(1), 'info'], fine(b));
 
+    // ITALIANO: solo l'AI: dopo Ctrl+Z la foto e' uguale al suo .txt, e l'avviso ne buttava via la voce.
+    // ENGLISH: the AI only: after Ctrl+Z the photo equals its .txt, and the notice threw its entry away.
+    const s = app(2), s0 = s.imagesRef.current;
+    await s.chiama('add_tags', { ids: ['p0'], tags: ['smile'] });
+    const s1 = s.imagesRef.current;
+    s.annullaA(s0);
+    dice('solo AI, Ctrl+Z: nessun avviso', null, fine(s));
+    s.annullaA(s1);
+    dice('...Ctrl+Shift+Z dopo l\'avviso: si conta di nuovo', [avvisoDi(1), 'info'], fine(s));
+    await s.chiama('add_tags', { ids: ['p1'], tags: ['hat'] });
+    dice('...e con un\'altra foto cambiata dall\'AI sono 2', [avvisoDi(2), 'info'], s.ultimo());
+    s.salva();
+    dice('...dopo Salva nessun avviso', null, fine(s));
+    s.ritocca('p0', ['smile', 'forest']);
+    dice('...nemmeno con un ritocco a mano', null, fine(s));
+
     const c = app(1), c0 = c.imagesRef.current;
     await c.chiama('add_tags', { ids: ['p0'], tags: ['smile'] });
     c.annullaA(c0);

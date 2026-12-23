@@ -143,6 +143,53 @@ for (const terza of [false, true]) {
     for (let i = 0; i < 5 && !app.vista().includes('B'); i++) { app.render().handleUndo(); await app.attendi(); }
     dice('e Ctrl+Z riporta B accanto ad A', ['A(cestino)', 'B', ...altre], app.vista().sort());
 }
+for (const terza of [false, true]) {
+    // ITALIANO: X su A, poi «zzz» nell'elenco dei tag del progetto (o «tr0» nel riquadro a galleria vuota), B svuotata,
+    //           Ctrl+Z, Annulla lo svuotamento, Ctrl+Shift+Z. I passi «da rifare» che ricevevano le foto perdevano il
+    //           loro elenco e il loro riquadro: prendevano quelli vecchi, appena riportati da Ctrl+Z.
+    // ENGLISH: X on A, then "zzz" in the project tag list (or "tr0" in the box with an empty gallery), B emptied,
+    //          Ctrl+Z, Undo the emptying, Ctrl+Shift+Z. The steps "to redo" that received the photos lost their own
+    //          list and box: they took the old ones, just brought back by Ctrl+Z.
+    console.log(`\n--- elenco dei tag del progetto e trigger dei passi «da rifare»${terza ? ' (con una terza foto in galleria)' : ''} ---`);
+    const altre = terza ? ['C'] : [];
+    const prepara2 = async (dopoLaX, dopoLoSvuotamento) => {
+        const app = creaApp([], { api: apiFinta() });
+        // ITALIANO: l'elenco a schermo segue quello del passo, come fa il disegno vero.  ENGLISH: the list on screen follows the step's, as the real redraw does.
+        const segui = () => { app.refs.customProjectTagsRef.current = app.refs.elencoRegistratoRef.current; };
+        const passo = async (nome) => { app.render()[nome](); await app.attendi(); segui(); };
+        app.modifica(() => ['A', 'B', ...altre].map(id => foto(id, { cestinata: false }))); await app.attendi();
+        app.modifica(prev => prev.filter(i => i.id !== 'A')); await app.attendi();
+        await dopoLaX(app);
+        app.cestina('B'); await app.attendi();
+        await app.render().handleEmptyTrash(); await app.attendi();
+        await dopoLoSvuotamento(app);
+        for (let i = 0; i < 6 && !app.vista().includes('A'); i++) await passo('handleUndo');
+        dice('premessa: Ctrl+Z riporta A', ['A', ...altre], app.vista().sort());
+        await app.render().annullaSvuotamento(); await app.attendi();
+        for (let i = 0; i < 6; i++) await passo('handleRedo');
+        return { app, passo };
+    };
+    const niente = async () => { };
+    const { app } = await prepara2(async (a) => { a.refs.customProjectTagsRef.current = ['zzz']; a.modifica(x => [...x]); await a.attendi(); }, niente);
+    dice('Ctrl+Shift+Z fino in fondo: «zzz» torna nell\'elenco, B e\' nel cestino', [['zzz'], ['B(cestino)', ...altre]], [app.refs.customProjectTagsRef.current, app.vista().sort()]);
+    const { app: b, passo } = await prepara2(niente, async (a) => { a.render().handleGlobalTagsChange(['tr0']); await a.attendi(); });
+    dice('trigger scritta dopo lo svuotamento: Ctrl+Shift+Z la tiene nel riquadro e su B', [['tr0'], ['tr0', 'tag B']], [b.stato.globalTriggers, tagDi(b, 'B')]);
+    for (let i = 0; i < 6 && !b.vista().includes('A'); i++) await passo('handleUndo');
+    dice('...e in ogni passo le foto hanno le trigger del suo riquadro', true, b.stato.history.every((p, j) =>
+        p.every(f => (b.refs.triggerHistoryRef.current[j] || []).every(x => f.tags.includes(x)) && f.tags.includes('tr0') === (b.refs.triggerHistoryRef.current[j] || []).includes('tr0'))));
+}
+{
+    // ITALIANO: i passi fino a quello a schermo prendono ancora l'elenco di adesso.
+    // ENGLISH: the steps up to the one on screen still take the current list.
+    const app = creaApp([], { api: apiFinta() });
+    app.modifica(() => [foto('A', { cestinata: false })]); await app.attendi();
+    app.refs.customProjectTagsRef.current = ['zzz']; app.modifica(x => [...x]); await app.attendi();
+    app.cestina('A'); await app.attendi();
+    await app.render().handleEmptyTrash(); await app.attendi();
+    await app.render().annullaSvuotamento(); await app.attendi();
+    dice('senza Ctrl+Z in mezzo: nessun passo fino a quello a schermo perde «zzz»', true,
+        app.refs.customTagsHistoryRef.current.slice(0, app.stato.historyIndex + 1).every(e => e.includes('zzz')));
+}
 {
     // ITALIANO: la regola pura: i passi vuoti dal secondo in poi ricevono le foto, anche quelli dopo l'attuale
     //           (i passi «da rifare»); il primo (la galleria di prima dell'import) resta vuoto; quelli pieni

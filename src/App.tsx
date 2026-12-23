@@ -51,7 +51,7 @@ import { qualityWarningText } from './utils/imageQuality';
 import { useChiusuraSfondo } from './utils/backdropClose';
 import { avvisoImport } from './utils/importNotice';
 import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger, segnaPassoNuovo, portaSegno, conRiquadroTrigger, fotoNeiPassi, seguiTxtNeiPassi, type TxtSeguito } from './utils/historyUtils';
-import { hasTagIgnoringCase, uniqueTagsIgnoringCase, countNewTagsIgnoringCase, hasTagsBeyondTriggers, splitTagInput } from './utils/tagCase';
+import { hasTagIgnoringCase, uniqueTagsIgnoringCase, countNewTagsIgnoringCase, hasTagsBeyondTriggers, splitTagInput, incollaElencoTag } from './utils/tagCase';
 import { scriviZip, ERRORE_LETTURA_ZIP, type VoceZip } from './utils/zipWriter';
 import { scanDirectoryHandle, fileDiMac } from './utils/folderScan';
 import { eFileImmagine } from './utils/imageFile';
@@ -2137,8 +2137,18 @@ export default function App() {
         provaModelliRef.current = ctrl;
         const impronta = improntaChiave;
         setProvaModelliStato({ fatti: 0, totale: 0 });
-        const salva = (modelli: ModelloChiave[]) => {
-            const v: ProvaSalvata = { impronta, il: Date.now(), modelli };
+        // ITALIANO: un modello che questo giro non ha ancora provato tiene l'esito di prima per la stessa chiave; cosi'
+        //           anche gli `appesi` (vedi EsitoProvaModelli). Prima una prova interrotta dopo il primo modello li
+        //           riportava tutti a «Non ancora provati», e uno senza accesso si poteva di nuovo scegliere.
+        // ENGLISH: a model this round has not tested yet keeps its earlier outcome for the same key; so do the
+        //          `appesi` (see EsitoProvaModelli). A test interrupted after the first model used to send them all
+        //          back to "Not tested yet", and one with no access could be picked again.
+        const prima = modelliChiave?.impronta === impronta ? modelliChiave.modelli : [];
+        const salva = (modelli: ModelloChiave[], appesi: string[] = []) => {
+            const v: ProvaSalvata = { impronta, il: Date.now(), modelli: modelli.map(m => {
+                const stato = prima.find(p => p.id === m.id)?.stato;
+                return stato && (!m.stato || appesi.includes(m.id)) ? { ...m, stato } : m;
+            }) };
             setModelliChiave(v);
             try { localStorage.setItem('aiModelliChiave', JSON.stringify(v)); } catch (_) { }
         };
@@ -2149,14 +2159,17 @@ export default function App() {
                 if (!aiEnabledRef.current || geminiApiKeyRef.current !== geminiApiKey) { ctrl.abort(); return; }
                 setProvaModelliStato({ fatti, totale: modelli.length });
                 // ITALIANO: con l'elenco appena arrivato (nessun modello provato) l'esito di prima per questa chiave
-                //           resta: si sostituisce dal primo modello provato. Prima una prova fermata subito (credito
+                //           resta com'e', data compresa: si aggiorna dal primo modello provato. Prima
+                //           una prova fermata subito (credito
                 //           finito, rete caduta) lo cancellava, e tornava «Non ancora provati» per tutti.
-                // ENGLISH: with the list just arrived (no model tested) this key's earlier outcome stays: it is
-                //          replaced from the first model tested. A test stopped at once (credit used up, network
+                // ENGLISH: with the list just arrived (no model tested) this key's earlier outcome stays, date
+                //          included: it is updated from the first model tested. A test
+                //          stopped at once (credit used up, network
                 //          down) used to wipe it, and every model went back to "Not tested yet".
                 if (fatti > 0 || modelliChiave?.impronta !== impronta) salva(modelli);
             }, ctrl.signal);
             if (!aiEnabledRef.current || geminiApiKeyRef.current !== geminiApiKey) return;
+            if (r.appesi) salva(r.modelli, r.appesi);
             const tot = String(r.modelli.length);
             if (r.esito === 'fatto') {
                 const ok = r.modelli.filter(m => m.stato === 'utilizzabile').length;
@@ -2236,10 +2249,10 @@ export default function App() {
     const mcpAvvisoRef = useRef<() => void>(() => { });
     mcpAvvisoRef.current = () => {
         const vive = new Map(imagesRef.current.map(img => [img.id, img]));
-        const presente = (m: ModificaAi) => m.messi.length > 0 || m.tolti.length > 0;
+        const presente = (m: ModificaAi) => m.messi.length > 0 || m.tolti.length > 0 || m.davanti.length > 0;
         const rimaste = [...mcpCambiateRef.current].filter(([id, voce]) => {
             const img = vive.get(id);
-            if (!img || img.isTrashed || !fotoDaSalvare(img, globalTriggersRef.current)) return false;
+            if (!img || img.isTrashed) return false;
             if (img.originalTags === voce.originali) return true;
             // ITALIANO: originalTags e' nuovo: la foto resta solo se un tag aggiunto dall'AI c'e' ancora
             //           e non e' in originalTags, o uno tolto dall'AI manca ancora ed e' in originalTags.
@@ -2249,11 +2262,11 @@ export default function App() {
             return presente(voce);
         });
         mcpCambiateRef.current = new Map(rimaste);
-        // ITALIANO: una foto a cui Ctrl+Z ha tolto la modifica dell'AI, da salvare solo per i ritocchi a mano,
-        //           non si conta; la voce resta, perche' Ctrl+Shift+Z puo' rimettere la modifica.
-        // ENGLISH: a photo whose AI change Ctrl+Z removed, unsaved only because of retouches by hand, is not
-        //          counted; its entry stays, because Ctrl+Shift+Z may put the change back.
-        const ancora = rimaste.filter(([id, voce]) => presente(modificaAiRimasta(voce, vive.get(id).tags))).map(([id]) => id);
+        // ITALIANO: una foto a cui Ctrl+Z ha tolto la modifica dell'AI (uguale al suo .txt, o da salvare solo per i
+        //           ritocchi a mano) non si conta; la voce resta, perche' Ctrl+Shift+Z puo' rimettere la modifica.
+        // ENGLISH: a photo whose AI change Ctrl+Z removed (equal to its .txt, or unsaved only because of retouches
+        //          by hand) is not counted; its entry stays, because Ctrl+Shift+Z may put the change back.
+        const ancora = rimaste.filter(([id, voce]) => fotoDaSalvare(vive.get(id), globalTriggersRef.current) && presente(modificaAiRimasta(voce, vive.get(id).tags))).map(([id]) => id);
         if (ancora.length > 0) {
             const message = ancora.length === 1 ? t.mcpEditedNoticeOne : t.mcpEditedNotice.replace('{n}', String(ancora.length));
             setToast(prev => (prev.show && prev.type === 'error' ? prev : { show: true, message, type: 'info', id: Date.now() }));
@@ -2299,7 +2312,7 @@ export default function App() {
                 // ITALIANO: le modifiche dell'AI si sommano; dopo un salvataggio restano solo quelle non salvate.
                 // ENGLISH: the AI's changes add up; after a save only the unsaved ones stay.
                 const voce = mcpCambiateRef.current.get(img.id), prima = tagPrima.get(img.id) || [];
-                const giaSue = !voce ? { messi: [], tolti: [] } : voce.originali === img.originalTags ? voce
+                const giaSue = !voce ? { messi: [], tolti: [], davanti: [] } : voce.originali === img.originalTags ? voce
                     : modificaAiRimasta(voce, prima, Array.isArray(img.originalTags) ? img.originalTags : []);
                 mcpCambiateRef.current.set(img.id, { originali: img.originalTags, ...aggiungiModificaAi(giaSue, prima, nuovi.get(img.id) || []) });
             });
@@ -3788,28 +3801,34 @@ export default function App() {
                 //           riquadro e dalle altre foto ma non da loro. Un passo rimasto vuoto che ora le riceve
                 //           prende il riquadro che le foto portavano (triggerDelleFoto), non il suo ([] prima di
                 //           scrivere ohwx): Ctrl+Z svuotava il riquadro lasciando ohwx sulle foto. Il passo a
-                //           schermo prende quello di adesso, con le stesse foto della galleria. Stesso valore a
-                //           ogni esecuzione dell'aggiornamento (StrictMode).
+                //           schermo prende quello di adesso, con le stesse foto della galleria. I passi DOPO quello a
+                //           schermo (da rifare) tengono il loro, anche se erano vuoti: prima Ctrl+Shift+Z perdeva una
+                //           trigger scritta a galleria vuota. Stesso valore a ogni esecuzione dell'aggiornamento (StrictMode).
                 // ENGLISH: in every step box and returned photos must say the same thing. A step that already has
                 //          photos keeps its box, and the returned photos enter it with that box's triggers: they
                 //          used to enter all the steps alike, and a Ctrl+Z past the trigger took it off the box
                 //          and the other photos but not off them. A step left empty that now receives them takes
                 //          the box the photos carried (triggerDelleFoto), not its own ([] before typing ohwx):
                 //          Ctrl+Z emptied the box while leaving ohwx on the photos. The step on screen takes the
-                //          current one, with the same photos as the gallery. Same value on every run of the
-                //          update (StrictMode).
+                //          current one, with the same photos as the gallery. The steps AFTER the one on screen (to
+                //          redo) keep their own, even if they were empty: Ctrl+Shift+Z used to lose a trigger typed
+                //          with an empty gallery. Same value on every run of the update (StrictMode).
                 setHistory(prev => {
                     const nuova = addPhotosToHistory(prev, rientrate, indice);
-                    const riquadri = nuova.map((_, j) => (prev[j].length === 0 ? (j === indice ? triggerAdesso : triggerDelleFoto)
+                    const riquadri = nuova.map((_, j) => (prev[j].length === 0 && j <= indice ? (j === indice ? triggerAdesso : triggerDelleFoto)
                         : triggerHistoryRef.current[j] || triggerAdesso));
                     triggerHistoryRef.current = triggerHistoryRef.current.map((delPasso, j) =>
                         (prev[j] && prev[j].length === 0 && nuova[j] && nuova[j].length > 0 ? riquadri[j] : delPasso));
-                    // ITALIANO: quei passi prendono l'elenco dei tag del progetto di adesso: con il loro (magari di
-                    //           prima dell'import) un Ctrl+Z fin li' toglierebbe dall'elenco tag che l'utente ha.
-                    // ENGLISH: those steps take the current project tag list: with their own (maybe from before
-                    //          the import) a Ctrl+Z back there would drop from the list tags the user has.
+                    // ITALIANO: quei passi, fino a quello a schermo, prendono l'elenco dei tag del progetto di adesso: con
+                    //           il loro (magari di prima dell'import) un Ctrl+Z fin li' toglierebbe dall'elenco tag che
+                    //           l'utente ha. Quelli dopo tengono il loro: dopo un Ctrl+Z l'elenco di adesso e' quello
+                    //           vecchio, e Ctrl+Shift+Z non riportava piu' i tag aggiunti dopo.
+                    // ENGLISH: those steps, up to the one on screen, take the current project tag list: with their own
+                    //          (maybe from before the import) a Ctrl+Z back there would drop from the list tags the
+                    //          user has. The later ones keep their own: after a Ctrl+Z the current list is the old
+                    //          one, and Ctrl+Shift+Z no longer brought back the tags added later.
                     customTagsHistoryRef.current = customTagsHistoryRef.current.map((delPasso, j) =>
-                        (prev[j] && prev[j].length === 0 && nuova[j] && nuova[j].length > 0 ? customProjectTagsRef.current : delPasso));
+                        (j <= indice && prev[j] && prev[j].length === 0 && nuova[j] && nuova[j].length > 0 ? customProjectTagsRef.current : delPasso));
                     // ITALIANO: i passi con lo stesso riquadro e le stesse trigger tolte condividono le stesse foto (meno memoria).
                     // ENGLISH: steps with the same box and the same removed triggers share the same photos (less memory).
                     const posto = new Map<any, number>(rientrate.map((f: any, k: number) => [f, k]));
@@ -4391,30 +4410,29 @@ export default function App() {
                 if (folderInputRef.current) folderInputRef.current.value = '';
                 // ITALIANO: foto della cartella TUTTE gia' aperte, ma il riepilogo aveva annunciato un recupero (crash con
                 //           la cartella intera, poi alla ripartenza le sottocartelle una per una, o le foto trascinate):
-                //           le voci tornano sulle foto aperte in altri lotti con la regola di processImportData
-                //           (ripresiSuFotoAperta). Prima si usciva qui: niente tornava, la casella tolta non scartava
+                //           le voci tornano sulle foto aperte, di qualunque lotto (le foto sciolte stanno tutte in uno
+                //           solo), con la regola di processImportData (ripresiSuFotoAperta).
+                //           Prima si usciva qui: niente tornava, la casella tolta non scartava
                 //           niente e ogni riapertura annunciava di nuovo le stesse foto. Il numero si ricontrolla come
                 //           nell'import con foto nuove (riepilogo riaperto se e' un altro); deciso il recupero o lo scarto,
                 //           la sorgente esce dal backup: nessun lotto nuovo ha l'impronta della cartella che la sostituisca,
                 //           e le voci rimesse entrano nelle sorgenti dei lotti delle foto aperte.
                 // ENGLISH: the folder's photos are ALL already open, but the summary announced a recovery (crash with the
                 //          whole folder, then on restart the subfolders one by one, or the dropped photos): the entries go
-                //          back on the photos open in other batches with processImportData's rule (ripresiSuFotoAperta).
+                //          back on the open photos, of any batch (loose photos all sit in a single one), with
+                //          processImportData's rule (ripresiSuFotoAperta).
                 //          It used to leave here: nothing came back, the unticked box discarded nothing and every reopening
                 //          announced the same photos again. The number is checked again as in the import with new photos
                 //          (summary reopened when it is another); once the recovery or the discard is decided, the source
                 //          leaves the backup: no new batch has the folder's fingerprint to replace it, and the entries put
                 //          back go into the sources of the open photos' batches.
                 const annunciato = riepilogoAlClic && riepilogoAlClic.recupero;
-                const combaciantiQui = ([...doppi.values()] as any[]).filter(a => a.cartellaImport === importFolder);
-                const lottoQui = combaciantiQui.length > 0 && combaciantiQui.every(a => a.lotto && a.lotto === combaciantiQui[0].lotto)
-                    ? String(combaciantiQui[0].lotto) : '';
                 const chiaveQui = makeBackupKeyer(d.folderOf, d.relPathOf);
-                const altrove = annunciato ? ([...doppi.entries()] as any[]).filter(([, a]) => a && a.id && (!lottoQui || String(a.lotto || '') !== lottoQui))
+                const conVoce = annunciato ? ([...doppi.entries()] as any[]).filter(([, a]) => a && a.id)
                     .map(([f, a]) => ({ id: String(a.id), chiave: chiaveQui(f) })) : [];
-                if (annunciato && altrove.length > 0) {
+                if (annunciato && conVoce.length > 0) {
                     const firma = folderSignature(importFolder, d.imgFiles.map((f: any) => String(f.name || '')));
-                    const chiavi = altrove.map(v => v.chiave);
+                    const chiavi = conVoce.map(v => v.chiave);
                     let grezzo: string | null = null;
                     let b: { voci: Record<string, any>; lotto?: string } | null = null;
                     try { grezzo = localStorage.getItem('tagBackup'); b = backupDellImport(grezzo, importFolder, firma, chiavi); } catch (_) { b = null; }
@@ -4431,7 +4449,7 @@ export default function App() {
                     const vive = new Map(imagesRef.current.map((img: any) => [String(img.id), img]));
                     const triggerAdesso = globalTriggersRef.current;
                     const daRimettere = new Map<string, { prima: string[]; tags: string[] }>();
-                    if (b) for (const v of altrove) {
+                    if (b) for (const v of conVoce) {
                         const img = vive.get(v.id);
                         if (!img || !Object.prototype.hasOwnProperty.call(b.voci, v.chiave)) continue;
                         const ripresi = ripresiSuFotoAperta(b.voci[v.chiave], img, triggerAdesso);
@@ -4583,12 +4601,25 @@ export default function App() {
                 const immaginiCon = (aperte: typeof aperteImpronta) => [...nuove, ...aperte.map(v => ({ name: v.nome }))];
                 const chiaviCon = (aperte: typeof aperteImpronta) => [...nuove.flatMap((f: any) => [chiaveDi(f), fogliaDi(f)]), ...aperte.filter(v => v.id).map(v => v.chiave)];
                 const cerca = (aperte: typeof aperteImpronta) => recuperoDellImport(grezzo, d.handle, immaginiCon(aperte), chiaviCon(aperte), lottiInMemoria);
-                // ITALIANO: se con tutte non si trova niente, come prima: la copia puo' avere le sole foto nuove.
-                // ENGLISH: when nothing is found with all of them, as before: the backup may hold the new photos only.
                 const tutteAperte = conId([...doppi.entries()]);
-                recuperoNuove = cerca(tutteAperte);
-                if (recuperoNuove) aperteRecupero = tutteAperte;
-                else recuperoNuove = cerca(aperteImpronta);
+                // ITALIANO: ...e anche quelle del lotto che questa scelta non contiene: «Carica immagini» con 1-2 e poi con
+                //           2-3 fa un lotto solo, e la copia ha l'impronta di 1-2-3. Prima si cercava quella di 2-3: niente
+                //           annuncio, modifiche perse e copia sostituita.
+                // ENGLISH: ...and those of the batch this choice does not contain too: "Load images" with 1-2 and then with
+                //          2-3 makes a single batch, and the backup has the fingerprint of 1-2-3. It used to look for the one
+                //          of 2-3: no announcement, edits lost and backup replaced.
+                const nellaScelta = new Set(tutteAperte.map(v => v.id));
+                const interoLotto = [...tutteAperte, ...imagesRef.current
+                    .filter((img: any) => String(img.lottoImport || '') === lotto && img.backupKey && !nellaScelta.has(String(img.id)))
+                    .map((img: any) => ({ id: String(img.id), nome: String(img.file.name), chiave: String(img.backupKey) }))];
+                // ITALIANO: se con tutte non si trova niente, come prima: la copia puo' avere le sole foto di questa
+                //           scelta, o le sole nuove.
+                // ENGLISH: when nothing is found with all of them, as before: the backup may hold this choice's photos only,
+                //          or the new ones only.
+                for (const aperte of [interoLotto, tutteAperte, aperteImpronta]) {
+                    recuperoNuove = cerca(aperte);
+                    if (recuperoNuove) { aperteRecupero = aperte; break; }
+                }
                 // ITALIANO: ma solo quelle che processImportData rimettera' davvero (ripresiSuFotoAperta): una
                 //           foto gia' recuperata riaprendo la sottocartella, o con modifiche sue, o nel cestino,
                 //           resta com'e'. Prima contava ogni voce, e l'avviso finale diceva meno foto del
@@ -9741,6 +9772,7 @@ export default function App() {
                                     <input
                                         ref={bulkAddInputRef}
                                         type="text"
+                                        onPaste={incollaElencoTag}
                                         placeholder={t.bulkAddPlaceholder}
                                         className={`flex-1 min-w-0 border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500 ${isDarkMode ? 'bg-gray-800 border-gray-600 text-gray-200 placeholder-gray-500' : 'bg-white border-gray-300 text-gray-800 placeholder-gray-400'}`}
                                         onKeyDown={(e: any) => {
@@ -9882,6 +9914,7 @@ export default function App() {
                         <div className={`p-4 border-b ${isDarkMode ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-white'} shrink-0 flex flex-col gap-3`}>
                              <input
                                 type="text"
+                                onPaste={incollaElencoTag}
                                 placeholder={t.addTagToProject}
                                 onKeyDown={(e: any) => {
                                     if (e.key === 'Enter' || e.key === ',') {

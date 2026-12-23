@@ -55,6 +55,64 @@ console.log('\n--- crollo, poi le stesse due aperture ---');
     dice('...le altre tre tornano', ['mia', 'smile', 'smile', 'smile'], tutte(s));
 }
 
+// ITALIANO: scelte che si sovrappongono solo in parte: il lotto e' 1-2-3 (o 1-2-3-4), ma si cercava l'impronta delle
+//           sole foto della seconda scelta. Niente annuncio, modifiche perse e copia cancellata.
+// ENGLISH: choices that overlap only in part: the batch is 1-2-3 (or 1-2-3-4), but the fingerprint of the second
+//          choice's photos alone was looked for. No announcement, edits lost and backup erased.
+console.log('\n--- la seconda scelta non contiene tutte le foto gia\' aperte ---');
+const nomi = (...n) => n.map(x => `F/${x}.png`);
+const tagDi = (s, ...n) => nomi(...n).map(p => s.tag()[p]);
+for (const [prima, dopo] of [[[1, 2], [2, 3]], [[1, 2], [1, 3]], [[2, 3], [1, 2]], [[1, 2, 3], [3, 4]]]) {
+    const tutti = [...new Set([...prima, ...dopo])].sort(), toccate = [tutti[0], tutti.at(-1)];
+    const crollata = async () => {
+        const s = creaSessioni();
+        await s.apri(sciolte(nomi(...prima))); await s.apri(sciolte(nomi(...dopo)));
+        s.tagga(nomi(...toccate), 'smile');
+        s.crollo();
+        await s.apri(sciolte(nomi(...prima)));
+        return s;
+    };
+    const s = await crollata();
+    dice(`${prima.join('-')} e poi ${dopo.join('-')}: il riepilogo si riapre con due foto da recuperare`, [null, 2], await s.apri(sciolte(nomi(...dopo))));
+    dice('...le modifiche tornano su tutte e due e restano nella copia', [['smile', 'smile'], 2], [tagDi(s, ...toccate), inCopia(s)]);
+    const senza = await crollata();
+    await senza.apri(sciolte(nomi(...dopo)), false);
+    dice('...con la casella tolta non torna niente e la copia esce', [['', ''], 0], [tagDi(senza, ...toccate), inCopia(senza)]);
+}
+for (const [insieme, prima, dopo] of [[[2, 3], [1, 2], [2, 3]], [[1, 2, 3], [1, 9], [1, 2, 3]]]) {
+    // ITALIANO: la copia ha le sole foto della seconda scelta: si trova ancora con la loro impronta.
+    // ENGLISH: the backup holds the second choice's photos only: it is still found with their fingerprint.
+    const s = creaSessioni();
+    await s.apri(sciolte(nomi(...insieme))); s.tagga(nomi(2, 3), 'red');
+    s.crollo();
+    await s.apri(sciolte(nomi(...prima)));
+    dice(`copia di ${insieme.join('-')}, poi ${prima.join('-')} e ${dopo.join('-')}: annunciate e tornate`, [[2], ['red', 'red']], [await s.apri(sciolte(nomi(...dopo))), tagDi(s, 2, 3)]);
+}
+
+// ITALIANO: dopo il crollo si aprono 1-2-3 insieme, poi proprio le 1 e 3 di prima: sono tutte gia' aperte, nello
+//           stesso lotto. Il riepilogo annunciava 2 foto, «Importa» diceva solo «gia' aperte», e cosi' ogni volta.
+// ENGLISH: after the crash 1-2-3 are opened together, then exactly the earlier 1 and 3: all already open, in the same
+//          batch. The summary announced 2 photos, "Import" only said "already open", and so every time.
+console.log('\n--- le foto della copia sono tutte gia\' aperte, in un lotto solo ---');
+{
+    const riaperte = async () => {
+        const s = creaSessioni();
+        await s.apri(sciolte(nomi(1, 3))); s.tagga(nomi(1, 3), 'smile');
+        s.crollo();
+        dice('premessa: 1-2-3 insieme, nessuna proposta', [null], await s.apri(sciolte(nomi(1, 2, 3))));
+        return s;
+    };
+    const s = await riaperte();
+    dice('riaperte 1 e 3: annunciate e tornate, la 2 resta com\'era', [[2], ['smile', '', 'smile']], [await s.apri(sciolte(nomi(1, 3))), tagDi(s, 1, 2, 3)]);
+    dice('...e la volta dopo non si annunciano piu\'', [null], await s.apri(sciolte(nomi(1, 3))));
+    const senza = await riaperte();
+    await senza.apri(sciolte(nomi(1, 3)), false);
+    dice('casella tolta: niente torna, la copia esce e non si riannuncia', [['', '', ''], 0, [null]], [tagDi(senza, 1, 2, 3), inCopia(senza), await senza.apri(sciolte(nomi(1, 3)))]);
+    const mia = await riaperte();
+    mia.tagga(nomi(1), 'mia');
+    dice('una foto gia\' ritoccata a mano non si tocca, l\'altra torna', [[2, 1], ['mia', '', 'smile']], [await mia.apri(sciolte(nomi(1, 3))), tagDi(mia, 1, 2, 3)]);
+}
+
 console.log('\n--- senza crollo: la copia di questa sessione non e\' un recupero ---');
 {
     const s = creaSessioni();

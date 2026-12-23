@@ -132,16 +132,25 @@ const minuscolo = (s: string) => s.toLowerCase();
 // ITALIANO: cosa ha cambiato l'AI in una foto, chiamata dopo chiamata, per l'avviso "non ancora salvati"
 //           (vedi mcpCambiateRef in App.tsx): i tag messi e quelli tolti, con la grafia esatta. Un tag che
 //           l'AI mette e poi toglie (o il contrario) resta come la prima volta: cosi' vale anche dopo
-//           Ctrl+Z su una sola delle due chiamate.
+//           Ctrl+Z su una sola delle due chiamate. `davanti` = le coppie [a, b] in cui l'AI ha portato a davanti a
+//           b senza mettere ne' togliere tag: una trigger che la foto aveva gia', ma non in testa.
 // ENGLISH: what the AI changed in a photo, call after call, for the "not saved yet" notice (see
 //          mcpCambiateRef in App.tsx): the tags put in and those taken out, with the exact spelling. A tag
 //          the AI puts in and then takes out (or the other way round) stays as the first time: so it holds
-//          after a Ctrl+Z on only one of the two calls too.
-export type ModificaAi = { messi: string[]; tolti: string[] };
+//          after a Ctrl+Z on only one of the two calls too. `davanti` = the pairs [a, b] where the AI moved a
+//          ahead of b without putting in or taking out tags: a trigger the photo had already, but not first.
+export type ModificaAi = { messi: string[]; tolti: string[]; davanti: [string, string][] };
 const haTag = (lista: string[], tag: string) => lista.some(x => minuscolo(x) === minuscolo(tag));
-export const aggiungiModificaAi = ({ messi, tolti }: ModificaAi, prima: string[], ai: string[]): ModificaAi => ({
+const primaDi = (lista: string[], a: string, b: string) => { const i = lista.indexOf(a); return i >= 0 && i < lista.indexOf(b); };
+const passatiDavanti = (prima: string[], ai: string[]): [string, string][] => {
+    if (!stessiSenzaOrdine(prima, ai)) return [];
+    const posto = ai.map(tg => prima.indexOf(tg));
+    return ai.flatMap((a, i) => ai.slice(i + 1).filter((_, k) => posto[i + 1 + k] < posto[i]).map((b): [string, string] => [a, b]));
+};
+export const aggiungiModificaAi = ({ messi, tolti, davanti }: ModificaAi, prima: string[], ai: string[]): ModificaAi => ({
     messi: [...messi, ...ai.filter(tg => !prima.includes(tg) && !messi.includes(tg) && !tolti.includes(tg))],
     tolti: [...tolti, ...prima.filter(tg => !ai.includes(tg) && !tolti.includes(tg) && !haTag(messi, tg))],
+    davanti: [...davanti, ...passatiDavanti(prima, ai).filter(([a, b]) => !davanti.some(c => c.includes(a) && c.includes(b)))],
 });
 // ITALIANO: la parte di quella modifica che c'e' ancora nei tag di adesso (Ctrl+Z puo' averla tolta) e, con
 //           `salvati` (l'originalTags nuovo), che non e' gia' nel .txt. Un tag di cui l'AI ha cambiato solo
@@ -149,11 +158,15 @@ export const aggiungiModificaAi = ({ messi, tolti }: ModificaAi, prima: string[]
 // ENGLISH: the part of that change still in the current tags (Ctrl+Z may have removed it) and, with `salvati`
 //          (the new originalTags), not in the .txt yet. A tag whose spelling only was changed by the AI is
 //          told by its exact spelling.
-export const modificaAiRimasta = ({ messi, tolti }: ModificaAi, tags: string[], salvati: string[] | null = null): ModificaAi => {
+export const modificaAiRimasta = ({ messi, tolti, davanti }: ModificaAi, tags: string[], salvati: string[] | null = null): ModificaAi => {
     const messiOra = messi.filter(tg => (haTag(tolti, tg)
         ? tags.includes(tg) && !(salvati && salvati.includes(tg))
         : haTag(tags, tg) && !(salvati && haTag(salvati, tg))));
-    return { messi: messiOra, tolti: tolti.filter(tg => haTag(messiOra, tg) || (!tags.includes(tg) && (!salvati || salvati.includes(tg)))) };
+    return {
+        messi: messiOra,
+        tolti: tolti.filter(tg => haTag(messiOra, tg) || (!tags.includes(tg) && (!salvati || salvati.includes(tg)))),
+        davanti: davanti.filter(([a, b]) => primaDi(tags, a, b) && (!salvati || primaDi(salvati, b, a))),
+    };
 };
 const nomeDi = (f: FotoMcp) => String((f.file && f.file.name) || f.id);
 const cartellaDi = (f: FotoMcp) => [f.cartellaImport, f.cartellaRel].filter(Boolean).join('/');

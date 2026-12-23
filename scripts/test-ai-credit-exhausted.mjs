@@ -88,7 +88,7 @@ const elenco = async () => ({ async *[Symbol.asyncIterator]() { for (const n of 
 const google = (generate, list = elenco) => { globalThis.__GOOGLE__ = { chiamate: 0, generate, list }; };
 const chiamate = () => globalThis.__GOOGLE__.chiamate;
 // ITALIANO: `gia` = l'esito gia' salvato di una prova precedente.  ENGLISH: `gia` = the outcome already saved by an earlier test.
-const pulsanti = async (azione, { fissato = false, aiModel = 'gemini-3.6-flash', gia = null } = {}) => {
+const pulsanti = async (azione, { fissato = false, aiModel = 'gemini-3.6-flash', gia = null, tempoMs = undefined } = {}) => {
     const app = { notifiche: [], modello: aiModel, fissato, scritti: [], salvata: gia };
     const dip = {
         t, geminiApiKey: CHIAVE, geminiApiKeyRef: { current: CHIAVE }, aiEnabledRef: { current: true }, improntaChiave: 'impronta', modelliProvati: null, modelliChiave: gia,
@@ -99,14 +99,16 @@ const pulsanti = async (azione, { fissato = false, aiModel = 'gemini-3.6-flash',
         showNotification: (testo, tipo) => app.notifiche.push([testo, tipo]),
         elencaModelliRemoti: S.elencaModelliRemoti, aggiornaModelloAutomatico: S.aggiornaModelloAutomatico, classifyGeminiError: S.classifyGeminiError,
         confrontaVersioni: S.confrontaVersioni, versioneDi: S.versioneDi,
-        provaTuttiIModelli: (chiave, avanzamento, segnale) => S.provaTuttiIModelli(chiave, avanzamento, segnale, 0),
+        provaTuttiIModelli: (chiave, avanzamento, segnale) => S.provaTuttiIModelli(chiave, avanzamento, segnale, 0, tempoMs),
         localStorage: { getItem: () => null, setItem: (k) => app.scritti.push(k) }, console: { log() { }, warn() { }, error() { } },
     };
+    app.ferma = () => dip.provaModelliRef.current?.abort();
+    globalThis.__PROVA__ = app;
     await azione(new Function(...Object.keys(dip), codiceModelli + '\nreturn { controllaModello, provaModelliChiave };')(...Object.values(dip)));
     return { ...app, controllato: app.scritti.includes('aiModelloControllatoIl') };
 };
 const controllaOra = (rotto, dillo, opzioni) => pulsanti(p => p.controllaModello(rotto, dillo), opzioni);
-const provaRecenti = (gia) => pulsanti(p => p.provaModelliChiave(), { gia });
+const provaRecenti = (gia, opzioni) => pulsanti(p => p.provaModelliChiave(), { gia, ...opzioni });
 const fraseModelli = [t.aiCreditExhausted, 'error'];
 console.warn = () => { };
 
@@ -190,8 +192,39 @@ console.log('\n--- una seconda «Prova i modelli recenti» che si ferma subito n
     }
     const q = await buona();
     dice('una seconda prova completa sostituisce l\'esito e la data', [true, ['utilizzabile', 'utilizzabile', 'utilizzabile', 'utilizzabile']], [q.salvata.il > PRIMA.il, q.salvata.modelli.map(m => m.stato)]);
-    google((n) => { if (n <= 2) return BUONA; throw FINITI['credito prepagato finito'](); });
-    dice('fermata a meta\': si salvano i modelli provati adesso', ['utilizzabile', 'utilizzabile', undefined, undefined], (await provaRecenti(PRIMA)).salvata.modelli.map(m => m.stato));
+    // ITALIANO: fermata dopo il primo modello: gli altri tengono l'esito di prima. Tornavano «Non ancora provati», e
+    //           quello «Senza accesso» si poteva di nuovo scegliere.
+    // ENGLISH: stopped after the first model: the others keep their earlier outcome. They went back to "Not tested
+    //          yet", and the "No access" one could be picked again.
+    const stati = (p) => p.salvata.modelli.map(m => m.stato);
+    const senzaGratis = () => { throw senzaGratuito(); };
+    const FERMATE = {
+        'credito finito': [() => { throw FINITI['credito prepagato finito'](); }, [t.aiCreditExhausted, 'error']],
+        'rete caduta': [rete, [t.aiModelCheckFailed, 'error']],
+        'Ferma la prova': [() => { globalThis.__PROVA__.ferma(); return BUONA; }, [t.aiProbeStopped.replace('{n}', '1').replace('{tot}', '4'), 'info']],
+    };
+    for (const [nome, [poi, avviso]] of Object.entries(FERMATE)) {
+        const primoAPagamento = () => google((n, r) => (n === 1 ? senzaGratis() : poi(n, r)));
+        primoAPagamento();
+        const p = await provaRecenti(PRIMA);
+        dice(`${nome} al secondo modello: il primo ha l'esito nuovo, gli altri quello di prima`, [['aPagamento', 'senzaAccesso', 'utilizzabile', 'utilizzabile'], [avviso]], [stati(p), p.notifiche]);
+        primoAPagamento();
+        dice(`${nome} al secondo modello, esito di un'ALTRA chiave: non passa niente di vecchio`, ['aPagamento', undefined, undefined, undefined], stati(await provaRecenti({ ...PRIMA, impronta: 'altra-chiave' })));
+    }
+    // ITALIANO: connessione appesa: tre tempi scaduti di fila non dicono niente dei modelli.
+    // ENGLISH: hung connection: three timeouts in a row say nothing about the models.
+    const muta = (n, richiesta) => new Promise((_, no) => richiesta.config.abortSignal.addEventListener('abort', () => no(new Error('aborted')), { once: true }));
+    const vivo = setInterval(() => { }, 1000);
+    google(muta);
+    const appesa = await provaRecenti(PRIMA, { tempoMs: 20 });
+    dice('connessione appesa: restano gli esiti di prima, l\'avviso e\' quello di prima', [PRIMA.modelli.map(m => m.stato), [[t.aiModelCheckFailed, 'error']]], [stati(appesa), appesa.notifiche]);
+    google((n, r) => { if (n === 1) throw minuto(); return muta(n, r); });
+    dice('...un "occupato" detto da Google resta da riprovare', ['occupato', 'senzaAccesso', 'utilizzabile', 'utilizzabile'], stati(await provaRecenti(PRIMA, { tempoMs: 20 })));
+    google(muta);
+    dice('...senza un esito di prima restano da riprovare', ['occupato', 'occupato', 'occupato', undefined], stati(await provaRecenti(null, { tempoMs: 20 })));
+    google((n, r) => (n === 2 ? muta(n, r) : BUONA));
+    dice('un solo modello lento in una prova completa: "da riprovare", come prima', ['utilizzabile', 'occupato', 'utilizzabile', 'utilizzabile'], stati(await provaRecenti(PRIMA, { tempoMs: 20 })));
+    clearInterval(vivo);
 }
 
 console.log('\n--- quello che NON deve cambiare (anche questi testi dicono "billing details") ---');
