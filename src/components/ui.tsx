@@ -67,18 +67,27 @@ export const TagInput = ({ tags, setTags, placeholder = "", isGlobal = false, ma
         //           browser (cursore, selezione e Ctrl+Z del campo restano giusti). Un elenco si compone qui,
         //           perche' il campo toglie gli a capo; se si attaccherebbero due parole («1girl» piu' «solo,
         //           smile») il testo scritto resta un tag a se': l'elenco entra subito e non si potrebbe correggere.
+        //           Vale ai due capi dell'elenco (con il cursore all'inizio usciva «smile1girl») e anche con le
+        //           parentesi («ganyu (genshin impact)solo»): si unisce solo un tag lasciato a meta' (spazio, «_»,
+        //           «-», parentesi ancora aperta, due punti...), al posto di una selezione o dentro una parola.
         // ENGLISH: with text already typed the paste goes into the text, as in any box: "red " plus "dress"
         //          used to give two tags, "dress" at once and "red" on leaving. Without commas or line breaks
         //          the browser does it (the field's caret, selection and Ctrl+Z stay right). A list is composed
         //          here, because the field drops line breaks; when two words would be glued ("1girl" plus "solo,
         //          smile") the typed text stays a tag of its own: the list goes in at once, with no chance to fix it.
+        //          This holds at both ends of the list (with the caret at the start "smile1girl" came out) and with
+        //          brackets too ("ganyu (genshin impact)solo"): only a tag left halfway is joined (space, "_", "-",
+        //          a bracket still open, a colon...), in place of a selection or inside a word.
         if (inputValue.trim()) {
             if (!/[,\n\r]/.test(pasteData.trim())) return;
             const inizio = inputRef.current?.selectionStart ?? inputValue.length;
             const fine = inputRef.current?.selectionEnd ?? inizio;
             const prima = inputValue.slice(0, inizio);
-            const attaccate = inizio === inputValue.length && /[\p{L}\p{N}]$/u.test(prima) && /^[\p{L}\p{N}]/u.test(pasteData);
-            pasteData = prima + (attaccate ? ',' : '') + pasteData + inputValue.slice(fine);
+            const dopo = inputValue.slice(fine);
+            const dentroParola = /[\p{L}\p{N}]$/u.test(prima) && /^[\p{L}\p{N}]/u.test(dopo);
+            const virgola = (a: string, b: string) => (inizio === fine && !dentroParola
+                && /[^\s_\-([{:/\\.'’&+@#]$/u.test(a) && /^[^\s_\-)\]}:/\\.'’&+!?]/u.test(b) ? ',' : '');
+            pasteData = prima + virgola(prima, pasteData) + pasteData + virgola(pasteData, dopo) + dopo;
             setInputValue('');
         }
         e.preventDefault();

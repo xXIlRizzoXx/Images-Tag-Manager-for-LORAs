@@ -108,18 +108,18 @@ const unaOgniTre = (i) => i % 3 === 2;
 {
     const app = conTiff(nuovaApp(DIECI, () => BUONA), unaOgniTre);
     await app.tutte();
-    dice('Google risponde, un TIFF ogni tre: si arriva in fondo', [7, [[riepilogo({ ok: 7, err: 3, tag: 14 }), 'info']]], [app.chiamate(), app.notifiche]);
+    dice('Google risponde, un TIFF ogni tre: si arriva in fondo', [7, [[riepilogo({ ok: 7, err: 3, tag: 14 }) + ' ' + t.aiBatchNotSupported.replace('{n}', '3'), 'info']]], [app.chiamate(), app.notifiche]);
 }
 {
     const app = conTiff(nuovaApp(DIECI, () => { throw sovraccarico(); }), () => true);
     await app.tutte();
-    dice('solo TIFF: nessuna richiesta e nessuna colpa a Google', [0, [[riepilogo({ ok: 0, err: 10, tag: 0 }), 'error']]], [app.chiamate(), app.notifiche]);
+    dice('solo TIFF: nessuna richiesta e nessuna colpa a Google', [0, [[riepilogo({ ok: 0, err: 10, tag: 0 }) + ' ' + t.aiBatchNotSupported.replace('{n}', '10'), 'error']]], [app.chiamate(), app.notifiche]);
 }
 {
     const app = conTiff(nuovaApp(DIECI.slice(0, 6), (n) => { if (n === 7) return BUONA; throw sovraccarico(); }), (i) => i === 2);
     await app.tutte();
     dice('due sovraccariche, un TIFF, una riuscita: la riuscita azzera ancora il conto',
-        [13, [[riepilogo({ ok: 1, err: 5, tag: 2, google: 4 }), 'info']]], [app.chiamate(), app.notifiche]);
+        [13, [[riepilogo({ ok: 1, err: 5, tag: 2, google: 4 }) + ' ' + t.aiBatchNotSupported.replace('{n}', '1'), 'info']]], [app.chiamate(), app.notifiche]);
 }
 
 console.log('\n--- Google va e viene: una foto riuscita azzera il conto ---');

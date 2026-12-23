@@ -63,6 +63,13 @@ const TAG_MAX = TXT_TAG_MAX_CHARS;
 const LIMITE_STANDARD = 100;
 const LIMITE_MAX = 500;
 const NOTA_SALVA = 'Changed in the program only, not saved to disk yet: the user reviews them and presses "Save Changes".';
+// ITALIANO: per set_tags, add_tags e remove_tags quando nessuna foto cambia (tag gia' presente, id sbagliato,
+//           trigger word): NOTA_SALVA diceva di una modifica mai fatta. Parla solo di questa chiamata: altre
+//           modifiche possono essere ancora da salvare.
+// ENGLISH: for set_tags, add_tags and remove_tags when no photo changes (tag already there, wrong id, trigger
+//          word): NOTA_SALVA told of a change never made. It speaks of this call only: other changes may
+//          still be unsaved.
+const NOTA_TAG_INVARIATI = 'Nothing changed: no photo had to change (see unchanged, not_found and trigger_words_kept). This call is not an undo step and added nothing to save: do not suggest "Save Changes" or Ctrl+Z for it.';
 // ITALIANO: senza foto caricate il cambio non e' un passo della cronologia: Ctrl+Z non lo annulla (come
 //           quando l'utente cambia il riquadro a galleria vuota). Con solo foto nel cestino invece si',
 //           e il riquadro cambia anche loro. Le note dicono «loaded» (caricate), come README, guida e
@@ -240,7 +247,7 @@ export const eseguiStrumentoMcp = async (strumento: string, argomenti: Record<st
                 ...(triggerNonTolte.size ? { trigger_words_kept: [...triggerNonTolte] } : {}),
                 ...(strumento === 'set_tags' && nuovi.size ? { tags: nuovi.get(ids[0]) } : {}),
                 ...(txtNonLetti.length ? { txt_unreadable: txtNonLetti } : {}),
-                note: NOTA_SALVA + (txtNonLetti.length ? NOTA_TXT_NON_LETTO : ''),
+                note: nuovi.size === 0 ? NOTA_TAG_INVARIATI : NOTA_SALVA + (txtNonLetti.length ? NOTA_TXT_NON_LETTO : ''),
             },
         };
     }

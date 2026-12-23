@@ -110,7 +110,7 @@ const PNG_MINIMO = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0, 
    ENGLISH: a fake app with `fotoIniziali` (ids and tags). `generate(n, request)` answers request
    number n. app.tutte() starts "Auto-tag all with AI"; app.interruttore(v) is the click on the AI
    switch; app.annulla() is the Cancel button. */
-export const nuovaApp = (fotoIniziali, generate, { skip = false, trigger = [], modello = 'gemini-3.8-flash', ripara = () => { } } = {}) => {
+export const nuovaApp = (fotoIniziali, generate, { skip = false, trigger = [], modello = 'gemini-3.8-flash', ripara = () => { }, rpm = 14 } = {}) => {
     globalThis.__GOOGLE__ = { chiamate: 0, generate };
     const foto = fotoIniziali.map(({ id, tags = [] }) => ({
         id, isTrashed: false, tags: [...tags], file: new File([PNG_MINIMO], `${id}.png`, { type: 'image/png' }),
@@ -122,7 +122,7 @@ export const nuovaApp = (fotoIniziali, generate, { skip = false, trigger = [], m
     const chiave = 'AIza' + 'x'.repeat(35);
     const dip = {
         aiEnabled: true, geminiApiKey: chiave, aiModel: modello, aiMaxTags: 30, aiCustomPrompt: '',
-        aiRpm: 14, aiSkipTagged: skip, images: foto, imagesRef: { current: foto }, isGlobalAITagging: false, t,
+        aiRpm: rpm, aiSkipTagged: skip, images: foto, imagesRef: { current: foto }, isGlobalAITagging: false, t,
         updateImageTags: (id, tags) => { const f = foto.find(x => x.id === id); if (f) f.tags = tags; },
         getGeminiTags: S.getGeminiTags, classifyGeminiError: S.classifyGeminiError,
         showNotification: (m, tipo) => { app.notifiche.push([m, tipo]); app.toast = { show: true, message: m, type: tipo }; },
@@ -155,6 +155,8 @@ export const nuovaApp = (fotoIniziali, generate, { skip = false, trigger = [], m
         aiSingolaControllerRef: { current: null },
         aiLottoRef: { current: 0 },
     };
+    // ITALIANO: l'orologio finto, per misurare le attese. ENGLISH: the fake clock, to measure the waits.
+    app.tempo = () => orologio;
     const pezzi = () => fabbrica(...DIPENDENZE.map(n => dip[n]));
     app.tutte = () => pezzi().handleAITagAll();
     app.annulla = () => pezzi().handleCancelAITagging();

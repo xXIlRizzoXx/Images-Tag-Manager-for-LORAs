@@ -5,9 +5,13 @@
    Difetto 2: ohwx scritta PRIMA dello svuotamento, B svuotata e rimessa, Ctrl+Z: riquadro e A perdevano
    ohwx, B no, e nessun altro Ctrl+Z la toglieva: ogni passo della cronologia riceveva la stessa B.
    Ora si applica alla foto la sola differenza fra il riquadro dello svuotamento e quello di adesso (o quello
-   del passo). Casi vicini: una trigger tolta a mano da B non torna; un tag uguale alla trigger che sta nel
-   .txt di B (o scritto a mano) resta; originalTags non cambia; le modifiche a mano restano; un .txt non
-   letto non diventa da salvare; un .txt condiviso cambiato nel frattempo; annullamento in due volte.
+   del passo).
+   Difetto 3: dataset riaperto, ohwx gia' nei .txt di A e B: B svuotata, ohwx cambiata in sks con A in
+   galleria, annullamento: A = [sks], B = [sks, ohwx], due trigger. Il cambio e' un passo, e Ctrl+Z ridà ohwx
+   a B: quindi esce anche da lei, come da ogni foto del progetto. Resta solo dove Ctrl+Z non la ridarebbe
+   (cambio a galleria vuota) e nei passi di PRIMA della trigger, dove era solo il tag del suo .txt.
+   Casi vicini: una trigger tolta a mano da B non torna; originalTags non cambia; le modifiche a mano restano;
+   un .txt non letto non diventa da salvare; un .txt condiviso cambiato nel frattempo; annullamento in due volte.
    Si eseguono i testi VERI di src/App.tsx, compreso handleGlobalTagsChange (vedi trash-harness.mjs).
    Uso:  node scripts/test-undo-empty-current-triggers.mjs      (esce con codice 1 se qualcosa non torna)
 
@@ -18,9 +22,14 @@
    Fault 2: ohwx typed BEFORE the emptying, B emptied and put back, Ctrl+Z: the box and A lost ohwx, B did
    not, and no further Ctrl+Z removed it: every history step received the same B.
    Now only the difference between the box of the emptying and the current one (or the step's one) is
-   applied to the photo. Neighbouring cases: a trigger removed from B by hand does not come back; a tag
-   equal to the trigger that is in B's .txt (or typed by hand) stays; originalTags does not change; edits by
-   hand stay; an unread .txt does not become unsaved; a shared .txt changed meanwhile; an undo in two goes.
+   applied to the photo.
+   Fault 3: reopened dataset, ohwx already in the .txt of A and B: B emptied, ohwx changed into sks with A in
+   the gallery, undo: A = [sks], B = [sks, ohwx], two triggers. The change is a step, and Ctrl+Z gives ohwx
+   back to B: so it leaves her too, as it leaves every photo of the project. It stays only where Ctrl+Z would
+   not give it back (change made with an empty gallery) and in the steps BEFORE the trigger, where it was
+   just the tag of her .txt.
+   Neighbouring cases: a trigger removed from B by hand does not come back; originalTags does not change;
+   edits by hand stay; an unread .txt does not become unsaved; a shared .txt changed meanwhile; an undo in two goes.
    The REAL code of src/App.tsx is run, handleGlobalTagsChange included (see trash-harness.mjs).
    Usage:  node scripts/test-undo-empty-current-triggers.mjs      (exits with code 1 if anything is off) */
 
@@ -120,7 +129,51 @@ console.log('\n--- quello che la foto aveva di suo non cambia ---');
     await cestina(app, 'B'); await svuota(app);
     await scrivi(app, []);
     await annulla(app);
-    dice('ohwx era gia\' nel .txt di B: tolta la trigger, su B resta', ['ohwx', 'tag B'], tagDi(app, 'B'));
+    dice('ohwx era gia\' nel .txt di B: tolta la trigger con A in galleria, esce anche da B', ['tag B'], tagDi(app, 'B'));
+    dice('...e B e\' da salvare, perche\' il suo .txt ha ancora ohwx', [['ohwx', 'tag B'], true], [di(app, 'B').originalTags, daSalvare(app, 'B')]);
+    await ctrlZ(app);
+    dice('...e Ctrl+Z la ridà a riquadro, A e B', [['ohwx'], ['ohwx', 'tag A'], ['ohwx', 'tag B']], [app.stato.globalTriggers, tagDi(app, 'A'), tagDi(app, 'B')]);
+    await ctrlZ(app);
+    dice('...e il passo di PRIMA della trigger la lascia su B: era nel suo .txt', [[], ['tag A'], ['ohwx', 'tag B']], [app.stato.globalTriggers, tagDi(app, 'A'), tagDi(app, 'B')]);
+    await ctrlShiftZ(app); await ctrlShiftZ(app);
+    dice('...e Ctrl+Shift+Z fino in fondo la ritoglie', [[], ['tag A'], ['tag B']], [app.stato.globalTriggers, tagDi(app, 'A'), tagDi(app, 'B')]);
+}
+{
+    // ITALIANO: il dataset riaperto: ohwx e' gia' nei .txt di tutte e due.
+    // ENGLISH: the reopened dataset: ohwx is already in the .txt of both.
+    const riaperto = () => apri([conTag('A', ['ohwx', 'tag A']), conTag('B', ['ohwx', 'tag B'])]);
+    const app = await riaperto();
+    await scrivi(app, ['ohwx']);
+    await cestina(app, 'B'); await svuota(app);
+    await scrivi(app, ['sks']);
+    await annulla(app);
+    const passo = app.stato.history[app.stato.historyIndex];
+    dice('galleria e passo a schermo hanno le stesse foto', true, app.stato.images.every((f, k) => passo[k] === f));
+    await ripristina(app, 'B');
+    dice('dataset riaperto, ohwx cambiata in sks: B torna come A, senza la trigger vecchia', [['sks', 'tag A'], ['sks', 'tag B']], [tagDi(app, 'A'), tagDi(app, 'B')]);
+    await ctrlZ(app); await ctrlZ(app);
+    dice('...e con Ctrl+Z torna ohwx', [['ohwx'], ['ohwx', 'tag A'], ['ohwx', 'tag B']], [app.stato.globalTriggers, tagDi(app, 'A'), tagDi(app, 'B')]);
+    const vuota = await riaperto();
+    await scrivi(vuota, ['ohwx']);
+    await cestina(vuota, 'A', 'B'); await svuota(vuota);
+    await scrivi(vuota, ['sks']);
+    await annulla(vuota);
+    dice('lo stesso a galleria VUOTA: Ctrl+Z non la ridarebbe, quindi resta su tutte e due', [['sks', 'ohwx', 'tag A'], ['sks', 'ohwx', 'tag B']], [tagDi(vuota, 'A'), tagDi(vuota, 'B')]);
+    const indietro = await riaperto();
+    await scrivi(indietro, ['ohwx']);
+    await cestina(indietro, 'B'); await svuota(indietro);
+    await ctrlZ(indietro);
+    dice('premessa: Ctrl+Z prima dell\'annullamento porta al riquadro senza ohwx', [[], ['ohwx', 'tag A']], [indietro.stato.globalTriggers, tagDi(indietro, 'A')]);
+    await annulla(indietro);
+    dice('tornati con Ctrl+Z a prima della trigger: B tiene l\'ohwx del suo .txt, come A', ['ohwx', 'tag B'], tagDi(indietro, 'B'));
+    const durante = await riaperto();
+    await scrivi(durante, ['ohwx']);
+    await cestina(durante, 'B'); await svuota(durante);
+    const inCorso = durante.render().annullaSvuotamento();
+    durante.render().handleGlobalTagsChange(['sks']);
+    await inCorso; await durante.attendi(10);
+    dice('trigger cambiata MENTRE i file tornano: lo stesso, e galleria e passo sono uguali', [['sks', 'tag B'], true],
+        [tagDi(durante, 'B'), durante.stato.images.every((f, k) => durante.stato.history[durante.stato.historyIndex][k] === f)]);
 }
 {
     const app = await apri([conTag('A', ['tag A']), conTag('B', ['OHWX', 'tag B'])]);

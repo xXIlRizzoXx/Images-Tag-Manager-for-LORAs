@@ -58,11 +58,11 @@ const codice = (await esbuild.transform(testo, { loader: 'ts' })).code;
 const { scriviFileScelto } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
     entryPoints: [path.join(radice, 'src/utils/scriviFileScelto.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
 })).outputFiles[0].text).toString('base64'));
-const fabbricaVera = new Function('foglioRef', 'testoCasellaRef', 'scriviFileScelto', 'inputValue', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef',
+const fabbricaVera = new Function('foglioRef', 'testoCasellaRef', 'dirtyRef', 'scriviFileScelto', 'inputValue', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef',
     'setDirty', 'setFileName', 'setTags', 'setInputValue', 'onImportTagsToProject', 'soundManager', 'showNotification', 't', 'onFileSaved',
     'window', 'document', 'URL', 'Blob', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase',
     codice + '\nreturn { caricaTesto, inAttesa, salva };');
-const fabbrica = (...a) => fabbricaVera({ current: 0 }, { current: '' }, scriviFileScelto, ...a);
+const fabbrica = (...a) => fabbricaVera({ current: 0 }, { current: '' }, { current: true }, scriviFileScelto, ...a);
 
 // ITALIANO: l'editor finto: `stato` tiene tag, casella e nome; render() da' le funzioni vere viste
 //           dallo stato di adesso, come un render di React. `scritture` = cosa finisce nel file.

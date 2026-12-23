@@ -95,7 +95,7 @@ const { scriviFileScelto } = await import('data:text/javascript;base64,' + Buffe
 const fabbricaVera = new Function('scriviFileScelto', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef', 'setDirty', 'setFileName',
     'setChiusuraFile', 'azzera', 'soundManager', 'showNotification', 't', 'onFileSaved', 'window', 'document', 'URL', 'Blob',
     'inAttesa', 'setTags', 'setInputValue', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'leggiTestoSidecar',
-    'rispostaSovrascritturaRef', 'setDomandaSovrascrittura', 'isOpen', 'foglioRef', 'testoCasellaRef',
+    'rispostaSovrascritturaRef', 'setDomandaSovrascrittura', 'isOpen', 'foglioRef', 'testoCasellaRef', 'dirtyRef',
     codice + '\nreturn { salva, salvaEChiudiFile, effettoChiusura, parseTagFile };');
 const fabbrica = (...a) => fabbricaVera(scriviFileScelto, ...a);
 
@@ -124,7 +124,7 @@ const editor = (file, letti, tags, { triggers = [], isOpen = true } = {}) => {
         () => { }, () => { }, () => { }, () => { r.chiuso = true; }, { chime() { }, pop() { } }, (m, tipo) => r.notifiche.push([m, tipo]), t,
         (nome, lista) => r.sincronizzati.push([nome, lista]), {}, {}, URL, Blob,
         () => [], () => { }, () => { }, (l) => [...new Set(l)], (l, x) => l.includes(x), S.leggiTestoSidecar,
-        refs.risposta, (v) => { r.domanda = v; if (v) r.domande++; }, isOpen, { current: 0 }, { current: '' });
+        refs.risposta, (v) => { r.domanda = v; if (v) r.domande++; }, isOpen, { current: 0 }, { current: '' }, { current: true });
     r.rispondi = (si) => { if (refs.risposta.current) refs.risposta.current(si); };
     return r;
 };

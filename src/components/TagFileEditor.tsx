@@ -537,6 +537,15 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
         const concludiSalvataggio = () => {
             if (foglioRef.current !== foglio) return;
             savedTagsRef.current = [...istantanea];
+            // ITALIANO: «modificato» spento a scrittura finita = le modifiche sono state scartate con la X mentre
+            //           si scriveva: la X ha rimesso i tag di prima, ma sul disco ci sono quelli scritti, e si
+            //           mostrano quelli. Prima il file restava aperto «modificato» con i tag vecchi, e il Salva
+            //           dopo toglieva dal .txt, senza chiedere, i tag appena scritti.
+            // ENGLISH: "modified" off once the write ends = the edits were discarded with the X while writing: the
+            //          X put the earlier tags back, but the disk holds the written ones, and those are shown.
+            //          The file used to stay open, "modified", with the old tags, and the next Save removed
+            //          from the .txt, without asking, the tags just written.
+            if (!dirtyRef.current) { tagsRef.current = istantanea; setTags(istantanea); }
             setDirty(tagsRef.current !== istantanea);
         };
 

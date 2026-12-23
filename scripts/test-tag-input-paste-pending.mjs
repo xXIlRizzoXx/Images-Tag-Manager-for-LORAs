@@ -4,7 +4,10 @@
    secondo tag. Nel .txt finivano due tag sbagliati, con le trigger su tutte le foto. Ora, con del testo
    nella casella, si incolla nel testo come in ogni altra casella: senza virgole ne' a capo lo fa il
    browser (cursore, selezione e Ctrl+Z del campo restano giusti); con un elenco si compone il testo
-   intero, al posto del cursore o della selezione, e poi si divide in tag.
+   intero, al posto del cursore o della selezione, e poi si divide in tag. Dove l'elenco toccherebbe una
+   parola gia' scritta il testo resta un tag a se': vale ai due capi dell'elenco (con il cursore all'inizio
+   usciva «smile1girl») e anche con le parentesi («ganyu (genshin impact)solo»). Si unisce solo un tag
+   lasciato chiaramente a meta': spazio, «_», «-», parentesi ancora aperta, due punti.
    A casella vuota non cambia niente: l'incollato entra subito.
    Si esegue il TagInput VERO di src/components/ui.tsx con un React finto, senza DOM.
    Uso:  node scripts/test-tag-input-paste-pending.mjs      (esce con codice 1 se qualcosa non torna)
@@ -15,7 +18,10 @@
    Two wrong tags ended up in the .txt, with triggers on every photo. Now, with text in the box, the paste
    goes into the text as in any other box: without commas or line breaks the browser does it (the field's
    caret, selection and Ctrl+Z stay right); with a list the whole text is composed, in place of the caret
-   or the selection, and then split into tags.
+   or the selection, and then split into tags. Where the list would touch a word already typed, the text
+   stays a tag of its own: this holds at both ends of the list (with the caret at the start "smile1girl" came
+   out) and with brackets too ("ganyu (genshin impact)solo"). Only a tag clearly left halfway is joined:
+   space, "_", "-", a bracket still open, a colon.
    With an empty box nothing changes: what is pasted goes in at once.
    The REAL TagInput of src/components/ui.tsx runs with a fake React, no DOM.
    Usage:  node scripts/test-tag-input-paste-pending.mjs      (exits with code 1 if anything is off) */
@@ -98,6 +104,30 @@ dice('tag gia\' presenti: nessun doppione, la casella si svuota', { tags: ['cat'
 // ENGLISH: joining here would give "1girlsolo", and the list goes in at once: the typed text stays its own tag (as before, on leaving).
 dice('«1girl» senza spazio, poi «solo, smile»: tre tag, non «1girlsolo»', { tags: ['cat', '1girl', 'solo', 'smile'], casella: '', fermato: true }, incolla('1girl', 'solo, smile'));
 dice('...ma «long_» piu\' «hair, smile» si completa', ['cat', 'long_hair', 'smile'], incolla('long_', 'hair, smile').tags);
+
+console.log('\n--- un elenco con il cursore all\'inizio di una parola gia\' scritta ---');
+dice('«1girl», Home, «solo, smile»: tre tag, non «smile1girl»', { tags: ['cat', 'solo', 'smile', '1girl'], casella: '', fermato: true }, incolla('1girl', 'solo, smile', { da: 0 }));
+dice('...anche con gli a capo', ['cat', 'solo', 'smile', '1girl'], incolla('1girl', 'solo\r\nsmile', { da: 0 }).tags);
+dice('...e un tag di due parole resta intero', ['cat', 'solo', 'smile', 'blue eyes'], incolla('blue eyes', 'solo, smile', { da: 0 }).tags);
+dice('...e nel riquadro delle trigger word', ['sks', 'man', 'ohwx'], incolla('ohwx', 'sks, man', { da: 0, iniziali: [], isGlobal: true }).tags);
+dice('a meta\' testo, davanti a una parola', ['cat', 'red dress', 'hat', 'hair'], incolla('red hair', 'dress, hat', { da: 4 }).tags);
+dice('a meta\' testo, dopo una parola', ['cat', 'red', 'dress', 'hat hair'], incolla('red hair', 'dress, hat', { da: 3 }).tags);
+dice('lo spazio in fondo all\'elenco completa ancora il testo', ['cat', 'solo', 'blue eyes'], incolla('eyes', 'solo, blue ', { da: 0 }).tags);
+dice('...e «_hair» si completa', ['cat', 'solo', 'long_hair'], incolla('_hair', 'solo, long', { da: 0 }).tags);
+dice('una parola selezionata si sostituisce, il resto si completa', ['cat', 'solo', 'green eyes'], incolla('blue eyes', 'solo, green', { da: 0, a: 4 }).tags);
+dice('...anche un pezzo di parola', ['cat', 'solo', '2girl'], incolla('1girl', 'solo, 2', { da: 0, a: 1 }).tags);
+
+console.log('\n--- un elenco dopo un tag che finisce con una parentesi o un simbolo ---');
+dice('«ganyu (genshin impact)» piu\' «solo, smile»: tre tag', { tags: ['cat', 'ganyu (genshin impact)', 'solo', 'smile'], casella: '', fermato: true }, incolla('ganyu (genshin impact)', 'solo, smile'));
+dice('...anche nel riquadro delle trigger word', ['ganyu (genshin impact)', 'solo', 'smile'], incolla('ganyu (genshin impact)', 'solo, smile', { iniziali: [], isGlobal: true }).tags);
+dice('...e con gli a capo', ['cat', 'hatsune miku (cosplay)', 'twintails', 'smile'], incolla('hatsune miku (cosplay)', 'twintails\r\nsmile').tags);
+dice('un elenco che comincia con una parentesi', ['cat', '1girl', '(masterpiece:1.2)', 'solo'], incolla('1girl', '(masterpiece:1.2), solo').tags);
+dice('una faccina', ['cat', '^_^', 'solo', 'smile'], incolla('^_^', 'solo, smile').tags);
+dice('all\'inizio, davanti a una parentesi', ['cat', 'solo', 'smile', '(red hair:1.2)'], incolla('(red hair:1.2)', 'solo, smile', { da: 0 }).tags);
+dice('una parentesi ancora aperta si completa', ['cat', 'ganyu (genshin impact)', 'solo'], incolla('ganyu (', 'genshin impact), solo').tags);
+dice('...e anche il peso', [['cat', '(masterpiece:1.2)', 'solo'], ['cat', '(masterpiece:1.2)', 'solo'], ['cat', '(masterpiece:1.2)', 'solo']],
+    [incolla('(', 'masterpiece:1.2), solo').tags, incolla('(masterpiece', ':1.2), solo').tags, incolla('(masterpiece:1.', '2), solo').tags]);
+dice('un elenco che comincia con uno spazio completa il testo', ['cat', 'red dress', 'hat'], incolla('red', ' dress, hat').tags);
 
 console.log('\n--- quello che NON deve cambiare: casella vuota ---');
 dice('«dress» entra subito', { tags: ['cat', 'dress'], casella: '', fermato: true }, incolla('', 'dress'));

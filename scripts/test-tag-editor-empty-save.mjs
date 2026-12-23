@@ -48,7 +48,7 @@ const { scriviFileScelto } = await import('data:text/javascript;base64,' + Buffe
 })).outputFiles[0].text).toString('base64'));
 const fabbricaVera = new Function('scriviFileScelto', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef', 'setDirty', 'setFileName',
     'setChiusuraFile', 'azzera', 'soundManager', 'showNotification', 't', 'onFileSaved', 'window', 'document', 'URL', 'Blob',
-    'inAttesa', 'setTags', 'setInputValue', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'foglioRef', 'testoCasellaRef',
+    'inAttesa', 'setTags', 'setInputValue', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'foglioRef', 'testoCasellaRef', 'dirtyRef',
     testo + '\nreturn { salva, salvaEChiudiFile };');
 const fabbrica = (...a) => fabbricaVera(scriviFileScelto, ...a);
 
@@ -68,7 +68,7 @@ const editor = (tags, { attesa = [], conSelettore = true } = {}) => {
     const conHandle = (h) => fabbrica(tags, 'img_001.txt', false, { current: h }, { current: [] }, { current: null }, { current: ['smile'] }, { current: tags },
         () => { }, () => { }, () => { }, () => { r.chiuso = true; }, { chime() { }, pop() { } }, (m, tipo) => r.notifiche.push([m, tipo]), t,
         (nome, lista) => r.sincronizzati.push([nome, lista]), finestra, documento, URL, Blob,
-        () => [...attesa], (v) => { r.tagMostrati = v; }, (v) => { r.casella = v; }, (l) => [...new Set(l)], (l, x) => l.includes(x), { current: 0 }, { current: attesa.join(', ') });
+        () => [...attesa], (v) => { r.tagMostrati = v; }, (v) => { r.casella = v; }, (l) => [...new Set(l)], (l, x) => l.includes(x), { current: 0 }, { current: attesa.join(', ') }, { current: true });
     r.fn = conHandle(handle);
     r.fnSenzaFile = conHandle(null);
     return r;

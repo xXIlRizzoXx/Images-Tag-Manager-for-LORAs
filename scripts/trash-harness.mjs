@@ -170,7 +170,12 @@ const NOMI = ['images', 'trashedImages', 'history', 'historyIndex', 'ultimoSvuot
     //           gli altri tre servono a handleGlobalTagsChange.
     // ENGLISH: Undo the emptying fits the returned photos to the trigger box (the previous code did not have it);
     //          the other three serve handleGlobalTagsChange.
-    'conRiquadroTrigger', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'segnaTagDelleTrigger'];
+    'conRiquadroTrigger', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'segnaTagDelleTrigger',
+    // ITALIANO: il conto degli svuotamenti finiti, per chi stava leggendo una cartella; e la cronologia com'e' adesso,
+    //           per Annulla lo svuotamento (il codice di prima non li aveva).
+    // ENGLISH: the count of the emptyings done, for whoever was reading a folder; and the history as it is now, for
+    //          Undo the emptying (the previous code did not have them).
+    'svuotamentiRef', 'cronologiaRef'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...FUNZIONI, ...nomiFacoltativi, 'handleUndo', ...(redo ? ['handleRedo'] : []), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport'].join(', ') + ' };');
 
@@ -263,7 +268,8 @@ export const creaApp = (immagini, { api = null } = {}) => {
         globalTriggersRef: { current: [] }, triggerHistoryRef: { current: [] }, progettoGenRef: { current: 0 },
         aiCancelRequestedRef: { current: false }, aiAbortControllerRef: { current: null }, svuotamentoInCorsoRef: { current: false },
         customTagsHistoryRef: { current: [] }, customProjectTagsRef: { current: [] }, elencoRegistratoRef: { current: [] },
-        tagDelleTriggerRef: { current: new WeakMap() }, txtAllImportRef: { current: new Map() }, passoElencoChiestoRef: { current: false } };
+        tagDelleTriggerRef: { current: new WeakMap() }, txtAllImportRef: { current: new Map() }, passoElencoChiestoRef: { current: false }, svuotamentiRef: { current: 0 },
+        cronologiaRef: { current: { passi: [], indice: -1 } } };
     const nulla = () => { };
     const memoria = { getItem: () => null, setItem: nulla, removeItem: nulla };
     const coda = [];
@@ -295,7 +301,7 @@ export const creaApp = (immagini, { api = null } = {}) => {
         coda.push([chiave, v]);
         if (!programmato) { programmato = true; queueMicrotask(scarica); }
     };
-    const render = () => fabbrica(
+    const render = () => (refs.cronologiaRef.current = { passi: stato.history, indice: stato.historyIndex }, fabbrica)(
         stato.images, stato.images.filter(i => i.isTrashed), stato.history, stato.historyIndex, stato.ultimoSvuotamento, stato.ripristinoInCorso,
         imposta('images'), imposta('history'), imposta('historyIndex'), imposta('ultimoSvuotamento'), imposta('ripristinoInCorso'), imposta('isEmptyingTrash'),
         imposta('selectedForBulk'), imposta('confirmDialog'), imposta('isTrashOpen'),
@@ -310,7 +316,8 @@ export const creaApp = (immagini, { api = null } = {}) => {
         S.parseSidecarText, S.tagDopoEditor, nulla, nulla, S.txtNonLettoInVigore || (() => false), refs.svuotamentoInCorsoRef, { current: null },
         refs.customTagsHistoryRef, refs.customProjectTagsRef, refs.elencoRegistratoRef,
         H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef, H.portaSegno || ((da, copia) => copia), refs.passoElencoChiestoRef,
-        H.conRiquadroTrigger || ((x) => x), C.uniqueTagsIgnoringCase, C.hasTagIgnoringCase, H.segnaTagDelleTrigger || nulla);
+        H.conRiquadroTrigger || ((x) => x), C.uniqueTagsIgnoringCase, C.hasTagIgnoringCase, H.segnaTagDelleTrigger || nulla,
+        refs.svuotamentiRef, refs.cronologiaRef);
     // ITALIANO: il montaggio: l'effetto della cronologia gira una volta con l'elenco iniziale.
     // ENGLISH: the mount: the history effect runs once with the initial list.
     render().effettoCronologia();

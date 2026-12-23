@@ -75,7 +75,7 @@ const relDa = (argomenti) => {
 
 console.log('\n--- "Carica cartella": ogni foto ricorda la sua sottocartella ---');
 {
-    const fabbrica = new Function('svuotamentoInCorsoRef', 'window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle', 'aperturaCartellaRef',
+    const fabbrica = new Function('svuotamentiRef', 'svuotamentoInCorsoRef', 'window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle', 'aperturaCartellaRef',
         (await ritaglia('    const importaCartellaScelta = async (', '    const handleFolderUploadFallback')) + '\nreturn handleLoadFolderClick;');
     const file = (name) => ({ name, type: 'image/png', size: 10, lastModified: 1 });
     const voceFile = (f) => ({ kind: 'file', name: f.name, getFile: async () => f });
@@ -89,7 +89,7 @@ console.log('\n--- "Carica cartella": ogni foto ricorda la sua sottocartella ---
         showDirectoryPicker: async () => voceCartella('dataset', [voceFile(radiceF), voceCartella('10_face', [voceFile(a)]), voceCartella('20_body', [voceFile(b), voceCartella('extra', [voceFile(c)])])]),
         electronAPI: { beginFolderPick: async () => { }, takePickedFolderPath: async () => '' },
     };
-    await fabbrica({ current: false }, window, t, () => { }, (...x) => { argomenti = x; }, { current: { click() { } } }, scanDirectoryHandle, { current: false })();
+    await fabbrica({ current: 0 }, { current: false }, window, t, () => { }, (...x) => { argomenti = x; }, { current: { click() { } } }, scanDirectoryHandle, { current: false })();
     const rel = relDa(argomenti);
     dice('dataset/cover.png -> "" (radice), 10_face/a.png -> "10_face", 20_body/extra/c.png -> "20_body/extra"',
         ['', '10_face', '20_body', '20_body/extra'], [rel(radiceF), rel(a), rel(b), rel(c)]);

@@ -94,6 +94,7 @@ const CITAZIONI = [
     ['deleteNoRecycleBin', 'loadFolder'],
     ['zipPhotoUnreadable', 'closeImageTitle'],
     ['aiPhotoUnreadable', 'closeImageTitle'],
+    ['aiBatchUnreadable', 'closeImageTitle'],
     ['undoEmptyTxtNotBack', 'saveChanges'],
     ['undoEmptyTxtNotBack', 'restore'],
     ['undoEmptyTxtNotBackOne', 'saveChanges'],

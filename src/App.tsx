@@ -781,6 +781,12 @@ export default function App() {
 
     const [history, setHistory] = useState<any[][]>([]);
     const [historyIndex, setHistoryIndex] = useState(-1);
+    // ITALIANO: gli stessi due, com'erano all'ultimo disegno: «Annulla lo svuotamento» aspetta il Cestino di Windows
+    //           per secondi, e alla fine deve vedere anche i passi fatti nel frattempo.
+    // ENGLISH: the same two, as of the last redraw: "Undo the emptying" waits for the Windows Recycle Bin for
+    //          seconds, and in the end it must also see the steps made meanwhile.
+    const cronologiaRef = useRef({ passi: history, indice: historyIndex });
+    cronologiaRef.current = { passi: history, indice: historyIndex };
     // ITALIANO: le trigger word di ogni passo della cronologia, allo stesso indice del passo. Il
     //           riquadro delle trigger e le foto cambiano insieme (handleGlobalTagsChange) in un solo
     //           passo, ma la cronologia ricordava solo le foto: Ctrl+Z toglieva la trigger dalle foto e
@@ -1237,6 +1243,13 @@ export default function App() {
     //          first X stops and warns; a second X closes anyway.
     const svuotamentoInCorsoRef = useRef(isEmptyingTrash);
     svuotamentoInCorsoRef.current = isEmptyingTrash;
+    // ITALIANO: quante volte il programma ha FINITO di togliere dal disco delle foto del cestino. Chi legge una
+    //           cartella lo guarda all'inizio e alla fine: uno svuotamento cominciato e finito in mezzo non si vede
+    //           dalla spia qui sopra, e il riepilogo contava foto che sul disco non c'erano piu'.
+    // ENGLISH: how many times the program has FINISHED removing the trash's photos from the disk. Whoever reads a
+    //          folder looks at it at the start and at the end: an emptying begun and ended in between does not show
+    //          in the flag above, and the summary counted photos no longer on disk.
+    const svuotamentiRef = useRef(0);
     const chiusuraInSvuotamentoRef = useRef(false);
     if (!isEmptyingTrash) chiusuraInSvuotamentoRef.current = false;
     useEffect(() => {
@@ -3401,6 +3414,7 @@ export default function App() {
             showNotification(spostati.img === false ? t.deleteAlreadyGoneOne : t.deleteSuccess, 'success');
             soundManager.pop();
         } finally {
+            svuotamentiRef.current++;
             svuotamentoInCorsoRef.current = false;
             setIsEmptyingTrash(false);
         }
@@ -3615,9 +3629,21 @@ export default function App() {
                 //          moment of the emptying (saved in the record). A record with no box uses the current one.
                 const triggerAdesso: string[] = globalTriggersRef.current;
                 const triggerDelleFoto: string[] = Array.isArray(ultimoSvuotamento.trigger) ? ultimoSvuotamento.trigger : triggerAdesso;
-                const conRiquadro = (riquadro: string[]) => comeAllora.map((f: any) =>
-                    conRiquadroTrigger(f, triggerDelleFoto, riquadro, tagDelleTriggerRef.current, txtAllImportRef.current));
-                const rientrate = conRiquadro(triggerAdesso);
+                const conRiquadro = (riquadro: string[], sempre: string[]) => comeAllora.map((f: any) =>
+                    conRiquadroTrigger(f, triggerDelleFoto, riquadro, tagDelleTriggerRef.current, txtAllImportRef.current, sempre));
+                // ITALIANO: le trigger delle foto che il passo `j`, con il suo `riquadro`, non ha piu' ma un passo
+                //           PRIMA di lui, con delle foto, ha ancora: le ha tolte un passo, quindi escono anche dalle
+                //           foto tornate (Ctrl+Z le ridà). Un cambio a galleria vuota le toglie dai riquadri di tutti
+                //           i passi: li' non si trovano, e decide il segno (vedi conRiquadroTrigger).
+                // ENGLISH: the photos' triggers that step `j`, with its `riquadro`, no longer has but a step BEFORE
+                //          it, with photos, still has: a step removed them, so they leave the returned photos too
+                //          (Ctrl+Z gives them back). A change with an empty gallery takes them out of every step's
+                //          box: there they are not found, and the mark decides (see conRiquadroTrigger).
+                const tolteDaUnPasso = (passi: any[][], j: number, riquadro: string[]) => triggerDelleFoto.filter(x => !hasTagIgnoringCase(riquadro, x)
+                    && passi.some((passo, k) => k < j && passo.length > 0 && hasTagIgnoringCase(triggerHistoryRef.current[k] || [], x)));
+                const { passi: passiAdesso, indice } = cronologiaRef.current;
+                const tolteAdesso = tolteDaUnPasso(passiAdesso, indice, triggerAdesso);
+                const rientrate = conRiquadro(triggerAdesso, tolteAdesso);
                 isUndoRedoAction.current = true;
                 setImages(prev => {
                     const presenti = new Set(prev.map(i => i.id));
@@ -3640,8 +3666,8 @@ export default function App() {
                 //          current one, with the same photos as the gallery. Same value on every run of the
                 //          update (StrictMode).
                 setHistory(prev => {
-                    const nuova = addPhotosToHistory(prev, rientrate, historyIndex);
-                    const riquadri = nuova.map((_, j) => (prev[j].length === 0 ? (j === historyIndex ? triggerAdesso : triggerDelleFoto)
+                    const nuova = addPhotosToHistory(prev, rientrate, indice);
+                    const riquadri = nuova.map((_, j) => (prev[j].length === 0 ? (j === indice ? triggerAdesso : triggerDelleFoto)
                         : triggerHistoryRef.current[j] || triggerAdesso));
                     triggerHistoryRef.current = triggerHistoryRef.current.map((delPasso, j) =>
                         (prev[j] && prev[j].length === 0 && nuova[j] && nuova[j].length > 0 ? riquadri[j] : delPasso));
@@ -3651,14 +3677,16 @@ export default function App() {
                     //          the import) a Ctrl+Z back there would drop from the list tags the user has.
                     customTagsHistoryRef.current = customTagsHistoryRef.current.map((delPasso, j) =>
                         (prev[j] && prev[j].length === 0 && nuova[j] && nuova[j].length > 0 ? customProjectTagsRef.current : delPasso));
-                    // ITALIANO: i passi con lo stesso riquadro condividono le stesse foto (meno memoria).
-                    // ENGLISH: steps with the same box share the same photos (less memory).
+                    // ITALIANO: i passi con lo stesso riquadro e le stesse trigger tolte condividono le stesse foto (meno memoria).
+                    // ENGLISH: steps with the same box and the same removed triggers share the same photos (less memory).
                     const posto = new Map<any, number>(rientrate.map((f: any, k: number) => [f, k]));
-                    const perRiquadro = new Map<string, any[]>([[triggerAdesso.join('\u0000'), rientrate]]);
+                    const chiaveDi = (riquadro: string[], tolte: string[]) => riquadro.join('\u0000') + '\u0001' + tolte.join('\u0000');
+                    const perRiquadro = new Map<string, any[]>([[chiaveDi(triggerAdesso, tolteAdesso), rientrate]]);
                     return nuova.map((passo, j) => {
                         if (passo === prev[j]) return passo;
-                        const chiave = riquadri[j].join('\u0000');
-                        if (!perRiquadro.has(chiave)) perRiquadro.set(chiave, conRiquadro(riquadri[j]));
+                        const tolte = tolteDaUnPasso(prev, j, riquadri[j]);
+                        const chiave = chiaveDi(riquadri[j], tolte);
+                        if (!perRiquadro.has(chiave)) perRiquadro.set(chiave, conRiquadro(riquadri[j], tolte));
                         const delPasso = perRiquadro.get(chiave)!;
                         return passo.map(f => (posto.has(f) ? delPasso[posto.get(f)!] : f));
                     });
@@ -3854,6 +3882,7 @@ export default function App() {
         // ITALIANO: le copie chiuse dei file appena spostati (vedi copieChiuseDelloStessoFile).
         // ENGLISH: the closed copies of the files just moved (see copieChiuseDelloStessoFile).
         const copieChiuse = await copieChiuseDelloStessoFile(tolte);
+        svuotamentiRef.current++;
         setIsEmptyingTrash(false);
         // ITALIANO: il progetto e' stato chiuso o azzerato durante lo svuotamento: da li' il ciclo
         //           non ha piu' spostato niente, e cio' che era gia' nel Cestino di Windows ci resta.
@@ -4028,6 +4057,7 @@ export default function App() {
         // ITALIANO: le copie chiuse dei file appena cancellati (vedi copieChiuseDelloStessoFile).
         // ENGLISH: the closed copies of the files just deleted (see copieChiuseDelloStessoFile).
         const copieChiuse = await copieChiuseDelloStessoFile(tolte);
+        svuotamentiRef.current++;
         setIsEmptyingTrash(false);
         // ITALIANO: come in "Svuota cestino": il progetto e' stato chiuso o azzerato durante la
         //           cancellazione. Niente messaggio, chiusura della finestra del cestino o passo di
@@ -4642,16 +4672,16 @@ export default function App() {
                 //          (see tagDiImport), so "Save changes" writes the trigger where it is missing.
                 const { tags: orderedTags, originalTags: delTxt } = tagDiImport(triggerAttive, textMap.get(folderKeyOf(imgFiles[i])) || [], txtNonLetti.has(folderKeyOf(imgFiles[i])));
                 // ITALIANO: .txt trascinato insieme alla foto da un'ALTRA cartella: handleDroppedFiles passa il
-                //           percorso della foto (relPathOf) senza cartelle solo quando accanto a lei non ha trovato
-                //           nessun .txt. Sul disco li' non c'e' niente: la foto e' da salvare. Prima risultava
+                //           percorso della foto (relPathOf, senza una cartella scelta) solo quando accanto a lei non ha
+                //           trovato nessun .txt. Sul disco li' non c'e' niente: la foto e' da salvare. Prima risultava
                 //           salvata, "Salva modifiche" non scriveva e la foto restava senza didascalia. Nel browser
                 //           il percorso non si conosce e relPathOf manca: come prima.
                 // ENGLISH: .txt dropped together with the photo from ANOTHER folder: handleDroppedFiles passes the
-                //          photo's path (relPathOf) with no folders only when it found no .txt next to it. There is
+                //          photo's path (relPathOf, with no picked folder) only when it found no .txt next to it. There is
                 //          nothing on disk there: the photo is unsaved. It used to count as saved, "Save changes"
                 //          wrote nothing and the photo stayed with no caption. In the browser the path is unknown
                 //          and relPathOf is missing: as before.
-                const txtDaAltrove = !handle && !folderOf && !!relPathOf && relPathOf.has(imgFiles[i]) && !txtNonLetti.has(folderKeyOf(imgFiles[i]));
+                const txtDaAltrove = !handle && !!relPathOf && relPathOf.has(imgFiles[i]) && !txtNonLetti.has(folderKeyOf(imgFiles[i]));
                 const originalTags = txtDaAltrove ? [] : delTxt;
                 // ITALIANO: Se il backup anti-crash ha tag diversi dai sidecar, ripristina le modifiche non salvate
                 // ENGLISH: If the crash backup differs from the sidecar tags, restore the unsaved edits
@@ -4821,7 +4851,7 @@ export default function App() {
         }
     };
 
-    const calculateImportSummary = (imgFiles: any[], txtFiles: any[], handle: any = null, folderOf: Map<any, any> | null = null, relPathOf: Map<any, string> | null = null, pathOf: Map<any, string> | null = null, cartellaRelOf: Map<any, string> | null = null): boolean => {
+    const calculateImportSummary = (imgFiles: any[], txtFiles: any[], handle: any = null, folderOf: Map<any, any> | null = null, relPathOf: Map<any, string> | null = null, pathOf: Map<any, string> | null = null, cartellaRelOf: Map<any, string> | null = null, svuotamentiAllInizio: number | null = null): boolean => {
         // ITALIANO: il programma sta togliendo dalla cartella le foto del cestino ("Svuota Cestino", la X su una
         //           foto, la cancellazione definitiva): escono dal progetto solo alla fine, quindi un riepilogo
         //           fatto adesso conterrebbe foto che, premuto "Importa" dopo, entrerebbero come nuove senza il
@@ -4833,6 +4863,11 @@ export default function App() {
         //          openings already check this before starting: here the scan begun before the emptying is
         //          stopped. Returns false when the summary does not open.
         if (svuotamentoInCorsoRef.current) { showNotification(t.openWhileEmptying, 'info'); return false; }
+        // ITALIANO: lo stesso se lo svuotamento e' cominciato e FINITO durante la lettura (vedi svuotamentiRef):
+        //           `svuotamentiAllInizio` = il conto quando chi chiama ha cominciato a leggere (null = nessuna attesa).
+        // ENGLISH: the same when the emptying began and ENDED during the read (see svuotamentiRef):
+        //          `svuotamentiAllInizio` = the count when the caller started reading (null = no wait).
+        if (svuotamentiAllInizio !== null && svuotamentiRef.current !== svuotamentiAllInizio) { showNotification(t.openTrashChanged, 'info'); return false; }
         // ITALIANO: stesso abbinamento cartella+nome del vero import, cosi' il conteggio
         //           "con testo / senza testo" e' esatto anche con nomi ripetuti tra sottocartelle.
         // ENGLISH: same folder+name pairing as the real import, so the "with text / without text"
@@ -4898,6 +4933,7 @@ export default function App() {
     //          recording window (beginFolderPick) is already open from the caller, and is closed
     //          here with takePickedFolderPath. A read error goes up to the caller, which tells the user.
     const importaCartellaScelta = async (handle: any, api: any) => {
+        const svuotamentiAllInizio = svuotamentiRef.current;
         // ITALIANO: immagini e .txt con la sottocartella di ciascuno; le voci illeggibili si
         //           saltano e si contano (vedi scanDirectoryHandle).
         // ENGLISH: images and .txt files with the subfolder of each; unreadable entries are
@@ -4980,7 +5016,7 @@ export default function App() {
         //          export puts it back in the archive (see exportAllAsZip).
         const cartellaRelOf = new Map<any, string>();
         for (const f of imgFiles) cartellaRelOf.set(f, (relPathOf.get(f) || '').split('/').slice(1).join('/'));
-        const aperto = calculateImportSummary(imgFiles, txtFiles, handle, folderOf, relPathOf, pathOf, cartellaRelOf);
+        const aperto = calculateImportSummary(imgFiles, txtFiles, handle, folderOf, relPathOf, pathOf, cartellaRelOf, svuotamentiAllInizio);
         if (skipped > 0 && aperto !== false) showNotification(t.folderEntriesSkipped.replace('{n}', String(skipped)), 'info');
     };
 
@@ -5162,8 +5198,9 @@ export default function App() {
             if (imgFiles.length === 0) { showNotification(t.noImagesTitle, 'info'); return; }
             // ITALIANO: i .txt non si scelgono a mano: li trovo io accanto alle immagini
             // ENGLISH: .txt files are not picked by hand: I find them next to the images
+            const svuotamentiAllInizio = svuotamentiRef.current;
             const { txtFiles, folderOf } = await loadSidecarTxtFiles(imgFiles);
-            calculateImportSummary(imgFiles, txtFiles, null, folderOf);
+            calculateImportSummary(imgFiles, txtFiles, null, folderOf, null, null, null, svuotamentiAllInizio);
         } finally {
             // ITALIANO: il campo va liberato in ogni caso, anche senza immagini: altrimenti riscegliendo
             //           gli stessi file il browser non avvisa piu'.
@@ -5243,6 +5280,7 @@ export default function App() {
         // ITALIANO: come "Carica Cartella": non mentre si svuota il cestino.
         // ENGLISH: as "Load Folder": not while the trash is being emptied.
         if (svuotamentoInCorsoRef.current) { showNotification(t.openWhileEmptying, 'info'); return; }
+        const svuotamentiAllInizio = svuotamentiRef.current;
         // ITALIANO: una cartella trascinata da sola si apre come con «Carica Cartella»; piu' cartelle,
         //           o una cartella insieme ad altri file, non si indovinano: lo si dice.
         // ENGLISH: a folder dropped on its own opens as with "Load Folder"; several folders, or a
@@ -5273,8 +5311,41 @@ export default function App() {
         }
         const droppedTxt = files.filter(f => f.name.toLowerCase().endsWith('.txt'));
         const { txtFiles: diskTxt, folderOf } = await loadSidecarTxtFiles(imgFiles);
-        if (diskTxt.length > 0) {
-            calculateImportSummary(imgFiles, diskTxt, null, folderOf);
+        if (diskTxt.length > 0 && folderOf) {
+            // ITALIANO: si decide foto per foto: il .txt accanto alla foto vince (anche vuoto o illeggibile), le
+            //           altre prendono quello trascinato con lo stesso nome, abbinato alla LORO cartella. Prima
+            //           bastava un solo .txt accanto a una foto e tutti quelli trascinati si ignoravano, con
+            //           l'avviso verde. `daAltrove` = quelle foto con il loro percorso: accanto non hanno niente,
+            //           quindi sono da salvare (vedi txtDaAltrove); la chiave del backup resta la stessa. Un .txt
+            //           trascinato che e' proprio quello accanto a una foto non va alle omonime di altre cartelle.
+            // ENGLISH: it is decided photo by photo: the .txt next to the photo wins (even empty or unreadable), the
+            //          others take the dropped one with the same name, paired with THEIR folder. A single .txt next
+            //          to one photo used to be enough for all the dropped ones to be ignored, with the green
+            //          notice. `daAltrove` = those photos with their path: they have nothing next to them, so they
+            //          are unsaved (see txtDaAltrove); the backup key stays the same. A dropped .txt that is the
+            //          very one next to a photo does not go to its namesakes in other folders.
+            const chiaveDi = makeFolderKeyer(folderOf), nomeDi = makeFolderKeyer(null);
+            const accanto = new Set(diskTxt.map(chiaveDi));
+            const trascinati = new Map<string, any>();
+            for (const f of droppedTxt) {
+                folderOf.set(f, cartellaImmagine((window as any).electronAPI.getPathForFile(f) || ''));
+                if (!accanto.has(chiaveDi(f))) trascinati.set(nomeDi(f), f);
+            }
+            const txtFiles = [...diskTxt], abbinati = new Set<string>(), usati = new Set<any>(), daAltrove = new Map<any, string>();
+            for (const f of imgFiles) {
+                const chiave = chiaveDi(f), txt = trascinati.get(nomeDi(f)), cartella = folderOf.get(f) || '';
+                if (accanto.has(chiave) || !txt) continue;
+                if (cartella) daAltrove.set(f, cartella);
+                if (abbinati.has(chiave)) continue;
+                abbinati.add(chiave);
+                // ITALIANO: ogni File ha una cartella sola: per le foto omonime di altre cartelle serve una copia.
+                // ENGLISH: each File has one folder only: namesake photos in other folders need a copy.
+                const suo = usati.has(txt) ? new File([txt], txt.name, { type: txt.type, lastModified: txt.lastModified }) : txt;
+                usati.add(txt);
+                folderOf.set(suo, cartella);
+                txtFiles.push(suo);
+            }
+            calculateImportSummary(imgFiles, txtFiles, null, folderOf, daAltrove.size > 0 ? daAltrove : null, null, null, svuotamentiAllInizio);
         } else {
             // ITALIANO: niente sidecar dal disco (browser o nessun .txt accanto): uso quelli trascinati.
             //           I .txt trascinati si abbinano per nome (folderOf resta null), ma la chiave del
@@ -5290,7 +5361,7 @@ export default function App() {
             //          in the branch above.
             const chiavePercorso = new Map<any, string>();
             if (folderOf) for (const f of imgFiles) { const d = folderOf.get(f); if (typeof d === 'string' && d) chiavePercorso.set(f, d); }
-            calculateImportSummary(imgFiles, droppedTxt, null, null, chiavePercorso.size > 0 ? chiavePercorso : null);
+            calculateImportSummary(imgFiles, droppedTxt, null, null, chiavePercorso.size > 0 ? chiavePercorso : null, null, null, svuotamentiAllInizio);
         }
     }, [t, isTagEditorOpen, isApiKeyDialogOpen, aiuto, saveCloseDialog.isOpen]);
     // ITALIANO: riferimento SEMPRE aggiornato al gestore, cosi' i listener globali (sotto) restano
@@ -7395,6 +7466,12 @@ export default function App() {
         // ITALIANO: foto non mandate perche' i loro dati nascosti non si sanno togliere: il riepilogo lo dice.
         // ENGLISH: photos not sent because their hidden data cannot be removed: the summary says so.
         let nonPulibiliCount = 0;
+        // ITALIANO: e quelle che non si leggono piu' dal disco (chiavetta staccata), e quelle vuote, oltre i 20 MB
+        //           o in un formato che non si legge: prima il riepilogo diceva solo «Non riuscite: N».
+        // ENGLISH: and those that can no longer be read from the disk (USB stick unplugged), and those empty, over
+        //          20 MB or in an unreadable format: the summary used to say only "Failed: N".
+        let illeggibiliCount = 0;
+        let nonValideCount = 0;
         let fatalAbort = false;
         let cancelled = false;
         // ITALIANO: foto di fila che non sono riuscite a raggiungere Google (vedi sotto).
@@ -7465,6 +7542,9 @@ export default function App() {
                 let erroreRete = false;
                 let erroreOccupato = false;
                 let erroreFoto = false;
+                // ITALIANO: per questa foto non e' partita nessuna richiesta (vedi l'attesa in fondo).
+                // ENGLISH: no request left for this photo (see the wait at the end).
+                let maiMandata = false;
                 // ITALIANO: Retry su rate-limit, max 2 tentativi extra con attesa progressiva
                 // ENGLISH: Retry on rate-limit, max 2 extra attempts with progressive wait
                 for (let attempt = 0; attempt < 3; attempt++) {
@@ -7572,7 +7652,12 @@ export default function App() {
                         //          Google was not reached: not a photo that cannot be sent, nor an
                         //          answer from Google.
                         if (kind === 'unknown' && typeof err?.status !== 'number' && err?.geminiKind !== 'photo') erroreRete = true;
-                        if (err?.geminiKind === 'photo') erroreFoto = true;
+                        if (err?.geminiKind === 'photo') {
+                            erroreFoto = true;
+                            maiMandata = attempt === 0;
+                            if (err.motivoFoto === 'illeggibile') illeggibiliCount++;
+                            else if (!err.motivoFoto) nonValideCount++;
+                        }
                         // ITALIANO: anche l'ultimo tentativo ha trovato Google sovraccarico o oltre
                         //           il limite al minuto (la quota del giorno si e' gia' fermata sopra).
                         // ENGLISH: the last attempt too found Google overloaded or past the
@@ -7626,7 +7711,13 @@ export default function App() {
 
                 // ITALIANO: Throttle adattivo — aspetta solo se la richiesta è stata più veloce del minimo
                 // ENGLISH: Adaptive throttle — only wait if the request was faster than the minimum
-                if (i < daTaggare.length - 1) {
+                // ITALIANO: dopo una foto mai mandata niente attesa: serve a non superare le richieste al
+                //           minuto, e quella dopo l'ultima foto mandata e' gia' passata. Con la chiavetta
+                //           staccata il lotto aspettava a vuoto anche oltre 20 minuti.
+                // ENGLISH: no wait after a photo never sent: it is there not to exceed the requests per
+                //          minute, and the one after the last photo sent has already gone by. With the USB
+                //          stick unplugged the batch waited for nothing, even over 20 minutes.
+                if (!maiMandata && i < daTaggare.length - 1) {
                     const elapsed = Date.now() - requestStart;
                     const waitMs = Math.max(0, minIntervalMs - elapsed);
                     if (waitMs > 0) await cancellableSleep(waitMs);
@@ -7674,6 +7765,8 @@ export default function App() {
             const summary = base
                 + (googleCount > 0 ? spazio + t.aiBatchGoogle.replace('{n}', String(googleCount)) : '')
                 + (bloccateCount > 0 ? spazio + t.aiBatchBlocked.replace('{n}', String(bloccateCount)) : '')
+                + (illeggibiliCount > 0 ? spazio + t.aiBatchUnreadable.replace('{n}', String(illeggibiliCount)) : '')
+                + (nonValideCount > 0 ? spazio + t.aiBatchNotSupported.replace('{n}', String(nonValideCount)) : '')
                 + (nonPulibiliCount > 0 ? spazio + (nonPulibiliCount === 1 ? t.aiBatchHiddenDataOne : t.aiBatchHiddenData.replace('{n}', String(nonPulibiliCount))) : '');
             // ITALIANO: fermato da una chiave CAMBIATA: il riepilogo arriva 3 secondi dopo, per lasciar leggere
             //           "chiave salvata", e non copre un errore ancora a schermo (per esempio "la chiave vale

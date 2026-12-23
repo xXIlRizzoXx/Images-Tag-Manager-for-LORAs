@@ -43,10 +43,12 @@ const fineRiga = sorgente.indexOf('\n', mostra);
 const codice = (await esbuild.transform(sorgente.slice(inizio, fineRiga), { loader: 'ts' })).code;
 // ITALIANO: chiaveCambiata dice "no": il caso della chiave cambiata ha la sua prova (test-ai-batch-key-changed).
 // ENGLISH: chiaveCambiata says "no": the changed-key case has its own test (test-ai-batch-key-changed).
-const riepilogo = new Function('t', 'cancelled', 'fatalAbort', 'okCount', 'errorCount', 'skippedCount', 'totalTagsAdded', 'showNotification', 'nonPulibiliCount', 'chiaveCambiata', 'googleCount', 'bloccateCount', codice);
+const riepilogo = new Function('t', 'cancelled', 'fatalAbort', 'okCount', 'errorCount', 'skippedCount', 'totalTagsAdded', 'showNotification', 'nonPulibiliCount', 'chiaveCambiata', 'googleCount', 'bloccateCount',
+    'illeggibiliCount', 'nonValideCount', codice);
 const prova = (t, cancelled, n, fatalAbort = false) => {
     const notifiche = [];
-    riepilogo(t, cancelled, fatalAbort, n.ok, n.err, n.skip, n.tag, (m, tipo) => notifiche.push([m, tipo]), n.nonPulibili || 0, () => false, n.google || 0, n.bloccate || 0);
+    riepilogo(t, cancelled, fatalAbort, n.ok, n.err, n.skip, n.tag, (m, tipo) => notifiche.push([m, tipo]), n.nonPulibili || 0, () => false, n.google || 0, n.bloccate || 0,
+        n.illeggibili || 0, n.nonValide || 0);
     return notifiche;
 };
 const riempi = (s, n) => String(s || '').replace('{ok}', String(n.ok)).replace('{err}', String(n.err)).replace('{skip}', String(n.skip)).replace('{n}', String(n.tag));
@@ -98,6 +100,18 @@ for (const l of Object.keys(lingue)) {
     const [[m]] = prova(t, false, { ...DUE, err: 5, google: 3, bloccate: 1, nonPulibili: 1 });
     const sp = /[。！？]$/.test(t.aiBatchDone) ? '' : ' ';
     dice(`${l}: dopo Google e prima dei dati nascosti`, riempi(t.aiBatchDone, { ...DUE, err: 5 }) + sp + t.aiBatchGoogle.replace('{n}', '3') + sp + frase.replace('{n}', '1') + sp + t.aiBatchHiddenDataOne, m);
+}
+
+// ITALIANO: le foto che non si leggono piu' dal disco e quelle vuote, enormi o illeggibili: una frase per ciascun gruppo.
+// ENGLISH: the photos that can no longer be read from the disk and the empty, huge or unreadable ones: one sentence per group.
+console.log('\n--- il motivo delle foto che non si possono mandare ---');
+for (const l of Object.keys(lingue)) {
+    const t = lingue[l];
+    const frasi = [String(t.aiBatchUnreadable || ''), String(t.aiBatchNotSupported || '')];
+    dice(`${l}: aiBatchUnreadable e aiBatchNotSupported hanno {n} una volta, dopo i due punti`, [true, true], frasi.map(f => f.split('{n}').length === 2 && /[:：]\s*$/.test(f.split('{n}')[0])));
+    const [[m]] = prova(t, false, { ...DUE, err: 5, bloccate: 1, illeggibili: 2, nonValide: 1, nonPulibili: 1 });
+    const sp = /[。！？]$/.test(t.aiBatchDone) ? '' : ' ';
+    dice(`${l}: dopo il filtro e prima dei dati nascosti`, [riempi(t.aiBatchDone, { ...DUE, err: 5 }), t.aiBatchBlocked.replace('{n}', '1'), frasi[0].replace('{n}', '2'), frasi[1].replace('{n}', '1'), t.aiBatchHiddenDataOne].join(sp), m);
 }
 
 console.log('\n--- foto non mandate per i dati nascosti, in coda al riepilogo ---');

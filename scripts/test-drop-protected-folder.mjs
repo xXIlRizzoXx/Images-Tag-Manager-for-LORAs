@@ -54,7 +54,7 @@ chiusura.lastIndex = Math.max(inizioDrop, 0);
 const fineDrop = inizioDrop < 0 ? null : chiusura.exec(sorgente);
 if (!fineDrop) { console.log('NO  apriCartellaTrascinata / handleDroppedFiles non trovati'); process.exit(1); }
 const js = (await esbuild.transform(pezzoCartella + sorgente.slice(inizioDrop, fineDrop.index + fineDrop[0].length), { loader: 'ts' })).code;
-const fabbrica = new Function('svuotamentoInCorsoRef', 'window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle',
+const fabbrica = new Function('svuotamentiRef', 'svuotamentoInCorsoRef', 'window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle',
     'useCallback', 'loadSidecarTxtFiles', 'isTagEditorOpen', 'isApiKeyDialogOpen', 'fileDiMac', 'aperturaCartellaRef', 'aiuto', 'saveCloseDialog', 'eFileImmagine',
     'cartellaProtettaOraRef',
     js + '\nreturn { handleDroppedFiles };');
@@ -67,7 +67,7 @@ const ambiente = ({ electron = true } = {}) => {
     const r = { notifiche: [], riepilogo: 0, avviso: { current: 0 } };
     const window = { electronAPI: electron ? { onFolderRestricted: () => () => { }, beginFolderPick: async () => { }, takePickedFolderPath: async () => '' } : undefined };
     r.cartellaProtetta = () => { r.avviso.current = Date.now(); r.notifiche.push([t.folderProtected, 'error']); };
-    const fn = fabbrica({ current: false }, window, t, (m, tipo) => r.notifiche.push([m, tipo]), () => { r.riepilogo++; },
+    const fn = fabbrica({ current: 0 }, { current: false }, window, t, (m, tipo) => r.notifiche.push([m, tipo]), () => { r.riepilogo++; },
         { current: { click() { } } }, scanDirectoryHandle, (f) => f, async () => ({ txtFiles: [], folderOf: null }),
         false, false, fileDiMac, { current: false }, null, { isOpen: false }, eFileImmagine, r.avviso);
     return { r, ...fn };

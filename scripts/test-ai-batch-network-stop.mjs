@@ -84,7 +84,7 @@ console.log('\n--- quello che NON deve cambiare ---');
     for (const f of app.foto) f.file = new File([grande], f.id + '.png', { type: 'image/png' });
     await app.tutte();
     dice('foto troppo grandi: nessuna richiesta, nessuna "rete assente", il riepilogo c\'e\'',
-        [0, [[riepilogo({ ok: 0, err: 4, tag: 0 }), 'error']]], [app.chiamate(), app.notifiche]);
+        [0, [[riepilogo({ ok: 0, err: 4, tag: 0 }) + ' ' + t.aiBatchNotSupported.replace('{n}', '4'), 'error']]], [app.chiamate(), app.notifiche]);
 }
 {
     const app = nuovaApp(DIECI.slice(0, 3), () => BUONA);

@@ -7,6 +7,9 @@
       a.txt finiva su b.txt, che risultava modificato; la X chiedeva di scartare modifiche mai fatte e il
       Salva dopo diceva che il file era cambiato sul disco. Con «Salva come» il file nuovo diventava quello
       di b.txt, e il Salva dopo scriveva li' i tag di b.txt senza chiedere.
+   3. «Salva» o «Salva e chiudi», e durante la scrittura la X con «Chiudi senza salvare»: la X rimette i tag
+      di prima, e a scrittura finita il file restava aperto, «modificato», con quei tag vecchi. Il Salva dopo
+      toglieva dal .txt, senza chiedere, il tag appena scritto. Ora l'editor mostra quello che c'e' sul disco.
    Casi vicini che non devono cambiare: senza modifiche durante l'attesa il file si chiude (anche con del
    testo in attesa al clic, anche per un foglio nuovo salvato con la finestra), un tag aggiunto durante un
    Salva normale resta «modificato», e il file scritto viene sempre comunicato al progetto.
@@ -22,6 +25,9 @@
       remembered tags landed on b.txt, which looked modified; the X asked to discard edits never made and
       the next Save said the file had changed on disk. With "Save as" the new file became b.txt's one, and
       the next Save wrote b.txt's tags there without asking.
+   3. "Save" or "Save and close", and during the write the X with "Close without saving": the X puts the
+      earlier tags back, and once the write ended the file stayed open, "modified", with those old tags. The
+      next Save removed from the .txt, without asking, the tag just written. Now the editor shows what is on disk.
    Neighbouring cases that must not change: with no edits during the wait the file closes (also with pending
    text at the click, also for a new sheet saved through the dialog), a tag added during a plain Save stays
    "modified", and the written file is always reported to the project.
@@ -88,7 +94,7 @@ const scritto = (n) => piatto(n).filter(x => typeof x === 'string' || typeof x =
 const editor = () => {
     M.R.nuovo();
     const e = { avvisi: [], alProgetto: [] };
-    const props = { isOpen: true, onClose() { }, t: testi, isDarkMode: true, lang: 'en', showNotification: (m, tipo) => e.avvisi.push([m, tipo]),
+    const props = { isOpen: true, onClose() { props.isOpen = false; }, t: testi, isDarkMode: true, lang: 'en', showNotification: (m, tipo) => e.avvisi.push([m, tipo]),
         onFileSaved: (nome, tags) => e.alProgetto.push([nome, tags.join('|')]), projectTags: [], onImportTagsToProject() { } };
     let albero;
     const disegna = () => { do { M.R.sporco = false; M.R.inizia(); albero = M.TagFileEditor(props); M.R.fine(); } while (M.R.sporco); return piatto(albero); };
@@ -117,6 +123,10 @@ const editor = () => {
     e.salvaCome = async (f) => { globalThis.showSaveFilePicker = async () => f; await e.premi('tagEditorSaveAs'); };
     e.salvaEChiudi = async () => { await e.premi('tagEditorCloseFile'); await e.premi('saveAndClose'); };
     e.finisci = async (f) => { f.sblocca(); await attendi(); disegna(); };
+    // ITALIANO: la X con «Chiudi senza salvare», e la riapertura della finestra (il componente resta montato, come in App).
+    // ENGLISH: the X with "Close without saving", and the window reopened (the component stays mounted, as in App).
+    e.scarta = async () => { const chiesto = e.x(); if (chiesto) await e.premi('closeWithoutSaving'); return chiesto; };
+    e.riapri = async () => { props.isOpen = true; disegna(); await attendi(); disegna(); };
     return e;
 };
 const VUOTO = 'tagEditorNoFile';
@@ -181,6 +191,38 @@ console.log('\n--- «Salva come» lento, e intanto si cambia file ---');
     const e = editor(), c = file('c.txt', '', true);
     e.aggiungi('uno'); await e.salvaCome(c); await e.nuovo(); e.aggiungi('due'); await e.finisci(c);
     dice('da un foglio nuovo, poi «Nuovo»: il secondo foglio non prende il nome del primo', [VUOTO + ' •', 'due', 'uno,'], [e.titolo(), e.tag(), c.testo]);
+}
+
+console.log('\n--- scrittura lenta, e intanto X e «Chiudi senza salvare» ---');
+{
+    const { e, a } = await conA();
+    await e.salvaEChiudi();
+    dice('premessa: la X chiede, perche\' le modifiche non sono ancora scritte', true, await e.scarta());
+    await e.finisci(a); await e.riapri();
+    dice('«Salva e chiudi»: alla riapertura il foglio e\' bianco e il file ha il tag nuovo', [VUOTO, '', 'cat, dog, NUOVO,'], [e.titolo(), e.tag(), a.testo]);
+    dice('...e la X non chiede niente', false, e.x());
+}
+{
+    const { e, a } = await conA();
+    await e.premi('tagEditorSave'); await e.scarta(); await e.finisci(a); await e.riapri();
+    dice('«Salva»: alla riapertura il file ha i tag scritti e non risulta modificato', ['a.txt', 'cat|dog|NUOVO'], [e.titolo(), e.tag()]);
+    a.lento = false; e.aggiungi('POI'); await e.premi('tagEditorSave');
+    dice('...e il Salva dopo tiene il tag di prima, senza domande', [false, 'cat, dog, NUOVO, POI,'], [e.chiede('saveTxtChangedTitle'), a.testo]);
+}
+{
+    const { e } = await conA(false), c = file('c.txt', '', true);
+    await e.salvaCome(c); await e.scarta(); await e.finisci(c); await e.riapri();
+    dice('«Salva come»: lo stesso, sul file nuovo', ['c.txt', 'cat|dog|NUOVO', 'cat, dog, NUOVO,'], [e.titolo(), e.tag(), c.testo]);
+}
+{
+    const { e, a } = await conA();
+    await e.premi('tagEditorSave'); await e.scarta(); await e.riapri(); e.aggiungi('DOPO'); await e.finisci(a);
+    dice('riaperto prima della fine e aggiunto un tag: quel lavoro resta, da salvare', ['a.txt •', 'cat|dog|DOPO'], [e.titolo(), e.tag()]);
+}
+{
+    const { e, a } = await conA();
+    await e.salvaEChiudi(); await e.scarta(); await e.riapri(); e.digita('a meta'); await e.finisci(a);
+    dice('riaperto e scritto nella casella: il file resta aperto e il testo resta', ['a.txt', 'cat|dog|NUOVO', 'a meta'], [e.titolo(), e.tag(), e.casella()]);
 }
 
 console.log('\n--- quello che NON deve cambiare ---');

@@ -321,9 +321,11 @@ export const portaSegno = <T extends { tags: string[] }>(da: T, copia: T, segnat
 //   vecchia come tag qualsiasi, e risultava salvata), e ogni passo della cronologia in cui rientra ha il suo
 //   (Ctrl+Z toglieva la trigger dal riquadro e dalle altre foto ma non da lei). Conta solo la DIFFERENZA fra
 //   i due: una trigger tolta a mano da questa foto non torna. Quelle aggiunte vanno davanti; quelle tolte
-//   escono solo se le ha messe una trigger (il segno di segnaTagDelleTrigger), perche' il ritorno non e' un
-//   passo e Ctrl+Z non ridarebbe un tag scritto a mano o gia' nel .txt: la regola della trigger tolta a
-//   galleria vuota. originalTags non cambia: la foto risulta da salvare. Se i tag non cambiano torna lo
+//   escono se le ha messe una trigger (il segno di segnaTagDelleTrigger): il ritorno non e' un passo e
+//   Ctrl+Z non ridarebbe un tag scritto a mano o gia' nel .txt, la regola della trigger tolta a galleria vuota.
+//   Quelle in `sempre` escono in ogni caso: le ha tolte un passo della cronologia, con altre foto in galleria,
+//   e Ctrl+Z le ridà anche a questa foto. Prima, in un dataset riaperto (ohwx gia' nei .txt), cambiando ohwx
+//   in sks lei sola tornava con tutte e due. originalTags non cambia: la foto risulta da salvare. Se i tag non cambiano torna lo
 //   STESSO oggetto; se no la copia ha gia' il suo segno.
 // ENGLISH: The photo with the triggers of the box `a`, starting from those of the box `da` its tags agreed
 //   with. It serves "Undo the emptying": the photo comes back with the tags of the moment of the emptying,
@@ -331,16 +333,19 @@ export const portaSegno = <T extends { tags: string[] }>(da: T, copia: T, segnat
 //   ordinary tag, and counted as saved), and every history step it re-enters has its own (Ctrl+Z took the
 //   trigger off the box and the other photos but not off this one). Only the DIFFERENCE between the two
 //   counts: a trigger removed from this photo by hand does not come back. The added ones go first; the
-//   removed ones leave only if a trigger put them there (the mark of segnaTagDelleTrigger), because the return
-//   is no step and Ctrl+Z would not give back a tag typed by hand or already in the .txt: the rule of the
-//   trigger removed with an empty gallery. originalTags does not change: the photo counts as unsaved. If the
+//   removed ones leave if a trigger put them there (the mark of segnaTagDelleTrigger): the return is no step
+//   and Ctrl+Z would not give back a tag typed by hand or already in the .txt, the rule of the trigger removed
+//   with an empty gallery. Those in `sempre` leave in any case: a history step removed them, with other photos
+//   in the gallery, and Ctrl+Z gives them back to this photo too. In a reopened dataset (ohwx already in the
+//   .txt files), changing ohwx into sks, this one alone used to come back with both. originalTags does not change: the photo counts as unsaved. If the
 //   tags do not change the SAME object comes back; otherwise the copy already has its mark.
 export const conRiquadroTrigger = <T extends { id: string; tags: string[]; originalTags?: unknown }>(
-    foto: T, da: string[], a: string[], segnati: WeakMap<object, string[]>, txtAllImport: Map<string, unknown>): T => {
+    foto: T, da: string[], a: string[], segnati: WeakMap<object, string[]>, txtAllImport: Map<string, unknown>, sempre: string[] = NESSUN_TAG): T => {
     if (stesseTrigger(da, a)) return foto;
     if (!segnati.has(foto)) segnaTagDelleTrigger([[foto]], [da], da, segnati, txtAllImport);
     const segno = segnati.get(foto) || NESSUN_TAG;
-    const restano = foto.tags.filter(t => hasTagIgnoringCase(a, t) || !hasTagIgnoringCase(da, t) || !hasTagIgnoringCase(segno, t));
+    const restano = foto.tags.filter(t => hasTagIgnoringCase(a, t) || !hasTagIgnoringCase(da, t)
+        || !(hasTagIgnoringCase(segno, t) || hasTagIgnoringCase(sempre, t)));
     const messe = a.filter(t => !hasTagIgnoringCase(da, t) && !hasTagIgnoringCase(restano, t));
     const uniti = uniqueTagsIgnoringCase([...messe, ...restano], a);
     const tags = [...a.filter(t => uniti.includes(t)), ...uniti.filter(t => !a.includes(t))];
