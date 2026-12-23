@@ -220,8 +220,8 @@ console.log('\n--- il gestore globale del rilascio ---');
     const ascolti = {};
     const finestra = { addEventListener: (n, f) => { ascolti[n] = f; }, removeEventListener: () => {} };
     const chiamate = [];
-    new Function('useEffect', 'window', 'setIsDragging', 'dropHandlerRef', codice)(
-        (f) => f(), finestra, () => {}, { current: (files, maniglie) => chiamate.push([files, maniglie]) });
+    new Function('useEffect', 'window', 'setIsDragging', 'dropHandlerRef', 'fileDiMac', 'eFileImmagine', 'fotoRilasciateFinoRef', codice)(
+        (f) => f(), finestra, () => {}, { current: (files, maniglie) => chiamate.push([files, maniglie]) }, fileDiMac, eFileImmagine, { current: 0 });
     let inEvento = true;
     const voce = (h) => ({ kind: 'file', getAsFileSystemHandle: () => { if (!inEvento) throw new Error('fuori dall\'evento'); return Promise.resolve(h); } });
     const evento = (files, items) => ({ preventDefault() {}, dataTransfer: { files, items, types: ['Files'] } });

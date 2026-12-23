@@ -64,11 +64,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     beginFolderPick: () => ipcRenderer.invoke('folder:begin-pick'),
     takePickedFolderPath: (proofs) => ipcRenderer.invoke('folder:take-picked-dir', proofs),
     // ITALIANO: avviso del processo principale: la cartella scelta o trascinata e' protetta e resta
-    //           chiusa (cartelle di Windows, dei programmi o dei dati del programma). Non porta dati.
+    //           chiusa (cartelle di Windows, dei programmi o dei dati del programma). Porta un solo
+    //           dato: falso se il rifiuto riguarda un file, vero se riguarda una cartella.
     // ENGLISH: notice from the main process: the picked or dropped folder is protected and stays
-    //          closed (Windows, program or program-data folders). It carries no data.
+    //          closed (Windows, program or program-data folders). It carries one value
+    //          only: false when the refusal is about a file, true when it is about a folder.
     onFolderRestricted: (cb) => {
-        const ascolta = () => { if (typeof cb === 'function') cb(); };
+        const ascolta = (_e, eCartella) => { if (typeof cb === 'function') cb(eCartella !== false); };
         ipcRenderer.on('folder:restricted', ascolta);
         return () => ipcRenderer.removeListener('folder:restricted', ascolta);
     },

@@ -210,15 +210,15 @@ dice('mcp ha esattamente le chiavi di ElectronMcp', membri('ElectronMcp'), Objec
     dice('...e la funzione restituita toglie lo stesso ascolto', true, tolti.length === 1 && tolti[0].canale === 'mcp:status' && tolti[0].fn === (ascolti[0] && ascolti[0].fn));
 }
 
-// ITALIANO: una cartella protetta resta chiusa: main.cjs lo dice su 'folder:restricted', senza dati.
-// ENGLISH: a protected folder stays closed: main.cjs says so on 'folder:restricted', with no data.
+// ITALIANO: una cartella protetta resta chiusa: main.cjs lo dice su 'folder:restricted', con vero o falso (cartella o file).
+// ENGLISH: a protected folder stays closed: main.cjs says so on 'folder:restricted', with true or false (folder or file).
 {
-    let chiamate = 0;
+    const chiamate = [];
     ascolti.length = 0; tolti.length = 0;
-    const smetti = api.onFolderRestricted(() => { chiamate++; });
+    const smetti = api.onFolderRestricted((...arg) => { chiamate.push(arg); });
     dice('onFolderRestricted ascolta il canale folder:restricted', ['folder:restricted'], ascolti.map((a) => a.canale));
-    ascolti[0] && ascolti[0].fn({ sender: 'evento' });
-    dice('...e la pagina viene chiamata una volta', 1, chiamate);
+    for (const dato of [[true], [false], []]) ascolti[0] && ascolti[0].fn({ sender: 'evento' }, ...dato);
+    dice('...e alla pagina arriva solo cartella o file (senza dato: cartella), non l\'evento', [[true], [false], [true]], chiamate);
     smetti();
     dice('...e la funzione restituita toglie lo stesso ascolto', true, tolti.length === 1 && tolti[0].canale === 'folder:restricted' && tolti[0].fn === (ascolti[0] && ascolti[0].fn));
 }

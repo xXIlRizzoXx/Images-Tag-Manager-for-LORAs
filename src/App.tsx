@@ -2331,8 +2331,15 @@ export default function App() {
     //          handleDroppedFiles with its handle refused, and without this its "Drag images or a
     //          folder" covered the right message.
     const cartellaProtettaOraRef = useRef(0);
+    // ITALIANO: fino a quando ignorare l'avviso su un FILE: lo decide onDrop quando si rilasciano delle
+    //           foto. Una foto si importa anche con la maniglia rifiutata, e «Questa cartella non si può
+    //           aprire» sarebbe falso. L'avviso su una cartella si mostra sempre.
+    // ENGLISH: until when a notice about a FILE is ignored: onDrop decides it when photos are dropped. A
+    //          photo is imported even with its handle refused, and "This folder cannot be opened" would
+    //          be false. A notice about a folder is always shown.
+    const fotoRilasciateFinoRef = useRef(0);
     useEffect(() => {
-        const smetti = window.electronAPI?.onFolderRestricted?.(() => { cartellaProtettaOraRef.current = Date.now(); showNotification(t.folderProtected, 'error'); });
+        const smetti = window.electronAPI?.onFolderRestricted?.((eCartella) => { if (eCartella === false && Date.now() <= fotoRilasciateFinoRef.current) return; cartellaProtettaOraRef.current = Date.now(); showNotification(t.folderProtected, 'error'); });
         return () => { smetti?.(); };
     }, [t]);
     // ITALIANO: la pagina e' stata ricaricata dal processo principale dopo un crollo (memoria finita):
@@ -5316,6 +5323,12 @@ export default function App() {
             dragDepth = 0;
             setIsDragging(false);
             const dt = e.dataTransfer;
+            // ITALIANO: vedi fotoRilasciateFinoRef: vale finche' arrivano le maniglie, piu' un attimo
+            //           (l'ordine fra il rifiuto e l'avviso non e' garantito).
+            // ENGLISH: see fotoRilasciateFinoRef: it lasts until the handles arrive, plus a moment (the
+            //          order of the refusal and the notice is not guaranteed).
+            const conFoto = Array.from(dt?.files || []).some(f => !fileDiMac(f.name) && eFileImmagine(f));
+            fotoRilasciateFinoRef.current = conFoto ? Infinity : 0;
             // ITALIANO: le maniglie (per riconoscere una cartella) si chiedono SUBITO, dentro l'evento:
             //           finito l'evento, l'elenco del trascinamento non e' piu' leggibile.
             // ENGLISH: the handles (to recognise a folder) are asked for RIGHT AWAY, inside the event:
@@ -5324,6 +5337,7 @@ export default function App() {
                 try { return typeof it.getAsFileSystemHandle === 'function' ? Promise.resolve(it.getAsFileSystemHandle()).catch(() => null) : Promise.resolve(null); }
                 catch (_) { return Promise.resolve(null); }
             });
+            if (conFoto) Promise.all(maniglie).then(() => { fotoRilasciateFinoRef.current = Date.now() + 300; });
             if (dt && ((dt.files && dt.files.length > 0) || maniglie.length > 0)) dropHandlerRef.current(dt.files, maniglie);
         };
         // ITALIANO: un'immagine della pagina (miniatura, logo) trascinata porta il tipo "Files" e i suoi

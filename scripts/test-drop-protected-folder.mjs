@@ -125,6 +125,6 @@ console.log('\n--- quello che NON deve cambiare ---');
 
 console.log('\n--- l\'effetto di onFolderRestricted annota l\'ora dell\'avviso ---');
 dice('App.tsx: il gestore di onFolderRestricted aggiorna cartellaProtettaOraRef e mostra folderProtected', true,
-    /onFolderRestricted\?\.\(\(\) => \{ cartellaProtettaOraRef\.current = Date\.now\(\); showNotification\(t\.folderProtected, 'error'\); \}\)/.test(sorgente));
+    /onFolderRestricted\?\.\(\(eCartella\) => \{ if \(eCartella === false && Date\.now\(\) <= fotoRilasciateFinoRef\.current\) return; cartellaProtettaOraRef\.current = Date\.now\(\); showNotification\(t\.folderProtected, 'error'\); \}\)/.test(sorgente));
 
 process.exit(esito());

@@ -115,9 +115,15 @@ try {
         'C:\\Program Files (x86)', 'C:\\ProgramData\\x', USER_DATA, USER_DATA + '\\sotto',
         UTENTE + '\\AppData\\Roaming', UTENTE, 'C:\\Users', UTENTE + '\\.ssh']) {
         const { risposte, avvisi } = chiedi(p);
-        dice(`${p} -> deny, una risposta, la pagina avvisata su folder:restricted`, [['deny'], ['folder:restricted']], [risposte, avvisi.map((a) => a.canale)]);
+        dice(`${p} -> deny, una risposta, la pagina avvisata su folder:restricted che e' una cartella`, [['deny'], [{ canale: 'folder:restricted', arg: [true] }]], [risposte, avvisi]);
     }
     dice('un file dentro i dati del programma -> deny', ['deny'], chiedi(USER_DATA + '\\secrets.json', { isDirectory: false }).risposte);
+
+    for (const p of ['C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg', 'C:\\Program Files\\Qualcosa\\output\\a.png']) {
+        const { risposte, avvisi } = chiedi(p, { isDirectory: false });
+        dice(`${p} -> deny, e l'avviso dice che e' un file`, [['deny'], [{ canale: 'folder:restricted', arg: [false] }]], [risposte, avvisi]);
+    }
+    dice('se Electron non dice cos\'era, l\'avviso vale come cartella', [{ canale: 'folder:restricted', arg: [true] }], chiedi('C:\\Windows', { isDirectory: null }).avvisi);
 
     console.log('\n--- dati strani: la risposta arriva comunque, una volta ---');
     dice('dettagli mancanti -> deny una volta', ['deny'], chiedi('', { dettagli: null }).risposte);
@@ -144,7 +150,7 @@ try {
     console.log('\n--- la pagina dice all\'utente perche\' la cartella non si apre ---');
     const app = fs.readFileSync(path.join(radice, 'src', 'App.tsx'), 'utf8');
     dice('App.tsx ascolta onFolderRestricted e mostra t.folderProtected', true,
-        /onFolderRestricted\?\.\(\(\) => \{ cartellaProtettaOraRef\.current = Date\.now\(\); showNotification\(t\.folderProtected, 'error'\); \}\)/.test(app));
+        /onFolderRestricted\?\.\(\(eCartella\) => \{ if \(eCartella === false && Date\.now\(\) <= fotoRilasciateFinoRef\.current\) return; cartellaProtettaOraRef\.current = Date\.now\(\); showNotification\(t\.folderProtected, 'error'\); \}\)/.test(app));
     const costanti = fs.readFileSync(path.join(radice, 'src', 'constants.ts'), 'utf8');
     dice('folderProtected c\'e\' in tutte e nove le lingue', 9, (costanti.match(/^ {8}folderProtected: "/gm) || []).length);
 

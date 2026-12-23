@@ -1854,9 +1854,11 @@ app.whenReady().then(() => {
     // ITALIANO: le cartelle protette (vedi rispostaCartellaProtetta). La risposta parte SEMPRE, una
     //           volta sola, anche se qualcosa va storto: senza, la scelta della cartella restava
     //           senza esito. Quando resta chiusa la pagina viene avvisata e lo dice all'utente.
+    //           L'avviso porta un solo dato: vero se era una cartella, falso se era un file.
     // ENGLISH: the protected folders (see rispostaCartellaProtetta). The answer ALWAYS leaves, once,
     //          even when something goes wrong: without it the folder pick had no outcome. When it
-    //          stays closed the page is told and tells the user.
+    //          stays closed the page is told and tells the user. The notice carries one value only:
+    //          true when it was a folder, false when it was a file.
     session.defaultSession.on('file-system-access-restricted', (_event, details, callback) => {
         let risposta = 'deny';
         try {
@@ -1869,7 +1871,7 @@ app.whenReady().then(() => {
             try {
                 const wc = details && details.webContents && !details.webContents.isDestroyed() ? details.webContents
                     : (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null);
-                if (wc) wc.send('folder:restricted');
+                if (wc) wc.send('folder:restricted', !(details && details.isDirectory === false));
             } catch (_) { /* ignore */ }
         }
         callback(risposta);
