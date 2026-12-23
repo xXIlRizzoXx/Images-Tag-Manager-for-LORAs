@@ -108,15 +108,42 @@ export const splitTagInput = (testo: string): string[] =>
 //   The lines go in at the caret separated by commas, and the user sees them before pressing Enter. With no
 //   line break between two lines the paste is left to the browser.
 export const incollaElencoTag = (e: any): void => {
-    const testo = String(e.clipboardData?.getData('text') || '').trim();
-    if (!/[\n\r]/.test(testo)) return;
-    const elenco = testo.split(/[\n\r]+/).map(riga => riga.replace(/^[\s,]+|[\s,]+$/g, '')).filter(Boolean).join(', ');
+    const elenco = righeConVirgole(e.clipboardData?.getData('text'));
     if (!elenco) return;
     e.preventDefault();
+    scriviNellaCasella(e.currentTarget, elenco);
+};
+
+// ITALIANO: l'onDrop delle stesse caselle e di quella delle card e delle trigger word (TagInput). Un rilascio non passa
+//   da onPaste, e il browser cambiava lo stesso gli a capo in spazi: un elenco trascinato diventava UN tag lungo.
+//   Annullando il rilascio il browser non da' il fuoco alla casella e non sposta il cursore: l'elenco va in fondo,
+//   separato da quello che c'e' gia'. Dei file si occupa la finestra (App.tsx), che riceve comunque l'evento.
+// ENGLISH: the onDrop of the same boxes and of the one of the cards and the trigger words (TagInput). A drop does not go
+//   through onPaste, and the browser turned the line breaks into spaces all the same: a dragged list became ONE long
+//   tag. With the drop cancelled the browser neither focuses the box nor moves the caret: the list goes at the end,
+//   separated from what is already there. Files are up to the window (App.tsx), which gets the event anyway.
+export const rilasciaElencoTag = (e: any): void => {
+    if (Array.from(e.dataTransfer?.types || []).includes('Files')) return;
+    const elenco = righeConVirgole(e.dataTransfer?.getData('text'));
+    if (!elenco) return;
+    e.preventDefault();
+    const campo = e.currentTarget as HTMLInputElement;
+    campo.focus();
+    campo.setSelectionRange(campo.value.length, campo.value.length);
+    scriviNellaCasella(campo, (!campo.value.trim() || /,\s*$/.test(campo.value) ? '' : ', ') + elenco);
+};
+
+// ITALIANO: le righe di un elenco separate da virgole; vuoto se non c'e' un a capo fra due righe (fa il browser).
+// ENGLISH: the lines of a list separated by commas; empty if there is no line break between two lines (the browser does it).
+const righeConVirgole = (grezzo: unknown): string => {
+    const testo = String(grezzo || '').trim();
+    if (!/[\n\r]/.test(testo)) return '';
+    return testo.split(/[\n\r]+/).map(riga => riga.replace(/^[\s,]+|[\s,]+$/g, '')).filter(Boolean).join(', ');
+};
+const scriviNellaCasella = (campo: HTMLInputElement, elenco: string): void => {
     // ITALIANO: insertText tiene il Ctrl+Z della casella e avvisa React (evento input); il ripiego fa solo il secondo.
     // ENGLISH: insertText keeps the box's Ctrl+Z and tells React (input event); the fallback does only the latter.
     if (document.execCommand('insertText', false, elenco)) return;
-    const campo = e.currentTarget as HTMLInputElement;
     campo.setRangeText(elenco, campo.selectionStart ?? campo.value.length, campo.selectionEnd ?? campo.value.length, 'end');
     campo.dispatchEvent(new Event('input', { bubbles: true }));
 };

@@ -411,3 +411,27 @@ export const conRiquadroTrigger = <T extends { id: string; tags: string[]; origi
     segnati.set(copia, tags.filter(t => hasTagIgnoringCase(segno, t) || hasTagIgnoringCase(messe, t)));
     return copia;
 };
+
+// ITALIANO: Per ogni foto di `ids`, i tag che aveva gia' in TUTTI i passi prima che una trigger uguale entrasse nel
+//   riquadro (`riquadri` = quello di ogni passo): il dataset riaperto con ohwx nei .txt. Togliere la trigger li
+//   porta via, ma nei passi prima ci sono ancora: «Annulla lo svuotamento» li rimette solo li'. Se in uno di quei
+//   passi il tag manca (tolto a mano, o scritto a mano a meta') non c'e': dopo lo svuotamento non si sa piu' in
+//   quale passo, e un tag tolto a mano non deve tornare.
+// ENGLISH: For every photo of `ids`, the tags it already had in ALL the steps before an equal trigger entered the
+//   box (`riquadri` = the one of every step): the dataset reopened with ohwx in the .txt files. Removing the trigger
+//   takes them away, but in the steps before they are still there: "Undo the emptying" puts them back only there. If
+//   the tag is missing in one of those steps (removed by hand, or typed by hand halfway) it is not included: after
+//   the emptying nobody knows any more in which step, and a tag removed by hand must not come back.
+export const triggerTolteNeiPassi = <T extends { id: string; tags: string[] }>(passi: T[][], riquadri: (string[] | undefined)[], ids: Set<string>): Map<string, string[]> => {
+    const trovate = new Map<string, string[]>();
+    for (const x of uniqueTagsIgnoringCase(passi.flatMap((passo, k) => (passo.length > 0 ? riquadri[k] || NESSUN_TAG : NESSUN_TAG)))) {
+        const entra = passi.findIndex((passo, k) => passo.length > 0 && hasTagIgnoringCase(riquadri[k] || NESSUN_TAG, x));
+        const sempre = new Map<string, string | undefined>();
+        passi.slice(0, entra).forEach(passo => passo.forEach(foto => {
+            if (!ids.has(foto.id) || (sempre.has(foto.id) && sempre.get(foto.id) === undefined)) return;
+            sempre.set(foto.id, foto.tags.find(t => hasTagIgnoringCase([x], t)));
+        }));
+        sempre.forEach((tag, id) => { if (tag !== undefined) trovate.set(id, [...(trovate.get(id) || NESSUN_TAG), tag]); });
+    }
+    return trovate;
+};

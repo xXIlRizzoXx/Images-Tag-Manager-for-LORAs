@@ -51,8 +51,8 @@ import { isLetterShortcut, isTextEditingWithText } from './utils/shortcuts';
 import { qualityWarningText } from './utils/imageQuality';
 import { useChiusuraSfondo } from './utils/backdropClose';
 import { avvisoImport } from './utils/importNotice';
-import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger, segnaPassoNuovo, portaSegno, conRiquadroTrigger, fotoNeiPassi, seguiTxtNeiPassi, type TxtSeguito } from './utils/historyUtils';
-import { hasTagIgnoringCase, uniqueTagsIgnoringCase, countNewTagsIgnoringCase, hasTagsBeyondTriggers, splitTagInput, incollaElencoTag, perCercare } from './utils/tagCase';
+import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger, segnaPassoNuovo, portaSegno, conRiquadroTrigger, triggerTolteNeiPassi, fotoNeiPassi, seguiTxtNeiPassi, type TxtSeguito } from './utils/historyUtils';
+import { hasTagIgnoringCase, uniqueTagsIgnoringCase, countNewTagsIgnoringCase, hasTagsBeyondTriggers, splitTagInput, incollaElencoTag, rilasciaElencoTag, perCercare } from './utils/tagCase';
 import { scriviZip, ERRORE_LETTURA_ZIP, type VoceZip } from './utils/zipWriter';
 import { scanDirectoryHandle, fileDiMac } from './utils/folderScan';
 import { eFileImmagine } from './utils/imageFile';
@@ -3914,9 +3914,32 @@ export default function App() {
                 //          box: there they are not found, and the mark decides (see conRiquadroTrigger).
                 const tolteDaUnPasso = (passi: any[][], j: number, riquadro: string[]) => triggerDelleFoto.filter(x => !hasTagIgnoringCase(riquadro, x)
                     && passi.some((passo, k) => k < j && passo.length > 0 && hasTagIgnoringCase(triggerHistoryRef.current[k] || [], x)));
+                // ITALIANO: il caso opposto: i tag che le foto avevano gia' (nel .txt) prima della trigger uguale, e che sono
+                //           usciti con lei prima dello svuotamento (`tolteConLaTrigger`, vedi handleEmptyTrash). In un passo
+                //           PRIMA di quella trigger ci sono ancora: i due riquadri non lo dicono, e Ctrl+Z ridava «ohwx, cat»
+                //           alle altre foto ma lasciava «cat» a queste, da salvare. Rientrano nel posto che hanno nel .txt e
+                //           senza il segno: non li ha messi una trigger. Le foto `allineate` hanno gia' la loro regola.
+                // ENGLISH: the opposite case: the tags the photos already had (in the .txt) before the equal trigger, and that
+                //          left with it before the emptying (`tolteConLaTrigger`, see handleEmptyTrash). In a step BEFORE that
+                //          trigger they are still there: the two boxes do not say so, and Ctrl+Z gave "ohwx, cat" back to
+                //          the other photos but left "cat" on these, to be saved. They go back to their place in the .txt
+                //          and with no mark: no trigger put them there. The `allineate` photos already have their own rule.
+                const uscite = new Map<string, string[]>(tornate.map((v: any) => [v.img.id, v.tolteConLaTrigger || []]));
+                const tutteUscite = uniqueTagsIgnoringCase([...uscite.values()].flat());
+                const nonAncoraTolte = (passi: any[][], j: number, riquadro: string[]) => tutteUscite.filter(x => !hasTagIgnoringCase(riquadro, x)
+                    && !passi.some((passo, k) => k < j && passo.length > 0 && hasTagIgnoringCase(triggerHistoryRef.current[k] || [], x))
+                    && passi.some((passo, k) => k > j && passo.length > 0 && hasTagIgnoringCase(triggerHistoryRef.current[k] || [], x)));
+                const ridai = (foto: any[], riquadro: string[], tag: string[]) => (tag.length === 0 ? foto : foto.map((f: any) => {
+                    const suoi = dalDisco.has(f.id) ? [] : (uscite.get(f.id) || []).filter(x => hasTagIgnoringCase(tag, x) && !hasTagIgnoringCase(f.tags, x));
+                    if (suoi.length === 0) return f;
+                    const letto = txtAllImportRef.current.get(f.id);
+                    const delTxt = (Array.isArray(letto) ? letto as string[] : []).flatMap(x => [...f.tags, ...suoi].filter((y: string) => hasTagIgnoringCase([x], y)));
+                    return portaSegno(f, { ...f, tags: uniqueTagsIgnoringCase([...f.tags.filter((x: string) => hasTagIgnoringCase(riquadro, x)), ...delTxt, ...f.tags, ...suoi]) }, tagDelleTriggerRef.current);
+                }));
                 const { passi: passiAdesso, indice } = cronologiaRef.current;
                 const tolteAdesso = tolteDaUnPasso(passiAdesso, indice, triggerAdesso);
-                const rientrate = conRiquadro(triggerAdesso, tolteAdesso);
+                const ridateAdesso = nonAncoraTolte(passiAdesso, indice, triggerAdesso);
+                const rientrate = ridai(conRiquadro(triggerAdesso, tolteAdesso), triggerAdesso, ridateAdesso);
                 // ITALIANO: il .txt condiviso riscritto dal Salva dell'altra foto contiene gia' le trigger di ADESSO, non
                 //           quelle dello svuotamento. Partendo da quelle, il passo con il riquadro di allora lasciava la
                 //           foto com'era: Ctrl+Z toglieva ohwx dal riquadro e da a.jpg ma non da a.png. Per gli altri
@@ -3980,16 +4003,17 @@ export default function App() {
                     //          one, and Ctrl+Shift+Z no longer brought back the tags added later.
                     customTagsHistoryRef.current = customTagsHistoryRef.current.map((delPasso, j) =>
                         (j <= indice && prev[j] && prev[j].length === 0 && nuova[j] && nuova[j].length > 0 ? customProjectTagsRef.current : delPasso));
-                    // ITALIANO: i passi con lo stesso riquadro e le stesse trigger tolte condividono le stesse foto (meno memoria).
-                    // ENGLISH: steps with the same box and the same removed triggers share the same photos (less memory).
+                    // ITALIANO: i passi con lo stesso riquadro e le stesse trigger tolte e ridate condividono le stesse foto (meno memoria).
+                    // ENGLISH: steps with the same box and the same triggers removed and given back share the same photos (less memory).
                     const posto = new Map<any, number>(rientrate.map((f: any, k: number) => [f, k]));
-                    const chiaveDi = (riquadro: string[], tolte: string[]) => riquadro.join('\u0000') + '\u0001' + tolte.join('\u0000');
-                    const perRiquadro = new Map<string, any[]>([[chiaveDi(triggerAdesso, tolteAdesso), rientrate]]);
+                    const chiaveDi = (...elenchi: string[][]) => elenchi.map(x => x.join('\u0000')).join('\u0001');
+                    const perRiquadro = new Map<string, any[]>([[chiaveDi(triggerAdesso, tolteAdesso, ridateAdesso), rientrate]]);
                     return nuova.map((passo, j) => {
                         if (passo === prev[j]) return passo;
                         const tolte = tolteDaUnPasso(prev, j, riquadri[j]);
-                        const chiave = chiaveDi(riquadri[j], tolte);
-                        if (!perRiquadro.has(chiave)) perRiquadro.set(chiave, conRiquadro(riquadri[j], tolte));
+                        const ridate = nonAncoraTolte(prev, j, riquadri[j]);
+                        const chiave = chiaveDi(riquadri[j], tolte, ridate);
+                        if (!perRiquadro.has(chiave)) perRiquadro.set(chiave, ridai(conRiquadro(riquadri[j], tolte), riquadri[j], ridate));
                         const delPasso = perRiquadro.get(chiave)!;
                         return passo.map(f => (posto.has(f) ? delPasso[posto.get(f)!] : f));
                     });
@@ -4127,6 +4151,12 @@ export default function App() {
         //          history steps that take them back (see annullaSvuotamento).
         const triggerAlloSvuotamento = globalTriggersRef.current;
         const fotoAlloSvuotamento = imagesRef.current;
+        // ITALIANO: i tag che ogni foto aveva gia' prima della trigger uguale (dataset riaperto): dai passi di adesso, perche'
+        //           lo svuotamento toglie le foto anche da li'. Servono ad "Annulla lo svuotamento" (vedi nonAncoraTolte).
+        // ENGLISH: the tags every photo already had before the equal trigger (reopened dataset): from the current steps,
+        //          because the emptying takes the photos out of those too. For "Undo the emptying" (see nonAncoraTolte).
+        const tolteConLaTrigger = triggerTolteNeiPassi(cronologiaRef.current.passi.slice(0, cronologiaRef.current.indice + 1),
+            triggerHistoryRef.current, new Set(trashedImages.map(i => i.id)));
         const removedIds = new Set<string>();
         const tolte: any[] = [];
         const ripescabili: any[] = [];
@@ -4191,7 +4221,7 @@ export default function App() {
                 removedIds.add(img.id);
                 tolte.push(img);
                 if (spostati.img === false) sparite++;
-                if (percorsi.imgPath && spostati.img) ripescabili.push({ img: daAnnotare, imgPath: percorsi.imgPath, txtPath: spostati.txt ? percorsi.txtPath : '', txtCondiviso: !!spostati.condiviso });
+                if (percorsi.imgPath && spostati.img) ripescabili.push({ img: daAnnotare, imgPath: percorsi.imgPath, txtPath: spostati.txt ? percorsi.txtPath : '', txtCondiviso: !!spostati.condiviso, tolteConLaTrigger: tolteConLaTrigger.get(img.id) });
             }
             else if (esito === 'nopath') senzaPercorso.push(img);
             else {
@@ -8962,7 +8992,7 @@ export default function App() {
                 </div>
             )}
             
-            {toast.show && <Toast id={toast.id} message={toast.message} type={toast.type} inVisualizzatore={!!selectedImageId} onClose={() => setToast(prev => ({ ...prev, show: false }))} />}
+            {toast.show && <Toast id={toast.id} message={toast.message} type={toast.type} inVisualizzatore={!!selectedImageId} sopraPannelloRidotto={sceltaInBlocco && bulkPanelRidotto} onClose={() => setToast(prev => ({ ...prev, show: false }))} />}
             {/* ITALIANO: Finestre di dialogo per conferme e riepilogo importazione */}
             {/* ENGLISH: Dialog boxes for confirmations and import summary */}
             <ExportChoiceDialog
@@ -10186,6 +10216,7 @@ export default function App() {
                                         ref={bulkAddInputRef}
                                         type="text"
                                         onPaste={incollaElencoTag}
+                                        onDrop={rilasciaElencoTag}
                                         placeholder={t.bulkAddPlaceholder}
                                         className={`flex-1 min-w-0 border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500 ${isDarkMode ? 'bg-gray-800 border-gray-600 text-gray-200 placeholder-gray-500' : 'bg-white border-gray-300 text-gray-800 placeholder-gray-400'}`}
                                         onKeyDown={(e: any) => {
@@ -10329,6 +10360,7 @@ export default function App() {
                              <input
                                 type="text"
                                 onPaste={incollaElencoTag}
+                                onDrop={rilasciaElencoTag}
                                 placeholder={t.addTagToProject}
                                 onKeyDown={(e: any) => {
                                     if (e.key === 'Enter' || e.key === ',') {

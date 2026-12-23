@@ -6,7 +6,9 @@
    aperta, e dalle classi di Tailwind (un'unita' = 4 px) si ricava la fascia che occupa; quella del
    pulsante si ricava dalle classi VERE di src/components/Lightbox.tsx. Non c'e' un motore di disegno:
    una classe che cambia nome fa fallire la prova, che va riletta.
-   Casi vicini: fuori dal visualizzatore l'avviso resta in basso a destra, la X lo chiude sempre.
+   Lo stesso col pannello in blocco ridotto a una riga (schermi bassi): l'avviso copriva «Apri il pannello» e la
+   X. La fascia della riga si ricava dalle classi VERE di src/App.tsx.
+   Casi vicini: in galleria, senza pannello ridotto, l'avviso resta in basso a destra; la X lo chiude sempre.
    Uso:  node scripts/test-toast-over-lightbox-save.mjs      (esce con codice 1 se qualcosa non torna)
 
    ENGLISH: TEST OF THE NOTICE NOT COVERING "SAVE .TXT FILE" IN THE VIEWER
@@ -17,7 +19,10 @@
    open photo, and the band it takes is worked out from the Tailwind classes (one unit = 4 px); the
    button's comes from the REAL classes of src/components/Lightbox.tsx. There is no layout engine: a class
    that changes name fails the test, which must then be read again.
-   Neighbouring cases: outside the viewer the notice stays at the bottom right, the X always closes it.
+   The same with the bulk panel reduced to one row (low screens): the notice covered "Open the panel" and the X.
+   The band of the row is worked out from the REAL classes of src/App.tsx.
+   Neighbouring cases: in the gallery, with no reduced panel, the notice stays at the bottom right; the X always
+   closes it.
    Usage:  node scripts/test-toast-over-lightbox-save.mjs      (exits with code 1 if anything is off) */
 
 import * as esbuild from 'esbuild';
@@ -45,10 +50,10 @@ const Toast = modulo.exports.Toast;
 const rigaToast = leggi('src/App.tsx').split('\n').find(r => r.includes('<Toast ')) || '';
 dice('la riga che mette l\'avviso in App.tsx c\'e\'', true, rigaToast !== '');
 const codice = (await esbuild.transform(`const __el = (${rigaToast.trim().replace(/^\{/, '').replace(/\}$/, '')});`, { loader: 'tsx', jsx: 'transform', jsxFactory: 'React.createElement' })).code;
-const elemento = new Function('React', 'Toast', 'toast', 'setToast', 'selectedImageId', codice + '\nreturn __el;');
+const elemento = new Function('React', 'Toast', 'toast', 'setToast', 'selectedImageId', 'sceltaInBlocco', 'bulkPanelRidotto', codice + '\nreturn __el;');
 let toast = { show: true, id: 1, message: 'File TXT salvato con successo!', type: 'success' };
-const avviso = (fotoAperta) => elemento(React, Toast, toast, (f) => { toast = f(toast); }, fotoAperta);
-const classiAvviso = (fotoAperta) => (/class="([^"]*)"/.exec(renderToStaticMarkup(avviso(fotoAperta))) || [])[1].split(' ');
+const avviso = (fotoAperta, scelta = false, ridotto = false) => elemento(React, Toast, toast, (f) => { toast = f(toast); }, fotoAperta, scelta, ridotto);
+const classiAvviso = (...stato) => (/class="([^"]*)"/.exec(renderToStaticMarkup(avviso(...stato))) || [])[1].split(' ');
 
 // ITALIANO: il numero di una classe (bottom-8 -> 32 px); assente = null.
 // ENGLISH: the number of a class (bottom-8 -> 32 px); absent = null.
@@ -89,11 +94,31 @@ console.log('\n--- senza foto aperta (non deve cambiare) ---');
     dice('in basso a destra, largo al massimo il 90% della finestra', [32, 32, null, true], [px(c, 'bottom'), px(c, 'right'), px(c, 'left'), c.includes('max-w-[90vw]')]);
 }
 
+console.log('\n--- col pannello in blocco ridotto a una riga ---');
+{
+    const app = leggi('src/App.tsx');
+    const classiApp = (re, nome) => { const m = re.exec(app); if (!m) { console.log('NO  classi non trovate in App.tsx: ' + nome); process.exit(1); } return m[1].split(' '); };
+    const pagina = classiApp(/<div className="(relative z-10 w-full p-4 md:p-6 [^"]*)">/, 'margine della pagina');
+    const riga = classiApp(/\$\{bulkPanelRidotto \? '([^']*)' : 'bottom-6 max-w-6xl p-4'\} left-0 right-0/, 'pannello ridotto');
+    // ITALIANO: la riga e' alta quanto l'icona del titolo (18 px piu' p-1.5); in piu' il bordo della pagina e quelli del pannello.
+    // ENGLISH: the row is as high as the title's icon (18 px plus p-1.5); add the page's border and the panel's own.
+    const daSotto = px(pagina, 'md:p') + 1 + px(riga, 'bottom');
+    const fascia = [daSotto, daSotto + 2 + 2 * px(riga, 'p') + 18 + 2 * 6];
+    dice('premessa: la riga ridotta occupa da 33 a 81 px dal basso', [33, 81], fascia);
+    const c = classiAvviso(null, true, true);
+    dice('l\'avviso comincia sopra «Apri il pannello» e la X, quante che siano le sue righe', true, px(c, 'bottom') >= fascia[1] && px(c, 'top') === null);
+    dice('...sempre a destra, largo al massimo il 90%', [32, true], [px(c, 'right'), c.includes('max-w-[90vw]')]);
+    const inBasso = classiAvviso(null).join(' ');
+    dice('pannello aperto: l\'avviso resta in basso', inBasso, classiAvviso(null, true, false).join(' '));
+    dice('nessuna foto scelta (lo stato «ridotto» resta vero): in basso', inBasso, classiAvviso(null, false, true).join(' '));
+    dice('con una foto aperta vale la regola del visualizzatore', classiAvviso('a').join(' '), classiAvviso('a', true, true).join(' '));
+}
+
 console.log('\n--- la X chiude l\'avviso ---');
-for (const [nome, foto] of [['nel visualizzatore', 'a'], ['in galleria', null]]) {
+for (const [nome, ...stato] of [['nel visualizzatore', 'a'], ['in galleria', null], ['sopra il pannello ridotto', null, true, true]]) {
     toast = { ...toast, show: true };
-    dice(nome + ': la X riceve i clic', false, classiAvviso(foto).includes('pointer-events-none'));
-    avviso(foto).props.onClose();
+    dice(nome + ': la X riceve i clic', false, classiAvviso(...stato).includes('pointer-events-none'));
+    avviso(...stato).props.onClose();
     dice(nome + ': l\'avviso sparisce', false, toast.show);
 }
 

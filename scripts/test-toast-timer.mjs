@@ -134,7 +134,7 @@ const codiceNotifica = (await esbuild.transform(rigaNotifica.trim(), { loader: '
 const creaNotifica = new Function('setToast', codiceNotifica + '\nreturn showNotification;');
 const jsxToast = rigaToast.trim().replace(/^\{/, '').replace(/\}$/, '');
 const codiceToast = (await esbuild.transform(`const __el = (${jsxToast});`, { loader: 'tsx', jsx: 'transform', jsxFactory: 'React.createElement' })).code;
-const disegnaToast = new Function('React', 'Toast', 'toast', 'setToast', 'selectedImageId', codiceToast + '\nreturn __el;');
+const disegnaToast = new Function('React', 'Toast', 'toast', 'setToast', 'selectedImageId', 'sceltaInBlocco', 'bulkPanelRidotto', codiceToast + '\nreturn __el;');
 
 // ITALIANO: l'orologio finto, messo DOPO che React ha preso i suoi timer veri. Anche Date.now
 //           segue l'orologio finto, cosi' due notifiche a 3 secondi l'una dall'altra hanno

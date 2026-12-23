@@ -178,6 +178,9 @@ const NOMI = ['images', 'trashedImages', 'history', 'historyIndex', 'ultimoSvuot
     // ENGLISH: the count of the emptyings done, for whoever was reading a folder; and the history as it is now, for
     //          Undo the emptying (the previous code did not have them).
     'svuotamentiRef', 'cronologiaRef', 'fotoNeiPassi',
+    // ITALIANO: Svuota cestino ricorda i tag usciti con una trigger che le foto avevano gia' (il codice di prima non l'aveva).
+    // ENGLISH: Empty trash remembers the tags that left with a trigger and that the photos already had (the previous code did not).
+    'triggerTolteNeiPassi',
     // ITALIANO: le foto di un import in corso, che usano anche loro il loro .txt (txtUsatoDaAltre).
     // ENGLISH: the photos of a running import, which use their .txt too (txtUsatoDaAltre).
     'importInCorsoRef',
@@ -332,7 +335,7 @@ export const creaApp = (immagini, { api = null, importInCorsoRef = { current: []
         refs.customTagsHistoryRef, refs.customProjectTagsRef, refs.elencoRegistratoRef,
         H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef, H.portaSegno || ((da, copia) => copia), refs.passoElencoChiestoRef,
         H.conRiquadroTrigger || ((x) => x), C.uniqueTagsIgnoringCase, C.hasTagIgnoringCase, H.segnaTagDelleTrigger || nulla,
-        refs.svuotamentiRef, refs.cronologiaRef, H.fotoNeiPassi, importInCorsoRef,
+        refs.svuotamentiRef, refs.cronologiaRef, H.fotoNeiPassi, H.triggerTolteNeiPassi || (() => new Map()), importInCorsoRef,
         refs.confirmDialogRef, refs.saveCloseDialogRef, imposta('saveCloseDialog'), nulla);
     // ITALIANO: il montaggio: l'effetto della cronologia gira una volta con l'elenco iniziale.
     // ENGLISH: the mount: the history effect runs once with the initial list.
