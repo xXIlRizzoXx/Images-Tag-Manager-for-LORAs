@@ -1582,22 +1582,24 @@ const dentroOUguale = (figlio, padre) => {
     return r === '' || (r !== '..' && !r.startsWith('..' + path.sep) && !path.isAbsolute(r));
 };
 // ITALIANO: un percorso di rete puo' portare al disco di questo stesso PC e aggirare l'elenco delle
-//           cartelle chiuse. Torna '' (chiuso) per questo PC chiamato per rete e per le condivisioni
-//           amministrative (C$, ADMIN$); in WSL /mnt/c e' il disco C:, quindi torna il percorso
-//           Windows vero, da controllare come gli altri; la radice della distribuzione e /mnt
-//           contengono quei dischi e restano chiuse come C:\. Il resto torna com'e'.
+//           cartelle chiuse. Torna '' (chiuso) per questo PC chiamato per rete e per ADMIN$, che e'
+//           la cartella di Windows; D$ e' il disco D: di un altro PC e in WSL /mnt/c e' il disco C:,
+//           quindi torna il percorso Windows vero, da controllare come gli altri; la radice della
+//           distribuzione e /mnt contengono quei dischi e restano chiuse come C:\. Il resto torna
+//           com'e'.
 // ENGLISH: a network path can lead to this very PC's disk and dodge the list of closed folders. It
-//          returns '' (closed) for this PC reached over the network and for the administrative
-//          shares (C$, ADMIN$); in WSL /mnt/c is the C: disk, so the real Windows path is returned, to
-//          be checked like the others; the distribution's root and /mnt hold those disks and stay
-//          closed like C:\. Anything else comes back as it is.
+//          returns '' (closed) for this PC reached over the network and for ADMIN$, which is the
+//          Windows folder; D$ is the D: disk of another PC and in WSL /mnt/c is the C: disk, so the
+//          real Windows path is returned, to be checked like the others; the distribution's root and
+//          /mnt hold those disks and stay closed like C:\. Anything else comes back as it is.
 const riportaAlDisco = (p) => {
     const [host, condivisione, ...resto] = p.split(/[\\/]+/).filter((parte) => parte && parte !== '.');
     const server = host.toLowerCase().replace(/\.+$/, '');
     const questoPc = os.hostname().toLowerCase();
     if (server === 'localhost' || /^127(\.\d+){1,3}$/.test(server)) return '';
     if (questoPc && (server === questoPc || server.startsWith(questoPc + '.'))) return '';
-    if (/^([a-z]|admin)\$$/i.test(condivisione)) return '';
+    if (/^admin\$$/i.test(condivisione)) return '';
+    if (/^[a-z]\$$/i.test(condivisione)) return condivisione[0] + ':\\' + resto.join('\\');
     if (server === 'wsl.localhost' || server === 'wsl$') {
         if (resto.length === 0) return '';
         if (resto[0].toLowerCase() === 'mnt') {
@@ -1616,7 +1618,9 @@ const rispostaCartellaProtetta = (scelta) => {
     const chiuse = [datiProgramma, process.env.SystemRoot, process.env.windir, process.env.ProgramFiles,
         process.env['ProgramFiles(x86)'], process.env.ProgramW6432, process.env.ProgramData]
         .filter((c) => typeof c === 'string' && c && path.isAbsolute(c));
-    if (chiuse.some((c) => dentroOUguale(p, c) || dentroOUguale(c, p))) return 'deny';
+    // ITALIANO: anche il percorso scelto com'era: i dati del programma possono stare su \\srv\D$\...
+    // ENGLISH: the picked path as it was too: the program's data can be on \\srv\D$\...
+    if (chiuse.some((c) => [p, scelta].some((q) => dentroOUguale(q, c) || dentroOUguale(c, q)))) return 'deny';
     return 'allow';
 };
 

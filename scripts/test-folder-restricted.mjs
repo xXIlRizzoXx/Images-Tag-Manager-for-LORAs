@@ -12,8 +12,9 @@
      (canale 'folder:restricted') cosi' puo' dire perche';
    - una cartella aperta cosi' entri fra le candidate di «Carica Cartella» (percorso per il Cestino);
    - le cartelle di rete per cui Electron chiede (WSL, condivisioni nascoste nome$, Documenti
-     spostati su un server) si aprano, senza aprire le strade di rete che tornano al disco di questo
-     PC (\\localhost, C$, il /mnt/c di WSL) e senza dare al Cestino un percorso di rete.
+     spostati su un server, il disco D$ di un altro PC) si aprano, senza aprire le strade di rete che
+     tornano al disco di questo PC (\\localhost, il /mnt/c di WSL) ne' le cartelle di Windows e dei
+     programmi di un altro (C$\Windows, ADMIN$), e senza dare al Cestino un percorso di rete.
    Niente finestre, niente rete, nessun percorso vero dell'utente: i percorsi sono finti.
    Uso:  node scripts/test-folder-restricted.mjs      (esce con codice 1 se qualcosa non torna)
 
@@ -23,9 +24,9 @@
    'tryAgain'. Nobody listened before: the folder did not open and the user saw nothing. The REAL
    main.cjs is loaded with a fake Electron; the user's folders must open, the system and program
    folders must stay closed with the page told why, and the answer must always arrive once. The
-   network folders Electron asks about (WSL, hidden name$ shares, Documents moved to a server) must
-   open too, but not the network roads back to this PC's own disk, and no network path may ever
-   reach the Recycle Bin. */
+   network folders Electron asks about (WSL, hidden name$ shares, Documents moved to a server, the D$
+   disk of another PC) must open too, but not the network roads back to this PC's own disk nor the
+   Windows and program folders of another one, and no network path may ever reach the Recycle Bin. */
 
 import fs from 'node:fs';
 import Module, { createRequire } from 'node:module';
@@ -133,7 +134,8 @@ try {
 
     console.log('\n--- cartelle di rete scelte dall\'utente: si aprono ---');
     for (const p of ['\\\\wsl.localhost\\Ubuntu\\home\\prova\\kohya_ss\\dataset', '\\\\wsl.localhost\\Ubuntu\\mnt\\d\\foto\\lora',
-        '\\\\wsl.localhost\\Ubuntu\\mnt\\dati\\foto', '\\\\nas\\foto$', '\\\\nas\\foto$\\dataset', '\\\\nas\\casa\\Documenti', '\\\\srv\\utenti\\prova\\Desktop']) {
+        '\\\\wsl.localhost\\Ubuntu\\mnt\\dati\\foto', '\\\\nas\\foto$', '\\\\nas\\foto$\\dataset', '\\\\nas\\casa\\Documenti', '\\\\srv\\utenti\\prova\\Desktop',
+        '\\\\nas\\D$\\foto\\lora', '\\\\nas\\d$', '\\\\nas\\D$\\', '\\\\nas\\C$\\Users\\prova\\foto']) {
         const { risposte, avvisi } = chiedi(p);
         dice(`${p} -> allow, una risposta, nessun avviso`, [['allow'], 0], [risposte, avvisi.length]);
     }
@@ -147,6 +149,8 @@ try {
     for (const [nome, p] of [['\\\\localhost\\C$\\Windows'], ['\\\\LOCALHOST\\Users\\prova'], ['\\\\localhost.\\foto$'], ['\\\\127.0.0.1\\C$'], ['\\\\127.0.0.1\\foto$'],
         ['\\\\<questo PC>\\C$\\Windows', `\\\\${pc}\\C$\\Windows`], ['\\\\<questo PC in minuscolo>\\dati$', `\\\\${pc.toLowerCase()}\\dati$`], ['\\\\<questo PC>.local\\dati$', `\\\\${pc}.local\\dati$`],
         ['\\\\nas\\C$\\Windows'], ['\\\\nas\\c$'], ['\\\\nas\\ADMIN$\\System32'],
+        ['\\\\nas\\C$\\Program Files\\x'], ['\\\\nas\\D$\\foto\\.ssh'], ['\\\\nas\\D$\\..\\x'],
+        ['\\\\localhost\\D$\\foto'], ['\\\\<questo PC>\\D$\\foto', `\\\\${pc}\\D$\\foto`],
         ['\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Windows'], ['\\\\wsl.localhost\\Ubuntu\\mnt\\c'], ['\\\\wsl.localhost.\\Ubuntu\\mnt\\c\\Users\\prova'],
         ['\\\\wsl.localhost\\Ubuntu\\.\\mnt\\c\\Windows'], ['\\\\wsl$\\Ubuntu\\mnt\\c\\Windows'],
         ['\\\\wsl.localhost\\Ubuntu\\mnt\\c' + USER_DATA.slice(2)], ['\\\\wsl.localhost\\Ubuntu\\mnt'], ['\\\\wsl.localhost\\Ubuntu'],
@@ -162,6 +166,9 @@ try {
         electronFinto.app.getPath = () => '\\\\srv\\profili$\\prova\\images-tag-manager';
         dice('dati del programma su un server -> deny, anche per la cartella che li contiene; accanto si apre', [['deny'], ['deny'], ['allow']],
             ['\\\\srv\\profili$\\prova\\images-tag-manager', '\\\\srv\\profili$\\prova', '\\\\srv\\profili$\\prova\\foto'].map((p) => chiedi(p).risposte));
+        electronFinto.app.getPath = () => '\\\\srv\\D$\\profili\\prova\\images-tag-manager';
+        dice('lo stesso se il server li tiene su D$', [['deny'], ['deny'], ['allow']],
+            ['\\\\srv\\D$\\profili\\prova\\images-tag-manager', '\\\\srv\\D$\\profili', '\\\\srv\\D$\\profili\\prova\\foto'].map((p) => chiedi(p).risposte));
         electronFinto.app.getPath = getPathPrima;
     }
 
@@ -196,6 +203,9 @@ try {
         await handlers.get('folder:begin-pick')();
         chiedi('\\\\nas\\foto$\\dataset');
         dice('una cartella di rete aperta cosi\' non viene mai restituita (Cestino bloccato)', '', await handlers.get('folder:take-picked-dir')({}, prove));
+        await handlers.get('folder:begin-pick')();
+        chiedi('\\\\nas\\D$\\foto');
+        dice('neanche il disco D$ di un altro PC (e mai come D:\\ di questo)', '', await handlers.get('folder:take-picked-dir')({}, prove));
         await handlers.get('folder:begin-pick')();
         chiedi(cartellaProva);
         chiedi('\\\\nas\\foto$\\dataset');
