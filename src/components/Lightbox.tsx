@@ -111,6 +111,21 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
     //          releasing outside no longer closes the viewer).
     const chiusuraSfondo = useChiusuraSfondo(onClose);
 
+    // ITALIANO: doppio clic su una foto della galleria: il primo clic apre il visualizzatore, il secondo cadeva su
+    //           quello che adesso sta sotto il puntatore (un tag, tolto o aggiunto senza avviso; una freccia; lo
+    //           zoom). Si ignorano i clic che continuano quello di apertura (detail 2, 3...) fino al primo clic
+    //           nuovo. Niente limite di tempo: in Windows la velocita' del doppio clic si puo' cambiare.
+    // ENGLISH: double click on a gallery photo: the first click opens the viewer, the second landed on whatever is
+    //          now under the pointer (a tag, removed or added with no notice; an arrow; the zoom). The clicks that
+    //          continue the opening one (detail 2, 3...) are ignored up to the first new click. No time limit:
+    //          the double-click speed can be changed in Windows.
+    const clicNuovoRef = useRef(false);
+    const ignoraClicDiApertura = (e: React.MouseEvent) => {
+        if (clicNuovoRef.current || e.detail <= 1) { clicNuovoRef.current = true; return; }
+        e.stopPropagation();
+        e.preventDefault();
+    };
+
     // ITALIANO: il riscontro sul pulsante che copia il nome del file (verde con la spunta per 2 secondi,
     //           rosso se non riesce), lo stesso dei pulsanti di copia MCP. La chiave e' la foto: passando
     //           alla foto dopo, il suo pulsante non risulta gia' premuto.
@@ -439,7 +454,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
     const animClass = slideDirection === 'left' ? 'anim-slide-right' : 'anim-slide-left';
 
     return (
-        <div className={`fixed inset-0 z-[100] flex ${isDarkMode ? 'bg-black/95' : 'bg-gray-50/98'} backdrop-blur-sm p-4 md:p-6 animate-in fade-in`} {...chiusuraSfondo}>
+        <div className={`fixed inset-0 z-[100] flex ${isDarkMode ? 'bg-black/95' : 'bg-gray-50/98'} backdrop-blur-sm p-4 md:p-6 animate-in fade-in`} {...chiusuraSfondo} onClickCapture={ignoraClicDiApertura}>
             {/* ITALIANO: Nessun tetto di larghezza: la finestra riempie tutto lo schermo anche
                           su monitor larghi (prima si fermava a 1920px lasciando fasce vuote).
                 ENGLISH: No width cap: the window fills the whole screen even on wide monitors
