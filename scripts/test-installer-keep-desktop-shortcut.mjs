@@ -1,6 +1,7 @@
 /* ITALIANO: PROVA CHE L'AGGIORNAMENTO NON CANCELLA IL COLLEGAMENTO SUL DESKTOP
-   A ogni installazione l'installer nuovo fa girare in silenzio il disinstallatore della versione gia'
-   installata (uninstallOldVersion) passandogli --updated. electron-builder inserisce la nostra macro
+   A ogni aggiornamento l'installer nuovo fa girare in silenzio il disinstallatore della versione gia'
+   installata (uninstallOldVersion) passandogli --updated; quello della 2.0.5 e delle versioni piu'
+   vecchie di norma non parte piu' (replaceOldUninstaller in build/installer.nsh). electron-builder inserisce la nostra macro
    customUnInstall nella sezione di disinstallazione PRIMA e FUORI da ogni controllo ${isUpdated}: se la
    macro cancella "$DESKTOP\Images Tag Manager for LORAs.lnk" senza condizioni, l'aggiornamento toglie il
    collegamento, che torna solo se nella pagina finale resta la spunta (con /S mai) e comunque perde il
@@ -12,8 +13,9 @@
    Uso:  node scripts/test-installer-keep-desktop-shortcut.mjs   (esce con codice 1 se qualcosa non torna)
 
    ENGLISH: TEST THAT AN UPDATE DOES NOT DELETE THE DESKTOP SHORTCUT
-   On every install the new installer silently runs the uninstaller of the version already installed
-   (uninstallOldVersion), passing --updated. electron-builder inserts our customUnInstall macro in the
+   On every update the new installer silently runs the uninstaller of the version already installed
+   (uninstallOldVersion), passing --updated; the one of 2.0.5 and older normally no longer starts
+   (replaceOldUninstaller in build/installer.nsh). electron-builder inserts our customUnInstall macro in the
    uninstall section BEFORE and OUTSIDE every ${isUpdated} check: if the macro deletes
    "$DESKTOP\Images Tag Manager for LORAs.lnk" unconditionally, the update removes the shortcut, which
    comes back only if the finish-page box stays ticked (never with /S) and loses its place anyway.
@@ -101,20 +103,22 @@ dice('build/installer.nsh resta solo ASCII', true, byteInstaller.every((b) => b 
 // =============================================================================================
 // ITALIANO: GIRO 3, REVISIONE. La guardia su --updated non basta da sola:
 //           (1) aggiornando si puo' scegliere un'altra cartella (allowToChangeInstallationDirectory):
-//               il disinstallatore vecchio cancella la cartella vecchia e il collegamento rimasto
-//               punta a un programma che non c'e' piu';
-//           (2) chi ha la 2.0.2 o piu' vecchia fa girare il SUO disinstallatore, che cancella il
-//               collegamento senza guardare --updated.
+//               il programma viene tolto dalla cartella vecchia e il collegamento rimasto punta a un
+//               programma che non c'e' piu';
+//           (2) il disinstallatore della 2.0.2 e delle versioni piu' vecchie cancella il collegamento
+//               senza guardare --updated. Con replaceOldUninstaller di norma non parte piu': gli
+//               scenari "dalla 2.0.2" restano come controllo in piu'.
 //           Il rimedio sta tutto nell'installer nuovo: customInit (in .onInit) ricorda se il
 //           collegamento c'era, customInstall (dopo il disinstallatore vecchio) lo ricrea verso la
 //           cartella nuova. Qui un piccolo interprete esegue le macro VERE di build/installer.nsh
 //           (solo i comandi che usano: un comando nuovo fa fallire la prova) negli scenari possibili.
 // ENGLISH: ROUND 3, REVIEW. The --updated guard is not enough on its own:
-//          (1) an update can pick another folder (allowToChangeInstallationDirectory): the old
-//              uninstaller deletes the old folder and the shortcut left behind points at a program
-//              that is no longer there;
-//          (2) whoever has 2.0.2 or older runs ITS uninstaller, which deletes the shortcut without
-//              looking at --updated.
+//          (1) an update can pick another folder (allowToChangeInstallationDirectory): the program is
+//              removed from the old folder and the shortcut left behind points at a program that is
+//              no longer there;
+//          (2) the uninstaller of 2.0.2 and older deletes the shortcut without looking at --updated.
+//              With replaceOldUninstaller it normally no longer starts: the "dalla 2.0.2" scenarios
+//              stay as an extra check.
 //          The remedy lives entirely in the new installer: customInit (in .onInit) remembers whether
 //          the shortcut was there, customInstall (after the old uninstaller) creates it again towards
 //          the new folder. Here a tiny interpreter runs the REAL macros of build/installer.nsh (only

@@ -7,7 +7,8 @@
       come il modello.
    2. In un aggiornamento gira il disinstallatore della versione GIA' installata: fino alla 2.0.5 e'
       quello che cancella tutto. L'installer nuovo lo riconosce (manca il segno nel registro) e toglie da
-      se' i file vecchi, senza farlo partire.
+      se' i file vecchi, senza farlo partire. Con un file occupato rimette tutto a posto, riprova, poi
+      chiede; con Annulla esce lasciando il programma vecchio e la sua voce di disinstallazione.
    L'installer qui non si compila e non si avvia: un piccolo interprete esegue le macro VERE (e il blocco
    vero del modello quando la nostra macro manca) su cartelle finte e un registro finto. Un comando che
    l'interprete non conosce fa fallire la prova.
@@ -22,7 +23,8 @@
       the template.
    2. During an update the uninstaller that runs is the one ALREADY installed: up to 2.0.5 that is the one
       deleting everything. The new installer recognises it (the registry mark is missing) and removes the
-      old files itself, without starting it.
+      old files itself, without starting it. With a busy file it puts everything back, retries, then
+      asks; on Cancel it quits leaving the old program and its uninstall entry in place.
    The installer is neither compiled nor run here: a tiny interpreter runs the REAL macros (and the real
    template block when our macro is missing) on fake folders and a fake registry. A command the
    interpreter does not know makes the test fail.
@@ -63,11 +65,16 @@ for (const m of installer.matchAll(/^[ \t]*!macro (\S+)([^\n]*)\n([\s\S]*?)^[ \t
 }
 
 // ---------------------------------------------------------------------------------------------
-// ITALIANO: l'interprete. st = { instdir, plugins, temp, var, reg, occupati, agg, disinst }.
-//           Lavora su cartelle vere dentro una cartella temporanea.
-// ENGLISH: the interpreter. st = { instdir, plugins, temp, var, reg, occupati, agg, disinst }.
-//          It works on real folders inside a temporary folder.
+// ITALIANO: l'interprete. st = { instdir, plugins, temp, var, reg, occupati, inUso, risposte, eventi, agg,
+//           disinst }. Lavora su cartelle vere dentro una cartella temporanea. "occupati" non si spostano;
+//           "inUso" e' un exe in esecuzione con la cartella temporanea su un altro disco: Windows lo copia,
+//           dice che e' riuscito e lascia l'originale (provato con MoveFileW).
+// ENGLISH: the interpreter. st = { instdir, plugins, temp, var, reg, occupati, inUso, risposte, eventi, agg,
+//          disinst }. It works on real folders inside a temporary folder. "occupati" cannot be moved; "inUso"
+//          is a running exe with the temporary folder on another drive: Windows copies it, reports success
+//          and leaves the original (tried with MoveFileW).
 class Interrotto extends Error {}
+class Uscito extends Error {}
 const pila = [];
 const cartella = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 const parole = (riga) => (riga.match(/"[^"]*"|`[^`]*`|\S+/g) || []);
@@ -76,6 +83,7 @@ const espandi = (s, st) => s.replace(/^(["`])([\s\S]*)\1$/, '$2')
     .replace(/\$(\w+)/g, (x, v) => ({ INSTDIR: st.instdir, PLUGINSDIR: st.plugins, TEMP: st.temp, APPDATA: path.join(st.temp, 'Roaming'), DESKTOP: path.join(st.temp, 'Desktop') })[v] ?? st.var[v] ?? '');
 const sposta = (da, a, st) => {
     if (st.occupati.has(da) || !fs.existsSync(da) || fs.existsSync(a) || !cartella(path.dirname(a))) return false;
+    if (st.inUso.has(da)) { fs.copyFileSync(da, a); return true; }
     fs.renameSync(da, a);
     return true;
 };
@@ -109,15 +117,27 @@ const condizione = (p, st) => {
     if (p.length === 1 && p[0] === '${isUpdated}') return st.agg;
     if (p.length === 1 && p[0] === '${Errors}') { const e = st.errori; st.errori = false; return e; }
     if (p.length === 2 && p[0] === '${FileExists}') return fs.existsSync(espandi(p[1], st));
+    if (p.length === 3 && p[1] === '>=') return Number(espandi(p[0], st)) >= Number(espandi(p[2], st));
     if (p.length === 3 && (p[1] === '==' || p[1] === '!=')) return (espandi(p[0], st).toLowerCase() === espandi(p[2], st).toLowerCase()) === (p[1] === '==');
     throw new Error('condizione non prevista: ' + p.join(' '));
 };
 const esegui = (testo, st, commento = /(^|\s);.*$/) => {
     const blocchi = [];                       // ${if}
     const pre = [];                           // !ifdef
-    for (const grezza of testo.split('\n')) {
-        const riga = grezza.replace(commento, '').replace(/^\s*#.*$/, '').trim();
-        if (!riga) continue;
+    const righe = testo.split('\n').map((r) => r.replace(commento, '').replace(/^\s*#.*$/, '').trim());
+    // ITALIANO: un salto torna all'etichetta con i soli blocchi che la contengono ancora aperti.
+    // ENGLISH: a jump goes back to the label with only the blocks around it still open.
+    const vai = (nome) => {
+        const dove = righe.indexOf(nome + ':');
+        if (dove < 0) throw new Error('etichetta mancante: ' + nome);
+        const prima = righe.slice(0, dove);
+        const aperti = (apre, chiude) => prima.filter((r) => apre.test(r)).length - prima.filter((r) => chiude.test(r)).length;
+        blocchi.length = aperti(/^\$\{if(not)?\}/i, /^\$\{endif\}/i); pre.length = aperti(/^!if/, /^!endif/);
+        return dove;
+    };
+    for (let i = 0; i < righe.length; i++) {
+        const riga = righe[i];
+        if (!riga || /^\w+:$/.test(riga)) continue;
         const p = parole(riga);
         const c = p[0];
         if (/^!if(n?def|macron?def)$/.test(c)) {
@@ -130,6 +150,8 @@ const esegui = (testo, st, commento = /(^|\s);.*$/) => {
         const attivo = blocchi.every(Boolean);
         if (/^\$\{(if|ifnot)\}$/i.test(c)) { blocchi.push(attivo && condizione(p.slice(1), st) !== /not/i.test(c)); continue; }
         if (/^\$\{(andif|andifnot)\}$/i.test(c)) { if (blocchi.at(-1)) blocchi[blocchi.length - 1] = condizione(p.slice(1), st) !== /not/i.test(c); continue; }
+        if (/^\$\{orif\}$/i.test(c)) { if (!blocchi.at(-1) && blocchi.slice(0, -1).every(Boolean)) blocchi[blocchi.length - 1] = condizione(p.slice(1), st); continue; }
+        if (/^\$\{else\}$/i.test(c)) { blocchi.push(!blocchi.pop() && blocchi.every(Boolean)); continue; }
         if (/^\$\{endif\}$/i.test(c)) { if (!blocchi.length) throw new Error('${endIf} di troppo'); blocchi.pop(); continue; }
         if (!attivo) continue;
         if (c === '!insertmacro') {
@@ -146,12 +168,25 @@ const esegui = (testo, st, commento = /(^|\s);.*$/) => {
         else if (c === 'Pop') st.var[p[1].slice(1)] = pila.pop();
         else if (c === 'Call') { if (p[1] in funzioniModello) funzioniModello[p[1]](st); else if (p[1] !== 'CreateDesktopShortcutNow') throw new Error('Function mancante: ' + p[1]); }
         else if (c === 'Abort') throw new Interrotto(riga);
+        else if (c === 'Quit') throw new Uscito(st.uscita);
+        else if (c === 'SetErrorLevel') st.uscita = p[1];
+        else if (c === 'Goto') i = vai(p[1]);
+        else if (c === 'IntOp') { if (p[3] !== '+') throw new Error('IntOp non previsto: ' + riga); st.var[p[1].slice(1)] = String(Number(espandi(p[2], st)) + Number(espandi(p[4], st))); }
+        else if (c === 'Sleep') { st.eventi.push('pausa'); st.mentreAspetta?.(); }
+        else if (c === 'MessageBox') {
+            // ITALIANO: senza risposte pronte l'installer e' silenzioso (/S) e vale /SD.
+            // ENGLISH: with no answers queued the installer is silent (/S) and /SD applies.
+            st.eventi.push(p[2]); st.mentreAspetta?.();
+            const r = st.risposte.shift() ?? p[p.indexOf('/SD') + 1];
+            const k = p.indexOf(r, p.indexOf('/SD') + 2);
+            if (k > 0) i = vai(p[k + 1]);
+        }
         else if (c === 'CreateDirectory') fs.mkdirSync(espandi(p[1], st), { recursive: true });
         else if (c === 'Rename') { if (!sposta(espandi(p[1], st), espandi(p[2], st), st)) st.errori = true; }
         else if (c === 'Delete') {
             const f = espandi(p[1], st);
             const nomi = f.includes('*') ? (cartella(path.dirname(f)) ? fs.readdirSync(path.dirname(f)).filter((n) => n.toLowerCase().endsWith(path.basename(f).slice(1).toLowerCase())).map((n) => path.join(path.dirname(f), n)) : []) : [f];
-            for (const n of nomi) if (st.occupati.has(n)) st.errori = true; else if (fs.existsSync(n) && !cartella(n)) fs.rmSync(n);
+            for (const n of nomi) if (st.occupati.has(n) || st.inUso.has(n)) st.errori = true; else if (fs.existsSync(n) && !cartella(n)) fs.rmSync(n);
         } else if (c === 'RMDir' && p[1] === '/r') fs.rmSync(espandi(p[2], st), { recursive: true, force: true });
         else if (c === 'RMDir') { const d = espandi(p[1], st); if (cartella(d) && fs.readdirSync(d).length === 0) fs.rmdirSync(d); else st.errori = true; }
         else if (c === 'ReadRegStr') st.var[p[1].slice(1)] = st.reg[espandi(p[3], st)]?.[p[4]] ?? '';
@@ -197,7 +232,7 @@ const scrivi = (dir, nomi, testo) => { for (const n of nomi) { fs.mkdirSync(path
 const elenco = (dir) => (cartella(dir) ? fs.readdirSync(dir, { recursive: true }).filter((n) => !cartella(path.join(dir, n))).sort() : null);
 const nuovo = ({ utente = UTENTE, segno }) => {
     const d = path.join(base, String(++conta));
-    const st = { temp: d, instdir: path.join(d, PRODOTTO), plugins: path.join(d, 'plugins'), var: {}, errori: false, occupati: new Set(), agg: false, disinst: false, reg: {} };
+    const st = { temp: d, instdir: path.join(d, PRODOTTO), plugins: path.join(d, 'plugins'), var: {}, errori: false, occupati: new Set(), inUso: new Set(), risposte: [], eventi: [], agg: false, disinst: false, reg: {} };
     fs.mkdirSync(st.plugins, { recursive: true });
     scrivi(st.instdir, DEL_PROGRAMMA, 'vecchio');
     scrivi(st.instdir, utente, 'utente');
@@ -219,7 +254,7 @@ const disinstalla = (st, { agg = false, vecchio = false } = {}) => {
 const installa = (st, nuovaCartella, { vecchio }) => {
     const dir = nuovaCartella || st.instdir;
     const q = { ...st, instdir: dir, var: {}, agg: false, disinst: false };
-    esegui(macro.customCheckAppRunning.corpo, q);
+    try { esegui(macro.customCheckAppRunning.corpo, q); } catch (e) { if (e instanceof Uscito) return 'uscito ' + e.message; throw e; }
     let partito = false;
     if (st.reg[K_DIS]?.UninstallString) {
         partito = true;
@@ -268,6 +303,52 @@ try {
     });
     prova('dalla 2.0.5 o piu\' vecchia, altra cartella, senza file dell\'utente: la vecchia sparisce', null, () => {
         const st = nuovo({ utente: [] }); installa(st, path.join(st.temp, 'altra', PRODOTTO), { vecchio: true }); return elenco(st.instdir);
+    });
+    // ITALIANO: un file del programma vecchio e' occupato (antivirus appena dopo la chiusura). Prima ci
+    //           pensava il disinstallatore vecchio, che qui non parte: la stessa protezione deve restare.
+    // ENGLISH: a file of the old program is busy (antivirus right after the close). The old uninstaller used
+    //          to take care of it, and here it does not start: the same protection must stay.
+    const altraDi = (st) => path.join(st.temp, 'altra', PRODOTTO);
+    const voce = (st) => (st.reg[K_DIS]?.UninstallString || '').includes(st.instdir) && st.reg[K_INST]?.InstallLocation === st.instdir;
+    const contenuti = (dir) => [...new Set(DEL_PROGRAMMA.map((n) => (fs.existsSync(path.join(dir, n)) ? contenuto(dir, n) : 'MANCA')))];
+    const residui = (st) => elenco(path.join(st.plugins, 'old-install')) || [];
+    const PAUSE = Array(4).fill('pausa');
+    for (const [dove, altra] of [['stessa cartella', false], ['altra cartella', true]]) {
+        for (const come of ['occupati', 'inUso']) for (const file of [EXE, 'vulkan-1.dll', 'resources\\app.asar']) {
+            prova(`dalla 2.0.5, ${dove}, ${file} ${come === 'inUso' ? 'in esecuzione e TEMP su un altro disco' : 'occupato'}, /S: esce con 2, programma vecchio intero e voce al suo posto`,
+                ['uscito 2', tutto, ['vecchio'], true, null, [...PAUSE, '"$(appCannotBeClosed)"']], () => {
+                    const st = nuovo({}); st[come].add(path.join(st.instdir, file));
+                    const e = installa(st, altra ? altraDi(st) : null, { vecchio: true });
+                    return [e, elenco(st.instdir), contenuti(st.instdir), voce(st), elenco(altraDi(st)), st.eventi];
+                });
+            prova(`dalla 2.0.5, ${dove}, ${file} si libera dopo il primo tentativo (${come}): l'aggiornamento riesce`,
+                [false, altra ? soloUtente : tutto, ['nuovo'], ['pausa'], []], () => {
+                    const st = nuovo({}); st[come].add(path.join(st.instdir, file)); st.mentreAspetta = () => st[come].clear();
+                    const e = installa(st, altra ? altraDi(st) : null, { vecchio: true });
+                    return [e, elenco(st.instdir), contenuti(altra ? altraDi(st) : st.instdir), st.eventi, residui(st)];
+                });
+        }
+    }
+    prova('dalla 2.0.5, exe occupato: Riprova, Riprova, Annulla = altri due tentativi, poi esce e resta tutto',
+        ['uscito 2', tutto, true, [...PAUSE, ...Array(3).fill('"$(appCannotBeClosed)"')]], () => {
+            const st = nuovo({}); st.occupati.add(path.join(st.instdir, EXE)); st.risposte = ['IDRETRY', 'IDRETRY', 'IDCANCEL'];
+            const e = installa(st, null, { vecchio: true });
+            return [e, elenco(st.instdir), voce(st), st.eventi];
+        });
+    prova('dalla 2.0.5: un file messo da parte e trattenuto nella cartella temporanea fino al messaggio torna comunque al suo posto',
+        ['uscito 2', tutto, ['vecchio'], true], () => {
+            const st = nuovo({}); const trattenuto = path.join(st.plugins, 'old-install', EXE);
+            st.occupati.add(path.join(st.instdir, 'resources\\app.asar')); st.occupati.add(trattenuto);
+            st.mentreAspetta = () => { if (st.eventi.at(-1) !== 'pausa') st.occupati.delete(trattenuto); };
+            const e = installa(st, null, { vecchio: true });
+            return [e, elenco(st.instdir), contenuti(st.instdir), voce(st)];
+        });
+    prova('dalla 2.0.5 senza file occupati: nessuna pausa, nessun messaggio, niente lasciato nella cartella temporanea', [false, [], []], () => {
+        const st = nuovo({}); return [installa(st, null, { vecchio: true }), st.eventi, residui(st)];
+    });
+    prova('disinstallatore nuovo con --updated, exe in esecuzione e TEMP su un altro disco: si ferma e rimette tutto a posto', ['interrotto', tutto], () => {
+        const st = nuovo({}); st.inUso.add(path.join(st.instdir, EXE));
+        return [disinstalla(st, { agg: true }), elenco(st.instdir)];
     });
     prova('aggiornamento dopo: parte il disinstallatore installato (quello nuovo) e i file dell\'utente restano; poi la disinstallazione', [true, tutto, soloUtente], () => {
         const st = nuovo({}); installa(st, null, { vecchio: true });

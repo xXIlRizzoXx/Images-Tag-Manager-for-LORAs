@@ -324,17 +324,34 @@ Var pid
 !macroend
 
 ; ITALIANO: Sposta un file nella cartella temporanea; al primo che non si sposta (occupato) $R0 ne tiene
-;           il nome e gli altri non si toccano piu'.
+;           il nome e gli altri non si toccano piu'. Si guarda anche se l'originale c'e' ancora: con un
+;           exe in esecuzione e la cartella temporanea su un altro disco, Rename copia il file, dice che e'
+;           riuscito e lascia l'originale dov'era.
 ; ENGLISH: Moves a file to the temporary folder; at the first one that cannot be moved (busy) $R0 keeps
-;          its name and the others are left alone.
+;          its name and the others are left alone. The original is also checked: with a running exe and the
+;          temporary folder on another drive, Rename copies the file, reports success and leaves the
+;          original where it was.
 !macro setAsideProgramFile FOLDER FILE
   ${if} $R0 == ""
   ${andIf} ${FileExists} "${FOLDER}\${FILE}"
     ClearErrors
     Rename "${FOLDER}\${FILE}" "$PLUGINSDIR\old-install\${FILE}"
     ${if} ${Errors}
+    ${orIf} ${FileExists} "${FOLDER}\${FILE}"
       StrCpy $R0 "${FOLDER}\${FILE}"
     ${endIf}
+  ${endIf}
+!macroend
+
+; ITALIANO: Rimette al suo posto un file messo da parte. Se l'originale c'e' ancora (vedi sopra) butta la
+;           copia: rimasta li', farebbe fallire il Rename del tentativo dopo.
+; ENGLISH: Puts a file that was set aside back in place. If the original is still there (see above) it throws
+;          the copy away: left there, it would make the Rename of the next attempt fail.
+!macro restoreProgramFile FOLDER FILE
+  ${if} ${FileExists} "${FOLDER}\${FILE}"
+    Delete "$PLUGINSDIR\old-install\${FILE}"
+  ${else}
+    Rename "$PLUGINSDIR\old-install\${FILE}" "${FOLDER}\${FILE}"
   ${endIf}
 !macroend
 
@@ -385,6 +402,10 @@ Var pid
 ;           UninstallString, uninstallOldVersion non fa partire niente. La voce la riscrive subito dopo
 ;           registryAddInstallInfo. Si sta qui, in customCheckAppRunning, perche' e' l'ultimo punto
 ;           nostro prima di uninstallOldVersion (installSection.nsh), a programma gia' chiuso.
+;           Con un file occupato vale la protezione del modello: si rimette tutto a posto e si riprova, 5
+;           volte; poi si chiede (con /S vale Annulla). Annulla esce prima di toccare il registro: programma
+;           vecchio e voce di disinstallazione restano. $R0 lo usa setAsideProgramFile. Prima di uscire si
+;           rimette a posto ancora una volta, per un file trattenuto nella cartella temporanea.
 ; ENGLISH: During an update the uninstaller that runs is the one ALREADY installed: up to 2.0.5 that is
 ;          the one deleting the whole folder. It is recognised by the missing RemovesOnlyOwnFiles mark in
 ;          the registry (customInstall writes it; every uninstaller deletes that key). In that case we
@@ -392,12 +413,35 @@ Var pid
 ;          uninstallOldVersion starts nothing. registryAddInstallInfo writes the entry again right after.
 ;          It sits here, in customCheckAppRunning, because that is our last spot before
 ;          uninstallOldVersion (installSection.nsh), with the program already closed.
+;          With a busy file the template's safety net holds: everything is put back and we retry, 5 times;
+;          then we ask (with /S the answer is Cancel). Cancel quits before touching the registry: the old
+;          program and its uninstall entry stay. $R0 is used by setAsideProgramFile. Before quitting, the
+;          files are put back once more, for one that was being held in the temporary folder.
 !macro replaceOldUninstaller
-  ReadRegStr $R0 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation
+  ReadRegStr $R2 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation
   ReadRegStr $R1 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" RemovesOnlyOwnFiles
-  ${if} $R0 != ""
+  ${if} $R2 != ""
   ${andIf} $R1 != "true"
-    !insertmacro removeProgramFrom "$R0"
+    CreateDirectory "$PLUGINSDIR\old-install\resources"
+    StrCpy $R1 0
+    setAsideOldProgram:
+    StrCpy $R0 ""
+    !insertmacro forEachProgramFile setAsideProgramFile "$R2"
+    ${if} $R0 != ""
+      DetailPrint "File is busy: $R0"
+      !insertmacro forEachProgramFile restoreProgramFile "$R2"
+      IntOp $R1 $R1 + 1
+      ${if} $R1 >= 5
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY setAsideOldProgram
+        !insertmacro forEachProgramFile restoreProgramFile "$R2"
+        SetErrorLevel 2
+        Quit
+      ${endIf}
+      Sleep 1000
+      Goto setAsideOldProgram
+    ${endIf}
+    !insertmacro removeProgramFrom "$R2"
+    !insertmacro forEachProgramFile deleteProgramFile "$PLUGINSDIR\old-install"
     DeleteRegKey SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}"
     !ifdef UNINSTALL_REGISTRY_KEY_2
       DeleteRegKey SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY_2}"
@@ -418,22 +462,20 @@ Var pid
 ;          data folder; the user's photos and .txt files live in their own folders, not here.
 ;
 ; ITALIANO: Poi il collegamento sul desktop, se c'era gia' all'avvio (customInit, qui sotto): si
-;           ricrea verso la cartella NUOVA. Serve in due casi dell'aggiornamento, in cui gira il
-;           disinstallatore della versione installata (uninstallOldVersion, prima di questa macro):
-;           - si e' scelta un'altra cartella: il disinstallatore cancella la cartella vecchia e il
-;             collegamento rimasto puntava a un programma che non c'e' piu';
-;           - la versione installata e' la 2.0.2 o piu' vecchia: il suo disinstallatore cancella il
-;             collegamento senza guardare --updated.
+;           ricrea verso la cartella NUOVA. Serve quando un aggiornamento sceglie un'altra cartella: il
+;           programma viene tolto dalla vecchia e il collegamento rimasto punterebbe a un programma che
+;           non c'e' piu'. Lo toglie il disinstallatore installato, se ha il segno RemovesOnlyOwnFiles;
+;           fino alla 2.0.5 lo toglie replaceOldUninstaller (qui sopra) e quel disinstallatore di norma
+;           non parte.
 ;           Vale anche togliendo la spunta "Crea un collegamento sul desktop" nella pagina finale
 ;           e con /S: un collegamento che c'era resta, verso il programma nuovo. La spunta crea il
 ;           collegamento quando non c'era (e lo riscrive uguale quando c'era).
 ; ENGLISH: Then the desktop shortcut, if it was already there at startup (customInit, below): it is
-;          created again towards the NEW folder. It matters in two update cases, where the
-;          uninstaller of the installed version runs (uninstallOldVersion, before this macro):
-;          - another folder was chosen: the uninstaller deletes the old folder and the shortcut left
-;            behind pointed at a program that is no longer there;
-;          - the installed version is 2.0.2 or older: its uninstaller deletes the shortcut without
-;            looking at --updated.
+;          created again towards the NEW folder. It matters when an update picks another folder: the
+;          program is removed from the old one and the shortcut left behind would point at a program
+;          that is no longer there. The installed uninstaller removes it, if it has the
+;          RemovesOnlyOwnFiles mark; up to 2.0.5 replaceOldUninstaller (above) removes it and that
+;          uninstaller normally does not start.
 ;          It also holds when the "Create a desktop shortcut" box on the finish page is cleared and
 ;          with /S: a shortcut that was there stays, towards the new program. The box creates the
 ;          shortcut when it was not there (and writes it again, identical, when it was).
