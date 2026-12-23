@@ -88,7 +88,8 @@
       "!dist/__shots/**/*",
       "!node_modules/**/*"
     ],
-    "asar": true
+    "asar": true,
+    "publish": null
   },
   "dependencies": {
     "@google/genai": "^1.29.0",

@@ -288,13 +288,17 @@ Var pid
 ;           foto e .txt tenuti nella cartella del programma sparivano per sempre. Qui si tolgono solo i
 ;           file che installiamo noi, elencati per nome. Niente caratteri jolly (*.dll, *.json, *.txt):
 ;           prenderebbero anche file dell'utente. Un file nuovo di Electron va aggiunto qui: lo controlla
-;           scripts/test-installer-keep-user-files.mjs. ACTION e' il nome della macro da applicare.
+;           scripts/test-installer-keep-user-files.mjs. app-update.yml lo aggiungeva electron-builder alle
+;           build fatte da un clone (ora "publish": null in package.json lo evita): si toglie a chi ce l'ha.
+;           ACTION e' il nome della macro da applicare.
 ; ENGLISH: THE PROGRAM'S FILES, one by one. electron-builder's standard uninstaller removes the whole
 ;          folder (RMDir /r $INSTDIR), without the Recycle Bin, and it also runs on every update: photos
 ;          and .txt files kept in the program folder were gone for good. Here only the files we install
 ;          are removed, listed by name. No wildcards (*.dll, *.json, *.txt): they would take the user's
 ;          files too. A new Electron file must be added here: scripts/test-installer-keep-user-files.mjs
-;          checks it. ACTION is the name of the macro to apply.
+;          checks it. app-update.yml was added by electron-builder to builds made from a clone (now
+;          "publish": null in package.json prevents it): it is removed where it already exists. ACTION is
+;          the name of the macro to apply.
 !macro forEachProgramFile ACTION FOLDER
   !insertmacro ${ACTION} "${FOLDER}" "${APP_EXECUTABLE_FILENAME}"
   !insertmacro ${ACTION} "${FOLDER}" "LICENSE.electron.txt"
@@ -317,6 +321,7 @@ Var pid
   !insertmacro ${ACTION} "${FOLDER}" "uninstallerIcon.ico"
   !insertmacro ${ACTION} "${FOLDER}" "resources\app.asar"
   !insertmacro ${ACTION} "${FOLDER}" "resources\elevate.exe"
+  !insertmacro ${ACTION} "${FOLDER}" "resources\app-update.yml"
 !macroend
 
 !macro deleteProgramFile FOLDER FILE

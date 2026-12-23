@@ -262,6 +262,21 @@ const rispondi = (res, codice, messaggio) => {
     res.end();
 };
 
+// ITALIANO: nel protocollo "arguments" di una chiamata a uno strumento e' facoltativo, ma la libreria
+//           rifiuta la chiamata se manca, anche per gli strumenti senza campi obbligatori
+//           (list_project_tags, list_photos). Chi lo lascia fuori vale come chi manda {}; un valore
+//           sbagliato (null, un testo) resta com'e' e viene rifiutato.
+// ENGLISH: in the protocol the "arguments" of a tool call is optional, but the library rejects the call
+//          when it is missing, even for the tools with no required fields (list_project_tags,
+//          list_photos). Leaving it out counts as sending {}; a wrong value (null, a text) stays as it
+//          is and is rejected.
+const completaArgomenti = (corpo) => {
+    for (const m of Array.isArray(corpo) ? corpo : [corpo]) {
+        const parametri = m && m.method === 'tools/call' ? m.params : null;
+        if (parametri && typeof parametri === 'object' && !Array.isArray(parametri) && parametri.arguments === undefined) parametri.arguments = {};
+    }
+};
+
 // ITALIANO: avvia il server. Risponde con { porta, chiudi } oppure rifiuta (es. porta occupata).
 //           Modalita' "senza sessione": ogni richiesta ha il suo server e il suo trasporto, quindi
 //           nessuna linea resta aperta e "un'AI e' collegata" si puo' sapere solo dalle richieste:
@@ -312,6 +327,7 @@ export const avviaServerMcp = ({ porta, codice, chiedi, versione, contatto, pont
             // ENGLISH: the Claude extension bridge's check is not an AI showing up.
             if (typeof contatto === 'function' && req.headers['x-itm-check'] !== '1') { try { contatto(); } catch (_) { } }
             const corpo = await leggiCorpo(req);
+            completaArgomenti(corpo);
             if (typeof ponte === 'function') {
                 const visto = riconosciPonte(req.headers, corpo);
                 if (visto && visto.sicuro) ultimoPonteSicuro = visto.impronta;

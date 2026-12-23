@@ -222,8 +222,12 @@ const RADICE_PROG = [
     'resources.pak', 'snapshot_blob.bin', 'v8_context_snapshot.bin', 'vk_swiftshader.dll', 'vk_swiftshader_icd.json',
     'vulkan-1.dll',
 ];
+// ITALIANO: resources\app-update.yml lo aggiungeva electron-builder alle build fatte da un clone (vedi
+//           test-build-no-app-update-yml.mjs): chi ce l'ha gia' non deve ritrovarsi la cartella.
+// ENGLISH: resources\app-update.yml was added by electron-builder to builds made from a clone (see
+//          test-build-no-app-update-yml.mjs): whoever already has it must not be left with the folder.
 const LOCALI = ['de', 'en-US', 'es', 'fr', 'it', 'ja', 'pt-BR', 'ru', 'zh-CN'].map((l) => `locales\\${l}.pak`);
-const DEL_PROGRAMMA = [...RADICE_PROG, 'uninstallerIcon.ico', DISINST, 'resources\\app.asar', 'resources\\elevate.exe', ...LOCALI];
+const DEL_PROGRAMMA = [...RADICE_PROG, 'uninstallerIcon.ico', DISINST, 'resources\\app.asar', 'resources\\elevate.exe', 'resources\\app-update.yml', ...LOCALI];
 // ITALIANO: un aggiornamento di Electron che aggiunge un file fa fallire la prova: il nome va messo qui sopra
 //           e in forEachProgramFile di build/installer.nsh. Uno che non c'e' piu' resta nei due elenchi:
 //           chi aggiorna da una versione vecchia lo ha ancora. Dopo "npm install" node_modules/electron/dist
