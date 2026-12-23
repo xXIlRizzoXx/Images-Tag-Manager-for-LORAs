@@ -262,7 +262,10 @@ const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedF
     //          parseSidecarText serves the tag file editor for the photos with no folder.
     'cronologiaRef', 'fotoNeiPassi', 'seguiTxtNeiPassi', 'parseSidecarText',
     // ITALIANO: i .txt che un salvataggio singolo sta scrivendo.  ENGLISH: the .txt files a single save is writing.
-    'scrittureSingoleRef'];
+    'scrittureSingoleRef',
+    // ITALIANO: le trigger entrate nel riquadro fino a ogni passo (vedi App.tsx).
+    // ENGLISH: the triggers that entered the box up to every step (see App.tsx).
+    'triggerEntrateRef'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const fabbrica = new Function(...NOMI, codice + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } }, importInCorsoRef = { current: [] };\nreturn { ' + [...Object.keys(PEZZI), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport', 'effettoSelezione', 'effettoElenco', 'effettoDomanda',
     'effettoDisegno', ...scritturaSingola.map(([n]) => n), ...(attesaDisegno ? ['aspettaDisegno'] : []), ...(visualizzatore ? ['effettoVisualizzatore'] : []), ...(conferma ? ['confermaSovrascrittura'] : []),
@@ -322,7 +325,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
     //          and closing the window was requested (chiudiFinestraSeRichiesto).
     const r = { stato, notifiche: [], tagSuFotoAperta: [], eventi: [], progettiChiusi: 0, finestreChiuse: 0 };
     const refs = { imagesRef: { current: [] }, isUndoRedoAction: { current: false }, discoNotoRef: { current: new Map() },
-        globalTriggersRef: { current: trigger }, triggerHistoryRef: { current: [] },
+        globalTriggersRef: { current: trigger }, triggerHistoryRef: { current: [] }, triggerEntrateRef: { current: [] },
         customProjectTagsRef: { current: elenco }, customTagsHistoryRef: { current: [] }, elencoRegistratoRef: { current: elenco },
         domandaSovrascritturaRef: { current: null }, confirmDialogRef: { current: stato.confirmDialog }, chiusuraInScritturaRef: { current: false },
         isSavingRef: { current: false }, chiusuraFinestraRef: { current: false },
@@ -406,7 +409,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         refs.chiusuraFinestraRef, C.hasTagIgnoringCase,
         H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef, H.segnaPassoNuovo, H.portaSegno,
         refs.attesaDisegnoRef, imposta('giroDisegno'), refs.passoElencoChiestoRef,
-        refs.cronologiaRef, H.fotoNeiPassi, H.seguiTxtNeiPassi, S.parseSidecarText, refs.scrittureSingoleRef));
+        refs.cronologiaRef, H.fotoNeiPassi, H.seguiTxtNeiPassi, S.parseSidecarText, refs.scrittureSingoleRef, refs.triggerEntrateRef));
     // ITALIANO: il montaggio (galleria vuota), poi l'import.
     // ENGLISH: the mount (empty gallery), then the import.
     render().effettoCronologia();

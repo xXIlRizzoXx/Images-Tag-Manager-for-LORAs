@@ -208,25 +208,29 @@ export const fotoNeiPassi = <T extends { id: string }>(passi: T[][]): Map<string
 //   la foto prende i tag che la fonte ha li' (cosi' le gemelle restano d'accordo passo per passo), o quelli
 //   scritti se la fonte non c'e', con sopra le modifiche sue (tagDopoEditor). Prima tornava coi tag vecchi e il
 //   Salva dopo li riscriveva sopra il file. I passi e le foto che non cambiano restano gli stessi oggetti; la
-//   copia porta il segno dei tag delle trigger (portaSegno).
+//   copia porta il segno dei tag delle trigger (portaSegno). `riquadri` = il riquadro delle trigger di ogni passo
+//   (dove manca vale `triggers`): con quello di adesso in tutti, corretta «OHWX» in «ohwx», Ctrl+Z rimetteva
+//   «OHWX» nel riquadro ma non su questa foto, e Salva scriveva la trigger in mezzo ai tag.
 // ENGLISH: The photos out of the gallery whose .txt someone else rewrote (the twin with the same .txt, the tag
 //   file editor), inside the history steps: `seguite` = id -> the tags written, the earlier record of the disk
 //   (`prima`) and, if any, the id of the photo that wrote (`fonte`). In every step the photo takes the tags the
 //   source has there (so the twins agree step by step), or those written if the source is not there, with its
 //   own edits on top (tagDopoEditor). It used to come back with the old tags and the next Save wrote them over
 //   the file. Steps and photos that do not change stay the same objects; the copy carries the trigger-tag mark
-//   (portaSegno).
+//   (portaSegno). `riquadri` = every step's trigger box (where missing, `triggers` applies): with the current one
+//   in all of them, after correcting "OHWX" into "ohwx" Ctrl+Z put "OHWX" back in the box but not on this photo,
+//   and Save wrote the trigger in the middle of the tags.
 export type TxtSeguito = { tags: string[]; prima: string[]; fonte?: string };
 export const seguiTxtNeiPassi = <T extends { id: string; tags: string[]; originalTags?: unknown; baseTxtNonLetto?: string[] }>(passi: T[][],
-    seguite: Map<string, TxtSeguito>, triggers: string[], segnati: WeakMap<object, string[]>): T[][] =>
-    passi.map(passo => {
+    seguite: Map<string, TxtSeguito>, triggers: string[], segnati: WeakMap<object, string[]>, riquadri: string[][] = []): T[][] =>
+    passi.map((passo, i) => {
         if (!passo.some(foto => seguite.has(foto.id))) return passo;
         const tagDi = new Map(passo.map(foto => [foto.id, foto.tags]));
         return passo.map(foto => {
             const s = seguite.get(foto.id);
             if (!s) return foto;
             const scritti = (s.fonte !== undefined && tagDi.get(s.fonte)) || s.tags;
-            const tags = tagDopoEditor(foto.tags, s.prima, scritti, triggers, foto.baseTxtNonLetto).tags;
+            const tags = tagDopoEditor(foto.tags, s.prima, scritti, riquadri[i] || triggers, foto.baseTxtNonLetto).tags;
             return JSON.stringify(tags) === JSON.stringify(foto.tags) ? foto : portaSegno(foto, { ...foto, tags, originalTags: [...s.tags] }, segnati);
         });
     });

@@ -82,7 +82,7 @@ const prova = async (chiudi) => {
         for (const [nome, v] of [['images', []], ['history', []], ['historyIndex', -1], ['globalTriggers', []], ['customProjectTags', []]]) {
             [s[nome], s['set' + nome[0].toUpperCase() + nome.slice(1)]] = React.useState(v);
         }
-        for (const [nome, v] of [['imagesRef', []], ['triggerHistoryRef', []], ['customTagsHistoryRef', []], ['customProjectTagsRef', []], ['elencoRegistratoRef', []], ['globalTriggersRef', []],
+        for (const [nome, v] of [['imagesRef', []], ['triggerHistoryRef', []], ['triggerEntrateRef', []], ['customTagsHistoryRef', []], ['customProjectTagsRef', []], ['elencoRegistratoRef', []], ['globalTriggersRef', []],
             ['tagDelleTriggerRef', new WeakMap()], ['txtAllImportRef', new Map()], ['passoElencoChiestoRef', false], ['discoNotoRef', new Map()], ['fotoChiuseRef', new Map()], ['progettoGenRef', 0],
             ['aiCancelRequestedRef', false], ['aiAbortControllerRef', null], ['mcpFineRef', null], ['isSavingRef', false], ['confirmDialogRef', null], ['avvisoSalvataggioRef', '']]) s[nome] = React.useRef(v);
         const [t] = React.useState({ undoSuccess: 'annullata' });

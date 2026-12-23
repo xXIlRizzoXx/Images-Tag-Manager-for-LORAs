@@ -821,6 +821,13 @@ export default function App() {
     //          The number of steps stays the same as `history`: it is cut, pushed and shortened
     //          along with it, and the history clean-ups do not change the steps.
     const triggerHistoryRef = useRef<string[][]>([]);
+    // ITALIANO: per ogni passo, le trigger che sono state nel riquadro in quel passo o in uno PRIMA. Il riquadro da solo non
+    //           lo dice: il passo d'entrata puo' essere uscito dal fondo (oltre 50), e un cambio a galleria vuota
+    //           riscrive i riquadri di tutti i passi. Serve ad "Annulla lo svuotamento" (vedi nonAncoraTolte).
+    // ENGLISH: for every step, the triggers that have been in the box in that step or in one BEFORE it. The box alone does
+    //          not tell: the step they entered in may have left the bottom (past 50), and a change with an empty gallery
+    //          rewrites every step's box. For "Undo the emptying" (see nonAncoraTolte).
+    const triggerEntrateRef = useRef<string[][]>([]);
     // ITALIANO: lo stesso per l'elenco dei tag del progetto («Visualizza tutti i tag»): l'elenco di ogni
     //           passo (customTagsHistoryRef), quello di adesso (customProjectTagsRef) e l'ultimo
     //           registrato in un passo o rimesso da Ctrl+Z (elencoRegistratoRef). Prima la cronologia non
@@ -920,6 +927,13 @@ export default function App() {
         triggerPassi.push(globalTriggers);
         if (triggerPassi.length > 50) triggerPassi.shift();
         triggerHistoryRef.current = triggerPassi;
+        // ITALIANO: e le trigger entrate fin qui (triggerEntrateRef), con gli stessi tagli.
+        // ENGLISH: and the triggers that entered so far (triggerEntrateRef), with the same cuts.
+        const entratePassi = triggerEntrateRef.current.slice(0, historyIndex + 1);
+        const entratePrima = entratePassi[historyIndex] || [];
+        entratePassi.push([...entratePrima, ...globalTriggers.filter(x => !entratePrima.includes(x))]);
+        if (entratePassi.length > 50) entratePassi.shift();
+        triggerEntrateRef.current = entratePassi;
         // ITALIANO: e l'elenco dei tag del progetto, con gli stessi tagli.
         // ENGLISH: and the project tag list, with the same cuts.
         const elencoPassi = customTagsHistoryRef.current.slice(0, historyIndex + 1);
@@ -2948,7 +2962,12 @@ export default function App() {
         scritte.forEach(s => discoNotoRef.current.set(s.id, [...s.tags]));
         if (seguite.size === 0) return;
         seguite.forEach((s, id) => discoNotoRef.current.set(id, [...s.tags]));
-        setHistory(prev => seguiTxtNeiPassi(prev, seguite, globalTriggersRef.current, tagDelleTriggerRef.current));
+        // ITALIANO: ogni passo con il SUO riquadro delle trigger. Letto qui e non dentro l'aggiornamento: React puo' eseguirlo dopo
+        //           l'effetto della cronologia, che intanto taglia e allunga i riquadri.
+        // ENGLISH: every step with ITS OWN trigger box. Read here and not inside the update: React may run it after the history
+        //          effect, which meanwhile cuts and extends the boxes.
+        const riquadri = triggerHistoryRef.current;
+        setHistory(prev => seguiTxtNeiPassi(prev, seguite, globalTriggersRef.current, tagDelleTriggerRef.current, riquadri));
     };
 
     // ITALIANO: Quando l'editor di tag salva un file, se quel file e' DAVVERO il .txt di una foto
@@ -3924,11 +3943,18 @@ export default function App() {
                 //          trigger they are still there: the two boxes do not say so, and Ctrl+Z gave "ohwx, cat" back to
                 //          the other photos but left "cat" on these, to be saved. They go back to their place in the .txt
                 //          and with no mark: no trigger put them there. The `allineate` photos already have their own rule.
+                // ITALIANO: che un passo venga PRIMA di quella trigger lo dice un passo dopo che la ha, oppure triggerEntrateRef:
+                //           con Ctrl+Z e poi una modifica i passi con la trigger sono stati cancellati, e la foto tornava senza
+                //           il tag che ha nel suo .txt, da salvare.
+                // ENGLISH: that a step comes BEFORE that trigger is told by a later step that has it, or by triggerEntrateRef:
+                //          with Ctrl+Z and then an edit the steps with the trigger have been cut, and the photo came back
+                //          without the tag it has in its .txt, to be saved.
                 const uscite = new Map<string, string[]>(tornate.map((v: any) => [v.img.id, v.tolteConLaTrigger || []]));
                 const tutteUscite = uniqueTagsIgnoringCase([...uscite.values()].flat());
                 const nonAncoraTolte = (passi: any[][], j: number, riquadro: string[]) => tutteUscite.filter(x => !hasTagIgnoringCase(riquadro, x)
                     && !passi.some((passo, k) => k < j && passo.length > 0 && hasTagIgnoringCase(triggerHistoryRef.current[k] || [], x))
-                    && passi.some((passo, k) => k > j && passo.length > 0 && hasTagIgnoringCase(triggerHistoryRef.current[k] || [], x)));
+                    && (!hasTagIgnoringCase(triggerEntrateRef.current[j] || [], x)
+                        || passi.some((passo, k) => k > j && passo.length > 0 && hasTagIgnoringCase(triggerHistoryRef.current[k] || [], x))));
                 const ridai = (foto: any[], riquadro: string[], tag: string[]) => (tag.length === 0 ? foto : foto.map((f: any) => {
                     const suoi = dalDisco.has(f.id) ? [] : (uscite.get(f.id) || []).filter(x => hasTagIgnoringCase(tag, x) && !hasTagIgnoringCase(f.tags, x));
                     if (suoi.length === 0) return f;

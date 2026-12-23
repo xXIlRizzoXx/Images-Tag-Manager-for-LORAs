@@ -29,7 +29,7 @@ const OC = ['ohwx', 'cat'], C = ['cat'];
 //           con Ctrl+Shift+Z fino in cima. Ogni passo: [riquadro, tag di a, tag di d, a da salvare?].
 // ENGLISH: `prima`, the emptying, `inMezzo` and the undo are run; then the steps with Ctrl+Z to the bottom and
 //          with Ctrl+Shift+Z to the top. Every step: [box, a's tags, d's tags, a to be saved?].
-const prova = async ({ nelTxt = OC, prima, inMezzo = [] }) => {
+const prova = async ({ nelTxt = OC, prima, inMezzo = [], soloA = false }) => {
     const disco = new Map(), cestino = new Map();
     for (const n of TUTTE) { disco.set(`E:\\d\\${n}.png`, 'img'); disco.set(`E:\\d\\${n}.txt`, nelTxt.join(', ')); }
     const txt = (p) => p.replace(/\.[^.\\]+$/, '.txt');
@@ -63,7 +63,7 @@ const prova = async ({ nelTxt = OC, prima, inMezzo = [] }) => {
     await fai(inMezzo);
     await app.render().annullaSvuotamento(); await app.attendi(4);
     const uno = (n) => app.stato.images.find(i => i.id === n);
-    const vedi = () => { const a = uno('a'); return [[...app.refs.globalTriggersRef.current], a.tags, uno('d').tags, JSON.stringify(a.tags) !== JSON.stringify(a.originalTags)]; };
+    const vedi = () => { const a = uno('a'); return [[...app.refs.globalTriggersRef.current], a.tags, uno('d')?.tags, JSON.stringify(a.tags) !== JSON.stringify(a.originalTags)]; };
     const giro = async (gesto) => {
         const visti = [];
         for (let k = 0; k < 12; k++) {
@@ -75,6 +75,7 @@ const prova = async ({ nelTxt = OC, prima, inMezzo = [] }) => {
         return visti;
     };
     const tornata = vedi();
+    if (soloA) return { tornata };
     const indietro = await giro('handleUndo');
     const avanti = await giro('handleRedo');
     return { tornata, indietro, avanti };
@@ -118,6 +119,50 @@ console.log('\n--- Ctrl+Z fino a prima della trigger, e POI annulla lo svuotamen
     const r = await prova({ prima: [cestina, trigger('ohwx'), trigger()], inMezzo: [annulla, annulla] });
     dice('tornata: «ohwx, cat» come d, non da salvare', PRIMA_DELLA_TRIGGER, r.tornata);
     dice('a e d uguali dopo ogni Ctrl+Z e Ctrl+Shift+Z', [], diversi(r));
+}
+
+console.log('\n--- Ctrl+Z fino a prima della trigger, UNA MODIFICA, e poi annulla lo svuotamento ---');
+{
+    // ITALIANO: la modifica cancella i passi da rifare, e con loro quelli che avevano «ohwx» nel riquadro: a tornava con
+    //           «cat», da salvare, mentre il suo .txt e d avevano ancora «ohwx, cat».
+    // ENGLISH: the edit cuts the steps to redo, and with them those that had "ohwx" in the box: a came back with "cat", to
+    //          be saved, while its .txt and d still had "ohwx, cat".
+    const prima = [cestina, trigger('ohwx'), trigger()], indietro = [annulla, annulla];
+    const cane = (app) => app.modifica(prev => prev.map(i => (i.id === 'd' ? { ...i, tags: [...i.tags, 'dog'] } : i)));
+    const r = await prova({ prima, inMezzo: [...indietro, cane] });
+    dice('un tag aggiunto a d: a torna con «ohwx, cat», non da salvare', [[], OC, [...OC, 'dog'], false], r.tornata);
+    dice('...e ce l\'ha dopo ogni Ctrl+Z e Ctrl+Shift+Z', [], [...r.indietro, ...r.avanti].filter(([, a]) => JSON.stringify(a) !== JSON.stringify(OC)));
+    const s = await prova({ prima, inMezzo: [...indietro, trigger('sks')] });
+    dice('scritta sks: a torna con «sks, ohwx, cat» come d', [['sks'], ['sks', ...OC], ['sks', ...OC], true], s.tornata);
+    dice('...e prima di sks e\' «ohwx, cat», non da salvare', PRIMA_DELLA_TRIGGER, s.indietro[0]);
+    dice('a e d uguali dopo ogni Ctrl+Z e Ctrl+Shift+Z', [], diversi(s));
+    const u = await prova({ prima, inMezzo: [...indietro, trigger('sks'), annulla] });
+    dice('sks scritta e annullata: «ohwx, cat» come d, non da salvare', PRIMA_DELLA_TRIGGER, u.tornata);
+    dice('a e d uguali dopo ogni Ctrl+Z e Ctrl+Shift+Z', [], diversi(u));
+
+    // ITALIANO: qui invece «ohwx» non deve tornare: la toglie un passo rimasto nella cronologia.
+    // ENGLISH: here instead "ohwx" must not return: a step still in the history removes it.
+    const v = await prova({ prima, inMezzo: [...indietro, cane, trigger('ohwx'), trigger()] });
+    dice('riscritta e tolta dopo il taglio: a resta senza, come d', [[], C, ['cat', 'dog'], true], v.tornata);
+    dice('...e «ohwx» c\'e\' in a sempre e solo quando c\'e\' in d', [], [...v.indietro, ...v.avanti].filter(([, a, d]) => a.includes('ohwx') !== d.includes('ohwx')));
+    const w = await prova({ prima, inMezzo: [annulla, cane, trigger()] });
+    dice('taglio con la trigger ancora nel riquadro, poi tolta: a resta senza, come d', [[], C, ['cat', 'dog'], true], w.tornata);
+
+    // ITALIANO: oltre 50 modifiche dopo il taglio: i passi scorrono, la regola resta.
+    // ENGLISH: over 50 edits after the cut: the steps slide, the rule stays.
+    const tante = Array.from({ length: 55 }, (_, k) => conTag('d', [...OC, 'n' + k]));
+    const x = await prova({ prima, inMezzo: [...indietro, ...tante] });
+    dice('55 modifiche dopo il taglio: a torna con «ohwx, cat»', [OC, false], [x.tornata[1], x.tornata[3]]);
+    const y = await prova({ prima, inMezzo: tante.map((_, k) => conTag('d', ['cat', 'n' + k])) });
+    dice('55 modifiche senza Ctrl+Z (la trigger e\' uscita dal fondo): a resta senza «ohwx»', [C, []], [y.tornata[1], y.indietro.filter(([, a]) => a.includes('ohwx'))]);
+
+    // ITALIANO: la trigger tolta a galleria vuota esce dai riquadri di tutti i passi: un tag tolto a mano da a non torna.
+    // ENGLISH: the trigger removed with an empty gallery leaves every step's box: a tag removed from a by hand does not return.
+    const chiudiD = (app) => app.modifica(prev => prev.filter(i => i.id !== 'd'));
+    const g = await prova({ prima: [trigger('ohwx'), conTag('a', C), cestina], inMezzo: [chiudiD, trigger()], soloA: true });
+    dice('trigger tolta a galleria vuota: il tag tolto a mano non torna', C, g.tornata[1]);
+    const h = await prova({ prima, inMezzo: [chiudiD, trigger('ohwx'), trigger()], soloA: true });
+    dice('trigger messa e tolta a galleria vuota dopo la toglitura: il tag non torna', C, h.tornata[1]);
 }
 
 console.log('\n--- quello che non deve cambiare ---');

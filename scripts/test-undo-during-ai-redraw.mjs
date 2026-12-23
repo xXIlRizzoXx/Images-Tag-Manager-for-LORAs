@@ -79,7 +79,7 @@ const programma = async () => {
         for (const [nome, v] of [['images', []], ['history', []], ['historyIndex', -1], ['globalTriggers', []], ['customProjectTags', []], ['confirmDialog', chiusa]]) {
             [s[nome], s['set' + nome[0].toUpperCase() + nome.slice(1)]] = React.useState(v);
         }
-        for (const [nome, v] of [['imagesRef', []], ['triggerHistoryRef', []], ['customTagsHistoryRef', []], ['customProjectTagsRef', []], ['elencoRegistratoRef', []], ['globalTriggersRef', []],
+        for (const [nome, v] of [['imagesRef', []], ['triggerHistoryRef', []], ['triggerEntrateRef', []], ['customTagsHistoryRef', []], ['customProjectTagsRef', []], ['elencoRegistratoRef', []], ['globalTriggersRef', []],
             ['tagDelleTriggerRef', new WeakMap()], ['txtAllImportRef', new Map()], ['passoElencoChiestoRef', false], ['discoNotoRef', new Map()]]) s[nome] = React.useRef(v);
         const [t] = React.useState({});
         if (p.lento) { const fine = Date.now() + p.lento; while (Date.now() < fine); }
