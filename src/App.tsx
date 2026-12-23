@@ -9511,7 +9511,7 @@ export default function App() {
                                                                 </ol>
                                                                 <div className={`mt-1 p-2 rounded text-[10px] flex items-start gap-1.5 ${isDarkMode ? 'bg-emerald-900/30 text-emerald-300 border border-emerald-800/50' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}`}>
                                                                     <Check size={11} className="shrink-0 mt-0.5" />
-                                                                    <span><strong>{t.aiKeyGuideFreeTitle || 'È gratis'}</strong> — {t.aiKeyGuideFreeBody || 'Il free tier copre ~15 richieste/minuto, sufficiente per dataset fino a centinaia di foto.'}</span>
+                                                                    <span><strong>{t.aiKeyGuideFreeTitle || 'È gratis'}</strong> — {t.aiKeyGuideFreeBody || 'Il piano gratuito ha un limite di richieste al minuto e uno al giorno: li decide Google, cambiano con il modello e si vedono in AI Studio. Per tante foto possono servire più giorni: finita la quota di oggi, si riprende domani.'}</span>
                                                                 </div>
                                                                 <div className={`p-2 rounded text-[10px] flex items-start gap-1.5 ${isDarkMode ? 'bg-amber-900/30 text-amber-300 border border-amber-800/50' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>
                                                                     <AlertTriangle size={11} className="shrink-0 mt-0.5" />
