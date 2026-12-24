@@ -210,6 +210,44 @@ console.log('\n--- la trigger era gia\' nel .txt: tornare a prima di lei ---');
     dice('«OHWX» in mezzo al .txt: riprende grafia e posto', [[], ['cat', 'OHWX', 'dog'], true], [a.vista()[0], a.vista()[2], a.vista()[1].join().startsWith('cat,OHWX,dog')]);
 }
 
+console.log('\n--- a.txt cambiato da un altro programma, che ci mette una parola gia\' stata una trigger ---');
+{
+    // ITALIANO: a.jpg non sa niente di quella parola: seguire lei la toglieva da a.png, e «Salva Modifiche» la
+    //           cancellava dal file senza chiedere. Ora a.png torna come il file, gia' salvata.
+    // ENGLISH: a.jpg knows nothing of that word: following it removed the word from a.png, and "Save Changes" wiped it
+    //          from the file without asking. Now a.png comes back like the file, already saved.
+    const png = (a) => [a.foto('png').tags, a.foto('png').originalTags];
+    const comeIlFile = (...tags) => [tags, tags];
+    {
+        const a = await nuova();
+        await a.svuota(); await a.riquadro(['sks']); await a.riquadro([]); a.disco = 'cat, sks'; await a.annulla();
+        dice('trigger scritta e tolta dopo lo svuotamento: a.png come il file', [comeIlFile('cat', 'sks'), ['cat']], [png(a), a.foto('jpg').tags]);
+        await a.indietro();
+        dice('Ctrl+Z, con sks nel riquadro: a.png la tiene', [['sks'], true], [a.vista()[0], a.foto('png').tags.includes('sks')]);
+        await a.indietro();
+        dice('due Ctrl+Z: a.png come il file', comeIlFile('cat', 'sks'), png(a));
+        await a.avanti(); await a.avanti();
+        dice('due Ctrl+Shift+Z: di nuovo come il file', comeIlFile('cat', 'sks'), png(a));
+    }
+    {
+        const a = await nuova();
+        await a.riquadro(['sks']); await a.svuota(); await a.riquadro([]); a.disco = 'cat, sks'; await a.annulla();
+        dice('trigger nel riquadro allo svuotamento e tolta dopo: a.png come il file', comeIlFile('cat', 'sks'), png(a));
+        await a.indietro(); await a.indietro();
+        dice('due Ctrl+Z, prima della trigger: a.png tiene la parola del file', [[], ['cat', 'sks']], [a.vista()[0], [...a.foto('png').tags].sort()]);
+    }
+    {
+        const a = await nuova();
+        await a.svuota(); await a.riquadro(['sks']); a.disco = 'cat, sks'; await a.annulla(); await a.indietro();
+        dice('trigger ancora nel riquadro, poi Ctrl+Z: a.png tiene la parola del file', [[], ['cat', 'sks']], [a.vista()[0], [...a.foto('png').tags].sort()]);
+    }
+    {
+        const a = await nuova();
+        await a.svuota(); await a.riquadro(['sks', 'ohwx']); await a.salva(); await a.riquadro([]); a.disco = 'sks, ohwx, cat, dog'; await a.annulla();
+        dice('trigger salvate dal programma e «dog» da fuori: le trigger escono come da a.jpg, «dog» resta', [['cat', 'dog'], ['cat']], [a.foto('png').tags, a.foto('jpg').tags]);
+    }
+}
+
 console.log('\n--- quello che NON deve cambiare ---');
 {
     const a = await nuova();

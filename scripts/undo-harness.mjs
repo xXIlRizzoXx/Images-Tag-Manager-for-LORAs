@@ -244,6 +244,9 @@ const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedF
     // ENGLISH: to remove a trigger with an empty gallery only where it was there as a trigger: the tags of the
     //          .txt read at import, the tags put by the triggers (see segnaTagDelleTrigger in historyUtils).
     'segnaTagDelleTrigger', 'txtAllImportRef', 'tagDelleTriggerRef',
+    // ITALIANO: e i tag di prima di una trigger scritta a galleria vuota (il codice di prima non li aveva).
+    // ENGLISH: and the tags from before a trigger typed with an empty gallery (the previous code did not have them).
+    'tagPrimaDellaTriggerRef',
     // ITALIANO: e quella che segna le foto di un passo nuovo quando entra nella cronologia.
     // ENGLISH: and the one that marks the photos of a new step as it comes into the history.
     'segnaPassoNuovo',
@@ -329,7 +332,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         customProjectTagsRef: { current: elenco }, customTagsHistoryRef: { current: [] }, elencoRegistratoRef: { current: elenco },
         domandaSovrascritturaRef: { current: null }, confirmDialogRef: { current: stato.confirmDialog }, chiusuraInScritturaRef: { current: false },
         isSavingRef: { current: false }, chiusuraFinestraRef: { current: false },
-        txtAllImportRef: { current: new Map() }, tagDelleTriggerRef: { current: new WeakMap() }, attesaDisegnoRef: { current: [] },
+        txtAllImportRef: { current: new Map() }, tagDelleTriggerRef: { current: new WeakMap() }, tagPrimaDellaTriggerRef: { current: new WeakMap() }, attesaDisegnoRef: { current: [] },
         scrittureSingoleRef: { current: [] }, salvataggioInCartellaRef: { current: { attivo: false, chiudi: null } },
         passoElencoChiestoRef: { current: false }, cronologiaRef: { current: { passi: [], indice: -1 } } };
     r.refs = refs;
@@ -407,7 +410,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         // ENGLISH: like chiudiFinestraSeRichiesto: the window closes only if the question came from the X.
         refs.isSavingRef, () => { if (!refs.chiusuraFinestraRef.current) return; refs.chiusuraFinestraRef.current = false; r.finestreChiuse++; },
         refs.chiusuraFinestraRef, C.hasTagIgnoringCase,
-        H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef, H.segnaPassoNuovo, H.portaSegno,
+        H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef, refs.tagPrimaDellaTriggerRef, H.segnaPassoNuovo, H.portaSegno,
         refs.attesaDisegnoRef, imposta('giroDisegno'), refs.passoElencoChiestoRef,
         refs.cronologiaRef, H.fotoNeiPassi, H.seguiTxtNeiPassi, S.parseSidecarText, refs.scrittureSingoleRef, refs.triggerEntrateRef));
     // ITALIANO: il montaggio (galleria vuota), poi l'import.

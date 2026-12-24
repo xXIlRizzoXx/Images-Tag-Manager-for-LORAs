@@ -25,7 +25,7 @@ import { buildTagFileName, dividiNomeFile, sidecarTagFileName } from '../utils/p
 import { copiaNegliAppunti, creaRiscontroCopia, statoPulsanteCopia, testoMotivoCopia, type RiscontroCopia } from '../utils/riscontroCopia';
 import { hasTagIgnoringCase, splitTagInput, countNewTagsIgnoringCase, incollaElencoTag, rilasciaElencoTag, perCercare } from '../utils/tagCase';
 import { qualityWarningText } from '../utils/imageQuality';
-import { useChiusuraSfondo } from '../utils/backdropClose';
+import { useChiusuraSfondo, fermaClicDiSeguito } from '../utils/backdropClose';
 import type { Strings } from '../constants';
 
 export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPrev, hasNext, hasPrev, slideDirection, showNotification, updateOriginalTags, dirHandle, isDarkMode, onMoveToTrash, imageIndex = -1, imageCount = 0, lang, globalTriggers = [], aiEnabled = false, aiBusy = false, onAITagSingle, addProjectTag, copiedTags = null, onCopyTags, tastiBloccati = false, confermaSovrascrittura, scritturaInCorso, iniziaScrittura }: { t: Strings; [chiave: string]: any }) => {
@@ -468,7 +468,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                                  name centred in the space left (shortened if it does not fit). With the yellow
                                  warning on the right the row leaves room for it (pr-14). */}
                     <div className={`absolute top-0 left-0 right-0 flex gap-2 z-[110] ${avvisoQualita !== null ? 'pr-14' : ''}`}>
-                        <button className={`shrink-0 p-2.5 ${isDarkMode ? 'bg-gray-800/60 hover:bg-red-500 text-white border-gray-700/50' : 'bg-white hover:bg-red-500 text-gray-800 hover:text-white border-gray-200'} rounded-full transition-all border shadow-md`} onClick={onClose} title={t.close}><X size={24} /></button>
+                        <button className={`shrink-0 p-2.5 ${isDarkMode ? 'bg-gray-800/60 hover:bg-red-500 text-white border-gray-700/50' : 'bg-white hover:bg-red-500 text-gray-800 hover:text-white border-gray-200'} rounded-full transition-all border shadow-md`} onClick={() => { fermaClicDiSeguito(); onClose(); }} title={t.close}><X size={24} /></button>
                         {onMoveToTrash && (
                             <button className={`shrink-0 p-2.5 ${isDarkMode ? 'bg-gray-800/60 hover:bg-red-500 text-white border-gray-700/50' : 'bg-white hover:bg-red-500 text-gray-800 hover:text-white border-gray-200'} rounded-full transition-all border shadow-md`} onClick={(e) => { e.stopPropagation(); onMoveToTrash(image.id); }} title={t.moveToTrash}><Trash2 size={24} /></button>
                         )}

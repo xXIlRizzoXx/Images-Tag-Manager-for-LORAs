@@ -18,6 +18,7 @@ import { soundManager } from '../utils/soundManager';
 import { uniqueTagsIgnoringCase, hasTagIgnoringCase, countNewTagsIgnoringCase, incollaElencoTag, rilasciaElencoTag } from '../utils/tagCase';
 import { leggiTestoSidecar } from '../utils/sidecarTags';
 import { scriviFileScelto } from '../utils/scriviFileScelto';
+import { fermaClicDiSeguito } from '../utils/backdropClose';
 import type { Strings } from '../constants';
 
 // ITALIANO: Legge i tag da un testo. Il .json accetta sia il formato esportato
@@ -934,7 +935,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                             </p>
                         </div>
                     </div>
-                    <button onClick={chiudi} className={`p-1.5 rounded-full transition-colors shrink-0 ${isDarkMode ? 'text-gray-400 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-100'}`}>
+                    <button onClick={() => { fermaClicDiSeguito(); chiudi(); }} className={`p-1.5 rounded-full transition-colors shrink-0 ${isDarkMode ? 'text-gray-400 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-100'}`}>
                         <X size={18} />
                     </button>
                 </div>
@@ -1006,10 +1007,14 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                 <input ref={fallbackInputRef} type="file" accept=".txt,.json,text/plain,application/json" className="hidden" onChange={apriDaInput} />
             </div>
 
+            {/* ITALIANO: queste domande si chiudono a ogni clic su un pulsante o sullo sfondo: il secondo clic di un doppio
+                clic non deve cadere su quello che c'e' sotto (la x di un tag, una foto della galleria).
+                ENGLISH: these questions close at every click on a button or on the backdrop: the second click of a double
+                click must not land on what lies underneath (the x of a tag, a gallery photo). */}
             {/* ITALIANO: conferma "scarta modifiche" A TEMA (prima era il window.confirm di sistema). */}
             {/* ENGLISH: THEMED "discard changes" confirm (used to be the system window.confirm). */}
             {(discardAction || chiediPerFileLetto) && (
-                <div className="fixed inset-0 z-[340] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in" onClick={annullaScarto}>
+                <div className="fixed inset-0 z-[340] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in" onClickCapture={fermaClicDiSeguito} onClick={annullaScarto}>
                     <div className={`w-[90%] max-w-sm rounded-2xl shadow-2xl border p-5 flex flex-col gap-4 animate-in zoom-in-95 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'}`} onClick={e => e.stopPropagation()}>
                         <p className={`text-sm ${testo}`}>{t.tagEditorDiscardConfirm}</p>
                         <div className="flex justify-end gap-2">
@@ -1023,7 +1028,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
             {/* ITALIANO: chiusura del FILE con modifiche in sospeso: tre strade, come per il progetto. */}
             {/* ENGLISH: closing the FILE with pending edits: three ways out, as for the project. */}
             {chiusuraFile && (
-                <div className="fixed inset-0 z-[340] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in" onClick={() => setChiusuraFile(false)}>
+                <div className="fixed inset-0 z-[340] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in" onClickCapture={fermaClicDiSeguito} onClick={() => setChiusuraFile(false)}>
                     <div className={`w-[90%] max-w-md rounded-2xl shadow-2xl border p-5 flex flex-col gap-4 animate-in zoom-in-95 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'}`} onClick={e => e.stopPropagation()}>
                         <p className={`text-sm ${testo}`}>{t.tagEditorCloseConfirm}</p>
                         <div className="flex flex-wrap justify-end gap-2">
@@ -1040,7 +1045,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
             {/* ITALIANO: il file e' cambiato da fuori dopo l'apertura: sovrascriverlo? (vedi fileTagCambiato). */}
             {/* ENGLISH: the file changed from outside after opening: overwrite it? (see fileTagCambiato). */}
             {domandaSovrascrittura && (
-                <div className="fixed inset-0 z-[340] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in" onClick={() => rispostaSovrascritturaRef.current?.(false)}>
+                <div className="fixed inset-0 z-[340] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in" onClickCapture={fermaClicDiSeguito} onClick={() => rispostaSovrascritturaRef.current?.(false)}>
                     <div className={`w-[90%] max-w-md rounded-2xl shadow-2xl border p-5 flex flex-col gap-4 animate-in zoom-in-95 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'}`} onClick={e => e.stopPropagation()}>
                         <p className={`text-sm font-bold ${testo}`}>{t.saveTxtChangedTitle}</p>
                         {/* ITALIANO: un testo dell'editor: il file puo' essere un .json o un .txt che non e' di una foto. */}

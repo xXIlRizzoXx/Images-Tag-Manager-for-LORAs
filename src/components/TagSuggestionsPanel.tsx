@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X, ChevronDown, ChevronRight, User, MapPin, Palette, Camera, Tag as TagIcon, Tags, ChevronsDown, ChevronsUp, Eye, Hand, Footprints, Crown, Brush, Aperture, Sparkles, Shirt, Image as ImageIcon, Scissors, GripVertical } from 'lucide-react';
 import { suggestedTagsData, TagCategoryList } from '../constants/tagSuggestions';
 import { getCategoryColor, getActiveCategoryColor, TagCategory } from '../utils/tagCategorization';
+import { fermaClicDiSeguito } from '../utils/backdropClose';
 import type { Strings } from '../constants';
 
 interface TagSuggestionsPanelProps {
@@ -171,7 +172,7 @@ export const TagSuggestionsPanel: React.FC<TagSuggestionsPanelProps> = ({ isOpen
                         <Tags size={20} className="text-cyan-500" />
                         {t.suggestedTags || 'Tag Suggeriti'}
                     </h2>
-                    <button onClick={onClose} className={`p-1.5 rounded-full hover:bg-red-500 hover:text-white transition-colors ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+                    <button onClick={() => { fermaClicDiSeguito(); onClose(); }} className={`p-1.5 rounded-full hover:bg-red-500 hover:text-white transition-colors ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
                         <X size={18} />
                     </button>
                 </div>

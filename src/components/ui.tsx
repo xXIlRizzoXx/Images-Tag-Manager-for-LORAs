@@ -327,7 +327,7 @@ export const Toast = ({ message, type, onClose, id, inVisualizzatore, sopraPanne
                 otherwise): a notice made of whole sentences can be long, and with nowrap it ran off
                 the screen. */}
             <span className="font-medium text-sm">{message}</span>
-            <button onClick={onClose} className="ml-2 hover:bg-black/20 rounded-full p-1 transition-colors"><X size={14} /></button>
+            <button onClick={() => { fermaClicDiSeguito(); onClose(); }} className="ml-2 hover:bg-black/20 rounded-full p-1 transition-colors"><X size={14} /></button>
         </div>
     );
 };
@@ -427,8 +427,8 @@ export const ExportChoiceDialog = ({ isOpen, riepilogo, t, isDarkMode, onConfirm
                     )}
                 </div>
                 <div className={`${isDarkMode ? 'bg-gray-900/50 border-gray-700' : 'bg-gray-50 border-gray-100'} px-6 py-4 flex justify-end gap-3 border-t`}>
-                    <button onClick={onCancel} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{t.cancel}</button>
-                    <button onClick={() => onConfirm(conImmagini, conImmagini && rinomina)} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-500/20 transition-all active:scale-95">{t.exportStart}</button>
+                    <button onClick={() => { fermaClicDiSeguito(); onCancel(); }} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{t.cancel}</button>
+                    <button onClick={() => { fermaClicDiSeguito(); onConfirm(conImmagini, conImmagini && rinomina); }} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-500/20 transition-all active:scale-95">{t.exportStart}</button>
                 </div>
             </div>
         </div>
@@ -448,8 +448,8 @@ export const UpdateDialog = ({ isOpen, title, message, confirmLabel, cancelLabel
                     <p className={`text-sm ${isDarkMode ? 'text-gray-300' : 'text-gray-600'} leading-relaxed ml-9`}>{message}</p>
                 </div>
                 <div className={`${isDarkMode ? 'bg-gray-900/50 border-gray-700' : 'bg-gray-50 border-gray-100'} px-6 py-4 flex justify-end gap-3 border-t`}>
-                    <button onClick={onCancel} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{cancelLabel}</button>
-                    <button onClick={onConfirm} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-500/20 transition-all active:scale-95">{confirmLabel}</button>
+                    <button onClick={() => { fermaClicDiSeguito(); onCancel(); }} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{cancelLabel}</button>
+                    <button onClick={() => { fermaClicDiSeguito(); onConfirm(); }} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-500/20 transition-all active:scale-95">{confirmLabel}</button>
                 </div>
             </div>
         </div>
@@ -478,8 +478,8 @@ export const CustomConfirmDialog = ({ isOpen, title, message, onConfirm, onCance
                     <p className={`text-sm ${isDarkMode ? 'text-gray-300' : 'text-gray-600'} leading-relaxed ml-9`}>{message}</p>
                 </div>
                 <div className={`${isDarkMode ? 'bg-gray-900/50 border-gray-700' : 'bg-gray-50 border-gray-100'} px-6 py-4 flex justify-end gap-3 border-t`}>
-                    <button onClick={onCancel} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{t.cancel}</button>
-                    <button onClick={onConfirm} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-red-600 hover:bg-red-700 shadow-md shadow-red-500/20 transition-all active:scale-95">{title}</button>
+                    <button onClick={() => { fermaClicDiSeguito(); onCancel(); }} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{t.cancel}</button>
+                    <button onClick={() => { fermaClicDiSeguito(); onConfirm(); }} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-red-600 hover:bg-red-700 shadow-md shadow-red-500/20 transition-all active:scale-95">{title}</button>
                 </div>
             </div>
         </div>
@@ -522,21 +522,21 @@ export const SaveBeforeCloseDialog = ({ isOpen, title, message, isSaving, onSave
                 </div>
                 <div className={`${isDarkMode ? 'bg-gray-900/50 border-gray-700' : 'bg-gray-50 border-gray-100'} px-6 py-4 flex flex-col sm:flex-row gap-2.5 border-t`}>
                     <button
-                        onClick={onSave}
+                        onClick={() => { fermaClicDiSeguito(); onSave(); }}
                         disabled={isSaving}
                         className="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 shadow-md transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         {t.saveAndClose}
                     </button>
                     <button
-                        onClick={onDiscard}
+                        onClick={() => { fermaClicDiSeguito(); onDiscard(); }}
                         disabled={isSaving}
                         className="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 shadow-md transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         {t.closeWithoutSaving}
                     </button>
                     <button
-                        onClick={onCancel}
+                        onClick={() => { fermaClicDiSeguito(); onCancel(); }}
                         disabled={isSaving}
                         className="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-md transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                     >

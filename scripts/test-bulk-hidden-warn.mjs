@@ -33,7 +33,7 @@ const lingue = (await import('data:text/javascript;base64,' + Buffer.from(u.outp
 //          the notice sits in the same panel. Should its label change one day, the test must be revised.
 const app = fs.readFileSync(path.join(radice, 'src/App.tsx'), 'utf8');
 const iAvviso = app.indexOf('t.bulkHiddenWarn');
-const iTasto = app.indexOf('<button onClick={handleMoveSelectedToTrash}');
+const iTasto = app.indexOf('<button onClick={() => { fermaClicDiSeguito(); handleMoveSelectedToTrash(); }}');
 const etichetta = iTasto < 0 ? '' : app.slice(iTasto, app.indexOf('</button>', iTasto));
 dice('premessa: l\'avviso e il tasto "Elimina selezionate" stanno nel pannello in blocco, il tasto dice t.deleteSelected',
     [true, true], [iAvviso > 0 && iTasto > iAvviso, etichetta.includes('{t.deleteSelected}')]);

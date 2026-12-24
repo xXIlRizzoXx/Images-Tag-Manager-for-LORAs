@@ -46,6 +46,8 @@ const uscita = await esbuild.build({
 const M = await import('data:text/javascript;base64,' + Buffer.from(uscita.outputFiles[0].text).toString('base64'));
 
 globalThis.window = globalThis;
+// ITALIANO: i pulsanti che chiudono mettono un ascoltatore su window (fermaClicDiSeguito).  ENGLISH: the closing buttons put a listener on window.
+globalThis.addEventListener = () => { }; globalThis.removeEventListener = () => { };
 export const attendi = async () => { for (let i = 0; i < 8; i++) await new Promise(ok => setTimeout(ok, 0)); };
 // ITALIANO: un file sul disco; con `lento` la scrittura resta ferma finche' la prova non chiama sblocca().
 // ENGLISH: a file on disk; with `lento` the write stays still until the test calls sblocca().

@@ -187,6 +187,9 @@ const NOMI = ['images', 'trashedImages', 'history', 'historyIndex', 'ultimoSvuot
     // ITALIANO: e tutte quelle passate dal riquadro (il codice di prima non le aveva).
     // ENGLISH: and all those that went through the box (the previous code did not have them).
     'triggerVisteRef',
+    // ITALIANO: e i tag di prima di una trigger scritta a galleria vuota (il codice di prima non li aveva).
+    // ENGLISH: and the tags from before a trigger typed with an empty gallery (the previous code did not have them).
+    'tagPrimaDellaTriggerRef',
     // ITALIANO: le foto di un import in corso, che usano anche loro il loro .txt (txtUsatoDaAltre).
     // ENGLISH: the photos of a running import, which use their .txt too (txtUsatoDaAltre).
     'importInCorsoRef',
@@ -289,7 +292,7 @@ export const creaApp = (immagini, { api = null, importInCorsoRef = { current: []
         globalTriggersRef: { current: [] }, triggerHistoryRef: { current: [] }, triggerEntrateRef: { current: [] }, triggerVisteRef: { current: new Set() }, progettoGenRef: { current: 0 },
         aiCancelRequestedRef: { current: false }, aiAbortControllerRef: { current: null }, svuotamentoInCorsoRef: { current: false },
         customTagsHistoryRef: { current: [] }, customProjectTagsRef: { current: [] }, elencoRegistratoRef: { current: [] },
-        tagDelleTriggerRef: { current: new WeakMap() }, txtAllImportRef: { current: new Map() }, passoElencoChiestoRef: { current: false }, svuotamentiRef: { current: 0 },
+        tagDelleTriggerRef: { current: new WeakMap() }, tagPrimaDellaTriggerRef: { current: new WeakMap() }, txtAllImportRef: { current: new Map() }, passoElencoChiestoRef: { current: false }, svuotamentiRef: { current: 0 },
         cronologiaRef: { current: { passi: [], indice: -1 } }, confirmDialogRef: { current: stato.confirmDialog }, saveCloseDialogRef: { current: stato.saveCloseDialog } };
     const nulla = () => { };
     const memoria = { getItem: () => null, setItem: nulla, removeItem: nulla };
@@ -343,7 +346,7 @@ export const creaApp = (immagini, { api = null, importInCorsoRef = { current: []
         refs.customTagsHistoryRef, refs.customProjectTagsRef, refs.elencoRegistratoRef,
         H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef, H.portaSegno || ((da, copia) => copia), refs.passoElencoChiestoRef,
         H.conRiquadroTrigger || ((x) => x), C.uniqueTagsIgnoringCase, C.hasTagIgnoringCase, H.segnaTagDelleTrigger || nulla,
-        refs.svuotamentiRef, refs.cronologiaRef, H.fotoNeiPassi, H.triggerTolteNeiPassi || (() => new Map()), refs.triggerEntrateRef, refs.triggerVisteRef, importInCorsoRef,
+        refs.svuotamentiRef, refs.cronologiaRef, H.fotoNeiPassi, H.triggerTolteNeiPassi || (() => new Map()), refs.triggerEntrateRef, refs.triggerVisteRef, refs.tagPrimaDellaTriggerRef, importInCorsoRef,
         refs.confirmDialogRef, refs.saveCloseDialogRef, imposta('saveCloseDialog'), nulla);
     // ITALIANO: il montaggio: l'effetto della cronologia gira una volta con l'elenco iniziale.
     // ENGLISH: the mount: the history effect runs once with the initial list.

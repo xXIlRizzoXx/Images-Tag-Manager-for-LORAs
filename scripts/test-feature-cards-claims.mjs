@@ -65,7 +65,7 @@ const scheda = (nome) => {
 dice('premessa: il clic su un tag del pannello in blocco segna o toglie il segno e basta', true,
     app.includes('onClick={() => setStagedBulkTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}'));
 dice('premessa: i tag arrivano sulle foto con il pulsante Conferma (applyBulkTags)', true,
-    /<button onClick=\{applyBulkTags\}[^\n]*\n[^\n]*\n\s*<span>\{t\.confirm\}<\/span>/.test(app));
+    /<button onClick=\{\(\) => \{ fermaClicDiSeguito\(\); applyBulkTags\(\); \}\}[^\n]*\n[^\n]*\n\s*<span>\{t\.confirm\}<\/span>/.test(app));
 const i = app.indexOf('const applyBulkTags = () => {');
 const corpo = i < 0 ? '' : app.slice(i, app.indexOf('\n    };', i));
 dice('premessa: applyBulkTags aggiunge e non toglie (unisce i tag della foto con quelli segnati)', true,

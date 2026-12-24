@@ -92,9 +92,9 @@ ok(/useChiusuraSfondo\(\(\)\s*=>\s*setIsGlobalTagManagerOpen\(false\)\)/.test(ap
 ok(/useChiusuraSfondo\(\(\)\s*=>\s*setIsStatsOpen\(false\)\)/.test(app), 'App.tsx: le Statistiche chiudono con useChiusuraSfondo');
 ok(/useChiusuraSfondo\(onClose\)/.test(lightbox), 'Lightbox.tsx: il visualizzatore chiude con useChiusuraSfondo');
 // ITALIANO: i tasti X restano (chiudono con un clic normale).
-ok(/<button onClick=\{\(\) => setIsGlobalTagManagerOpen\(false\)\}/.test(app), 'pannello dei tag: la X chiude ancora');
-ok(/<button onClick=\{\(\) => setIsStatsOpen\(false\)\}/.test(app), 'Statistiche: la X chiude ancora');
-ok(/onClick=\{onClose\} title=\{t\.close\}/.test(lightbox), 'visualizzatore: la X chiude ancora');
+ok(/<button onClick=\{\(\) => \{ fermaClicDiSeguito\(\); setIsGlobalTagManagerOpen\(false\); \}\}/.test(app), 'pannello dei tag: la X chiude ancora');
+ok(/<button onClick=\{\(\) => \{ fermaClicDiSeguito\(\); setIsStatsOpen\(false\); \}\}/.test(app), 'Statistiche: la X chiude ancora');
+ok(/onClick=\{\(\) => \{ fermaClicDiSeguito\(\); onClose\(\); \}\} title=\{t\.close\}/.test(lightbox), 'visualizzatore: la X chiude ancora');
 // ITALIANO: gli hook stanno in cima al componente, non dentro un ramo condizionale del JSX.
 const iApp = app.indexOf('useChiusuraSfondo(() => setIsGlobalTagManagerOpen(false))');
 const iReturnApp = app.indexOf('{isGlobalTagManagerOpen && (');

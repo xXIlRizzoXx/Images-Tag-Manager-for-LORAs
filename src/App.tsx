@@ -49,7 +49,7 @@ import { BACKUP_KEY_SEP, folderSignature, backupDellImport, recuperoDellImport, 
 import { modificheNonSalvate, fotoDaSalvare, scriviBackupSubito, backupDopoChiusura } from './utils/closeGuard';
 import { isLetterShortcut, isTextEditingWithText } from './utils/shortcuts';
 import { qualityWarningText } from './utils/imageQuality';
-import { useChiusuraSfondo, useIgnoraClicDiApertura } from './utils/backdropClose';
+import { useChiusuraSfondo, useIgnoraClicDiApertura, fermaClicDiSeguito } from './utils/backdropClose';
 import { avvisoImport } from './utils/importNotice';
 import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger, segnaPassoNuovo, portaSegno, conRiquadroTrigger, triggerTolteNeiPassi, fotoNeiPassi, seguiTxtNeiPassi, type TxtSeguito } from './utils/historyUtils';
 import { hasTagIgnoringCase, uniqueTagsIgnoringCase, countNewTagsIgnoringCase, hasTagsBeyondTriggers, splitTagInput, incollaElencoTag, rilasciaElencoTag, perCercare } from './utils/tagCase';
@@ -1101,6 +1101,11 @@ export default function App() {
     //          Close project (on mount the history effect records the first step at once).
     const txtAllImportRef = useRef<Map<string, unknown>>(new Map());
     const tagDelleTriggerRef = useRef<WeakMap<object, string[]>>(new WeakMap());
+    // ITALIANO: i tag che una foto della cronologia aveva prima di una trigger scritta a galleria vuota, che ne sposta e
+    //           riscrive il tag uguale, e il ricordo del disco di quel momento (vedi handleGlobalTagsChange). WeakMap come sopra.
+    // ENGLISH: the tags a history photo had before a trigger typed with an empty gallery, which moves and respells the
+    //          equal tag, and the record of the disk at that moment (see handleGlobalTagsChange). A WeakMap as above.
+    const tagPrimaDellaTriggerRef = useRef<WeakMap<object, { tags: string[]; disco: unknown }>>(new WeakMap());
     useEffect(() => {
         images.forEach((foto: any) => discoNotoRef.current.set(foto.id, foto.originalTags));
     }, [images]);
@@ -3935,7 +3940,9 @@ export default function App() {
                 const allineate = new Map<string, { foto: any; trigger: string[] }>();
                 const conRiquadro = (riquadro: string[], sempre: string[]) => comeAllora.map((f: any) => {
                     const a = allineate.get(f.id);
-                    return conRiquadroTrigger(a ? a.foto : f, a ? a.trigger : triggerDelleFoto, riquadro, tagDelleTriggerRef.current, txtAllImportRef.current, sempre);
+                    const daFuori = messiDaFuori.get(f.id) || [];
+                    return conRiquadroTrigger(a ? a.foto : f, a ? a.trigger : triggerDelleFoto, riquadro, tagDelleTriggerRef.current, txtAllImportRef.current,
+                        daFuori.length === 0 ? sempre : sempre.filter(x => !hasTagIgnoringCase(daFuori, x)));
                 });
                 // ITALIANO: le trigger delle foto che il passo `j`, con il suo `riquadro`, non ha piu' ma un passo
                 //           PRIMA di lui, con delle foto, ha ancora: le ha tolte un passo, quindi escono anche dalle
@@ -4023,12 +4030,34 @@ export default function App() {
                 //          tags to give back (none on screen: there the file rules). A trigger the step's box has is missing
                 //          only if Save had taken it out of the file and it was typed again: it comes back, if the photo had
                 //          it at the emptying.
+                // ITALIANO: `messiDaFuori` = i tag che nel .txt condiviso ha messo un altro programma: stanno nel file ma nel
+                //           ricordo del disco di nessuna foto che lo usa. Anche se sono stati una trigger, la gemella non ne sa
+                //           niente: seguendo lei la foto tornata li perdeva, risultava da salvare, e il Salva dopo li cancellava
+                //           dal file senza chiedere. Restano in ogni passo, come gli altri tag del file, e non sono di una trigger.
+                //           Senza altre foto con quel .txt non si puo' sapere, e valgono le regole di prima.
+                // ENGLISH: `messiDaFuori` = the tags another program put in the shared .txt: they are in the file but in the disk
+                //          record of no photo using it. Even if they have been a trigger, the twin knows nothing of them:
+                //          following it the returned photo lost them, looked unsaved, and the next Save wiped them from the file
+                //          without asking. They stay in every step, like the file's other tags, and belong to no trigger.
+                //          With no other photo using that .txt there is no way to know, and the earlier rules apply.
+                const messiDaFuori = new Map<string, string[]>();
                 const txtDi = new Map<string, string>();
                 if (dalDisco.size > 0) {
                     const txt = (i: any) => String(percorsiSuDisco(i).txtPath || '').replace(/\//g, '\\').toLowerCase();
                     const cercati = new Set(tornate.filter((v: any) => dalDisco.has(v.img.id)).map((v: any) => txt(v.img)));
                     new Map<string, any>([...passiAdesso.flat(), ...imagesRef.current, ...tornate.map((v: any) => v.img)].map((i: any) => [i.id, i]))
                         .forEach((i, id) => { const k = txt(i); if (k && cercati.has(k)) txtDi.set(id, k); });
+                    comeAllora.forEach((f: any) => {
+                        if (!dalDisco.has(f.id)) return;
+                        const altre = [...txtDi.keys()].filter(id => id !== f.id && txtDi.get(id) === txtDi.get(f.id));
+                        if (altre.length === 0) return;
+                        const noti = [f.id, ...altre].flatMap(id => (discoNotoRef.current.get(id) || []) as string[]);
+                        const daFuori = (dalDisco.get(f.id) || []).filter(x => !hasTagIgnoringCase(noti, x));
+                        if (daFuori.length === 0) return;
+                        messiDaFuori.set(f.id, daFuori);
+                        const segno = tagDelleTriggerRef.current.get(f);
+                        if (segno) tagDelleTriggerRef.current.set(f, segno.filter(x => !hasTagIgnoringCase(daFuori, x)));
+                    });
                 }
                 const stateTrigger = uniqueTagsIgnoringCase([...tutteUscite, ...triggerDelleFoto, ...triggerHistoryRef.current.flat(), ...triggerVisteRef.current]);
                 const comeLaGemella = (foto: any[], riquadro: string[], tolte: string[], ridate: string[], passo: any[]) => {
@@ -4047,7 +4076,7 @@ export default function App() {
                         const tags = stateTrigger.filter(x => !hasTagIgnoringCase(riquadro, x) || hasTagIgnoringCase(rimesse, x)).reduce((elenco: string[], x) => {
                             const lei = sue.find((i: any) => hasTagIgnoringCase(i.tags, x));
                             const senza = elenco.filter(y => !hasTagIgnoringCase([x], y));
-                            if (!lei) return hasTagIgnoringCase(allora, x) ? elenco : senza;
+                            if (!lei) return hasTagIgnoringCase(allora, x) || hasTagIgnoringCase(messiDaFuori.get(f.id) || [], x) ? elenco : senza;
                             const qui = lei.tags.findIndex((y: string) => hasTagIgnoringCase([x], y));
                             if (elenco.includes(lei.tags[qui])) return elenco;
                             if (senza.length === elenco.length && !hasTagIgnoringCase(comeAllora[k].tags, x)
@@ -4081,7 +4110,7 @@ export default function App() {
                 rientrate.forEach((f: any, k: number) => {
                     if (!dalDisco.has(f.id)) return;
                     const allora = tornate[k].img;
-                    const nuove = f.tags.filter((x: string) => hasTagIgnoringCase(triggerAdesso, x)
+                    const nuove = f.tags.filter((x: string) => hasTagIgnoringCase(triggerAdesso, x) && !hasTagIgnoringCase(messiDaFuori.get(f.id) || [], x)
                         && !hasTagIgnoringCase(allora.tags, x) && !hasTagIgnoringCase(allora.originalTags || [], x));
                     if (nuove.length > 0) {
                         if (!tagDelleTriggerRef.current.has(f)) segnaTagDelleTrigger([[f]], [triggerDelleFoto], triggerDelleFoto, tagDelleTriggerRef.current, txtAllImportRef.current);
@@ -8885,18 +8914,47 @@ export default function App() {
             const segnati = tagDelleTriggerRef.current;
             segnaTagDelleTrigger(prev, triggerPrima, triggerAdesso, segnati, txtAllImportRef.current);
             const segniUguali = new Map<string, string[]>();
+            // ITALIANO: il tag che la foto aveva gia' resta anche tolta la trigger, ma lei l'aveva messo davanti con la sua
+            //           grafia: con «cat, SKS, dog» nel .txt tornava «sks, cat, dog» e tutte le foto erano da salvare. Ora
+            //           riprende la grafia e il posto di prima (tagPrimaDellaTriggerRef); gli altri tag tengono il loro ordine.
+            //           Una foto modificata nel frattempo e' un oggetto nuovo: vale il ricordo del passo prima (`ricordi`).
+            //           Se intanto il .txt e' stato riscritto con la trigger davanti, il tag resta com'e' sul disco.
+            // ENGLISH: the tag the photo already had stays once the trigger is removed, but the trigger had put it in front
+            //          with its own spelling: with "cat, SKS, dog" in the .txt it came back "sks, cat, dog" and every photo had
+            //          to be saved. Now it takes back its earlier spelling and place (tagPrimaDellaTriggerRef); the other tags
+            //          keep their order. A photo edited meanwhile is a new object: the record of the step before holds
+            //          (`ricordi`). If meanwhile the .txt was rewritten with the trigger in front, the tag stays as on disk.
+            const primaDellaTrigger = tagPrimaDellaTriggerRef.current;
+            const ricordi = new Map<string, { tags: string[]; disco: unknown }>();
             return prev.map((passo, i) => {
                 const trigger = triggerPassi[i] || newGlobalTags;
+                const riquadroPrima = triggerPrima[i] || triggerAdesso;
                 return passo.map(img => {
+                    const disco = discoNotoRef.current.get(img.id);
+                    let ricordo = primaDellaTrigger.get(img) || ricordi.get(img.id);
+                    if (added.length > 0 && (!ricordo || riquadroPrima.length === 0)) {
+                        ricordo = { tags: img.tags, disco };
+                        primaDellaTrigger.set(img, ricordo);
+                    }
+                    if (ricordo) ricordi.set(img.id, ricordo);
                     // ITALIANO: i tag tolti con la grafia della foto (conTrigger li toglie cosi' come sono).
                     // ENGLISH: the removed tags with the photo's spelling (conTrigger removes them as they are).
                     const segno = segnati.get(img) || [];
                     const dellaTrigger = segno.length === 0 ? segno
                         : img.tags.filter(t => hasTagIgnoringCase(removed, t) && hasTagIgnoringCase(segno, t));
-                    const tags = conTrigger(img.tags, trigger, dellaTrigger);
+                    const allora = ricordo && removed.length > 0 && (ricordo.disco === disco || JSON.stringify(ricordo.disco) === JSON.stringify(disco)) ? ricordo.tags : [];
+                    const tags = allora.filter(x => hasTagIgnoringCase(removed, x) && hasTagIgnoringCase(riquadroPrima, x)
+                        && !hasTagIgnoringCase(trigger, x) && !hasTagIgnoringCase(dellaTrigger, x)).reduce((elenco: string[], x) => {
+                        if (!hasTagIgnoringCase(elenco, x)) return elenco;
+                        const senza = elenco.filter(y => !hasTagIgnoringCase([x], y));
+                        const davanti = [...trigger, ...allora.slice(0, allora.indexOf(x))];
+                        const posto = senza.reduce((n, y, k) => (hasTagIgnoringCase(davanti, y) ? k + 1 : n), 0);
+                        return [...senza.slice(0, posto), x, ...senza.slice(posto)];
+                    }, conTrigger(img.tags, trigger, dellaTrigger));
                     if (tags.length === img.tags.length && tags.every((t, k) => t === img.tags[k])) return img;
                     const restano = img.tags.filter(t => !dellaTrigger.includes(t));
                     const nuova = { ...img, tags };
+                    if (ricordo) primaDellaTrigger.set(nuova, ricordo);
                     // ITALIANO: segni uguali condividono lo stesso array (migliaia di foto per 50 passi).
                     // ENGLISH: equal marks share the same array (thousands of photos times 50 steps).
                     const resta = dellaTrigger.length === 0 ? segno : segno.filter(t => !hasTagIgnoringCase(dellaTrigger, t));
@@ -9265,7 +9323,7 @@ export default function App() {
                         )}
                         <div className="flex justify-end gap-3 mt-1">
                             <button
-                                onClick={() => { setIsApiKeyDialogOpen(false); if (!geminiApiKey) setAiEnabled(false); }}
+                                onClick={() => { fermaClicDiSeguito(); setIsApiKeyDialogOpen(false); if (!geminiApiKey) setAiEnabled(false); }}
                                 disabled={isVerifyingApiKey}
                                 className={`px-4 py-2 rounded-xl font-medium transition-colors ${isDarkMode ? 'bg-gray-800 hover:bg-gray-700 text-gray-300' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'}`}
                             >
@@ -9306,7 +9364,7 @@ export default function App() {
                     <div className={`w-full max-w-lg max-h-[85vh] flex flex-col rounded-2xl shadow-2xl border overflow-hidden ${isDarkMode ? 'bg-gray-900 border-gray-700 text-gray-200' : 'bg-white border-gray-200 text-gray-800'}`}>
                         <div className={`flex items-center justify-between gap-3 px-5 py-3 border-b ${isDarkMode ? 'border-gray-800' : 'border-gray-100'}`}>
                             <h3 id="aiuto-titolo" className="text-sm font-bold">{testiAiuto[aiuto].titolo}</h3>
-                            <button onClick={() => setAiuto(null)} title={t.close} aria-label={t.close}
+                            <button onClick={() => { fermaClicDiSeguito(); setAiuto(null); }} title={t.close} aria-label={t.close}
                                 className={`p-1 rounded-lg ${isDarkMode ? 'hover:bg-gray-800 text-gray-400' : 'hover:bg-gray-100 text-gray-500'}`}><X size={16} /></button>
                         </div>
                         <div className="flex flex-col gap-3 px-5 py-4 overflow-y-auto text-[13px] leading-relaxed">
@@ -9314,7 +9372,7 @@ export default function App() {
                             {aiuto === 'claudeDesktop' && guidaClaude()}
                         </div>
                         <div className={`flex justify-end px-5 py-3 border-t ${isDarkMode ? 'border-gray-800' : 'border-gray-100'}`}>
-                            <button onClick={() => setAiuto(null)} autoFocus
+                            <button onClick={() => { fermaClicDiSeguito(); setAiuto(null); }} autoFocus
                                 className="px-4 py-1.5 rounded-lg text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white">{t.close}</button>
                         </div>
                     </div>
@@ -9374,7 +9432,7 @@ export default function App() {
                                         </button>
                                     </>
                                 )}
-                                <button onClick={() => setIsTrashOpen(false)} className={`p-2 rounded-xl transition-colors ${isDarkMode ? 'hover:bg-gray-800 text-gray-400' : 'hover:bg-gray-100 text-gray-500'}`}>
+                                <button onClick={() => { fermaClicDiSeguito(); setIsTrashOpen(false); }} className={`p-2 rounded-xl transition-colors ${isDarkMode ? 'hover:bg-gray-800 text-gray-400' : 'hover:bg-gray-100 text-gray-500'}`}>
                                     <X size={24} />
                                 </button>
                             </div>
@@ -10345,7 +10403,11 @@ export default function App() {
                                         {bulkPanelRidotto && <span>{t.bulkPanelOpen}</span>}
                                         {bulkPanelRidotto && stagedBulkTags.length > 0 && <span className="flex items-center gap-0.5"><Check size={12} strokeWidth={3} />{stagedBulkTags.length}</span>}
                                     </button>
-                                    <button onClick={() => { setSelectedForBulk([]); setStagedBulkTags([]); }} className={`p-1.5 rounded-full border hover:bg-red-500 hover:border-red-500 hover:text-white transition-all shadow-sm shrink-0 ${isDarkMode ? 'border-gray-600 text-gray-400' : 'border-gray-300 text-gray-500'}`}><X size={14} /></button></div></div>
+                                    {/* ITALIANO: i pulsanti che chiudono il pannello: il secondo clic di un doppio clic cadeva sulla scheda sotto
+                                                  (vedi fermaClicDiSeguito).
+                                        ENGLISH: the buttons that close the panel: the second click of a double click landed on the card underneath
+                                                 (see fermaClicDiSeguito). */}
+                                    <button onClick={() => { fermaClicDiSeguito(); setSelectedForBulk([]); setStagedBulkTags([]); }} className={`p-1.5 rounded-full border hover:bg-red-500 hover:border-red-500 hover:text-white transition-all shadow-sm shrink-0 ${isDarkMode ? 'border-gray-600 text-gray-400' : 'border-gray-300 text-gray-500'}`}><X size={14} /></button></div></div>
                                 <div className={bulkPanelRidotto ? 'hidden' : 'contents'}>
                                 {hiddenSelectedCount > 0 && (
                                     <div className={`shrink-0 flex items-start gap-2 px-3 py-2 rounded-lg border text-xs leading-snug ${isDarkMode ? 'bg-amber-900/30 border-amber-700/60 text-amber-200' : 'bg-amber-50 border-amber-300 text-amber-800'}`}>
@@ -10456,7 +10518,7 @@ export default function App() {
                                              states. The button moves photos to the app's TRASH: reversible, they can
                                              be restored, and no file on disk is touched until the trash is emptied. */}
                                 <div className="shrink-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                                    <button onClick={handleMoveSelectedToTrash} title={t.moveToTrash} className={`${bulkPanelBtn} bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white`}>
+                                    <button onClick={() => { fermaClicDiSeguito(); handleMoveSelectedToTrash(); }} title={t.moveToTrash} className={`${bulkPanelBtn} bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white`}>
                                         <Trash size={15} />
                                         <span>{t.deleteSelected}</span>
                                     </button>
@@ -10482,7 +10544,7 @@ export default function App() {
                                             <X size={15} />
                                             <span>{t.cancel}</span>
                                         </button>
-                                        <button onClick={applyBulkTags} className={`${bulkPanelBtn} bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white`}>
+                                        <button onClick={() => { fermaClicDiSeguito(); applyBulkTags(); }} className={`${bulkPanelBtn} bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white`}>
                                             <Check size={15} />
                                             <span>{t.confirm}</span>
                                         </button>
@@ -10500,7 +10562,7 @@ export default function App() {
                     <div className={`w-96 max-w-[90vw] h-full ${isDarkMode ? 'bg-gray-800' : 'bg-white'} shadow-2xl flex flex-col animate-in slide-in-from-right-4`} onClick={e => e.stopPropagation()}>
                         <div className={`p-5 border-b ${isDarkMode ? 'border-gray-700 bg-gray-900' : 'border-gray-200 bg-gray-100'} flex justify-between items-center shrink-0`}>
                             <h2 className={`text-lg font-bold ${isDarkMode ? 'text-gray-200' : 'text-gray-800'} flex items-center gap-2`}><Tag size={20} className="text-indigo-500"/> {t.projectTagManager}</h2>
-                            <button onClick={() => setIsGlobalTagManagerOpen(false)} className={`hover:bg-red-500 hover:text-white rounded-full p-1.5 transition-colors ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}><X size={16} /></button>
+                            <button onClick={() => { fermaClicDiSeguito(); setIsGlobalTagManagerOpen(false); }} className={`hover:bg-red-500 hover:text-white rounded-full p-1.5 transition-colors ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}><X size={16} /></button>
                         </div>
                         <div className={`p-4 border-b ${isDarkMode ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-white'} shrink-0 flex flex-col gap-3`}>
                              <input
@@ -10585,7 +10647,7 @@ export default function App() {
                     <div className={`w-[90vw] max-w-5xl max-h-[90vh] ${isDarkMode ? 'bg-gray-800' : 'bg-white'} rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95`} onClick={e => e.stopPropagation()}>
                         <div className={`p-6 border-b ${isDarkMode ? 'border-gray-700 bg-gray-900' : 'border-gray-200 bg-gray-50'} flex justify-between items-center shrink-0`}>
                             <h2 className={`text-xl font-bold ${isDarkMode ? 'text-gray-200' : 'text-gray-800'} flex items-center gap-2`}><PieChart size={24} className="text-indigo-500"/> {t.projectStats}</h2>
-                            <button onClick={() => setIsStatsOpen(false)} className={`hover:bg-red-500 hover:text-white rounded-full p-2 transition-colors ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}><X size={20} /></button>
+                            <button onClick={() => { fermaClicDiSeguito(); setIsStatsOpen(false); }} className={`hover:bg-red-500 hover:text-white rounded-full p-2 transition-colors ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}><X size={20} /></button>
                         </div>
                         
                         <div className={`flex-1 overflow-y-auto p-6 ${isDarkMode ? 'bg-gray-800' : 'bg-white'}`}>

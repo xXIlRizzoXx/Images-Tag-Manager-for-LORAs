@@ -28,7 +28,7 @@ export function gestoriSfondo(premuto: { current: boolean }, chiudi: () => void)
 
 export function useChiusuraSfondo(chiudi: () => void) {
     const premuto = useRef(false);
-    return gestoriSfondo(premuto, chiudi);
+    return gestoriSfondo(premuto, () => { fermaClicDiSeguito(); chiudi(); });
 }
 
 // ITALIANO: doppio clic sul pulsante che apre una finestra: il primo clic la apre, il secondo cadeva su quello che
