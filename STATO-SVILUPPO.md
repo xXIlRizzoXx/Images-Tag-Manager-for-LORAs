@@ -2,6 +2,15 @@
 
 **Ultimo aggiornamento:** 20 dicembre 2026
 **Versione attuale:** 2.0.5, pubblicata il 20 dicembre 2026 (Latest, con installer, portable .exe e portable .zip), che corregge l'estensione per Claude Desktop. Prima c'era la 2.0.4 (la mattina dello stesso giorno), uscita dopo il quinto giro di debug e le prove dal vivo del 20 dicembre sulla versione installata. Prima c'era la 2.0.3 (17 novembre 2026), uscita dopo il debug del 14 novembre e le prove dal vivo del 17 novembre sulla versione installata. Le correzioni del 19, del 23 e del 24 novembre e gli strumenti MCP delle trigger del 25 novembre (traguardi 121, 122, 123 e 124) sono nella 2.0.4, compilata il 25 novembre 2026. Il 19 dicembre 2026 la 2.0.4 è stata ricompilata con il nome del file nel visualizzatore e il quinto giro di debug (traguardi 125 e 126), ed è questa quella pubblicata. Prima c'era la 2.0.2 (26 ottobre 2026). Prima c'era la 2.0.1 (21 ottobre 2026). Prima di quella pubblicazione la storia del repository e' stata riscritta per togliere un indirizzo e-mail personale da 35 commit vecchi: tutti gli hash da febbraio in poi sono cambiati.
+Debug completo di 23 giri (traguardo 129, 24 dicembre 2026): **179 difetti corretti, per la prossima versione.**
+Sei erano gravi. L'installer non cancella più le foto e i .txt tenuti nella cartella del programma. Due modifiche
+mandate insieme da Claude Desktop sulla stessa foto arrivano nell'ordine giusto. Il doppio clic su una foto non tocca più
+i suoi tag. Le foto trascinate da uno .zip aperto vengono fermate con un avviso, invece di perdere i tag salvati. Su
+schermi piccoli il pannello in blocco parte ridotto e non copre più la galleria. Riparato anche lo script degli
+screenshot del README. Fra i minori: salvataggi lenti, Ctrl+Z, cestino, recupero dopo un crollo, messaggi di Google e
+avviso su cosa fa Google delle foto con il piano gratuito. 428 file di prove automatiche, tutti verdi. Il controllo non è
+arrivato a un giro senza problemi: ne restano pochi, tutti minori. Da fare: build e prove dal vivo.
+
 Articoli Civitai (traguardo 128, 20 dicembre 2026): **aggiornati alla 2.0.5.** L'articolo principale (33125) ha i testi corretti e l'immagine nuova del semaforino; pubblicato l'articolo nuovo «UPDATE 2.0.5» (41853), che racconta tutto quello che è cambiato dalla 2.0.2.
 
 Novità 2.0.5 (traguardo 127, 20 dicembre 2026): **più AI e più chat insieme con Claude Desktop, nella 2.0.5 pubblicata il 20 dicembre.**
