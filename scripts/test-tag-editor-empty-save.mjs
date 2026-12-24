@@ -46,11 +46,14 @@ const testo = (await ritaglia('export const serializeTagFile = (', /\r?\n\};\r?\
 const { scriviFileScelto } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
     entryPoints: [path.join(radice, 'src/utils/scriviFileScelto.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
 })).outputFiles[0].text).toString('base64'));
-const fabbricaVera = new Function('scriviFileScelto', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef', 'setDirty', 'setFileName',
+const { unSelettoreAllaVolta } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
+    entryPoints: [path.join(radice, 'src/utils/selettoreFile.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+})).outputFiles[0].text).toString('base64'));
+const fabbricaVera = new Function('unSelettoreAllaVolta', 'scriviFileScelto', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef', 'setDirty', 'setFileName',
     'setChiusuraFile', 'azzera', 'soundManager', 'showNotification', 't', 'onFileSaved', 'window', 'document', 'URL', 'Blob',
     'inAttesa', 'setTags', 'setInputValue', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'foglioRef', 'testoCasellaRef', 'dirtyRef', 'salvaComeRef', 'chiusureRef',
     testo + '\nconst restoJsonRef = { current: \'\' }; const restoDelJson = () => \'\'; const setChiudendoFile = () => { };\nreturn { salva, salvaEChiudiFile };');
-const fabbrica = (...a) => fabbricaVera(scriviFileScelto, ...a);
+const fabbrica = (...a) => fabbricaVera(unSelettoreAllaVolta, scriviFileScelto, ...a);
 
 const t = { tagEditorSaved: 'File saved', tagEditorSaveError: 'Could not save', tagEditorDownloaded: 'A copy was downloaded ({name}).' };
 // ITALIANO: `attesa` = il testo scritto nella casella e non confermato con Invio; `conSelettore` = il

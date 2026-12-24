@@ -65,11 +65,14 @@ const codice = (await esbuild.transform(testo, { loader: 'ts' })).code;
 const { scriviFileScelto } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
     entryPoints: [path.join(radice, 'src/utils/scriviFileScelto.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
 })).outputFiles[0].text).toString('base64'));
-const fabbricaVera = new Function('foglioRef', 'testoCasellaRef', 'dirtyRef', 'salvaComeRef', 'chiusureRef', 'scriviFileScelto', 'inputValue', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef',
+const { unSelettoreAllaVolta } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
+    entryPoints: [path.join(radice, 'src/utils/selettoreFile.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+})).outputFiles[0].text).toString('base64'));
+const fabbricaVera = new Function('foglioRef', 'testoCasellaRef', 'dirtyRef', 'salvaComeRef', 'chiusureRef', 'scriviFileScelto', 'unSelettoreAllaVolta', 'inputValue', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef',
     'setDirty', 'setFileName', 'setTags', 'setInputValue', 'onImportTagsToProject', 'soundManager', 'showNotification', 't', 'onFileSaved',
     'window', 'document', 'URL', 'Blob', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase',
     codice + '\nconst restoJsonRef = { current: \'\' };\nreturn { caricaTesto, inAttesa, salva, serializeTagFile };');
-const fabbrica = (...a) => fabbricaVera({ current: 0 }, { current: '' }, { current: true }, { current: null }, { current: 0 }, scriviFileScelto, ...a);
+const fabbrica = (...a) => fabbricaVera({ current: 0 }, { current: '' }, { current: true }, { current: null }, { current: 0 }, scriviFileScelto, unSelettoreAllaVolta, ...a);
 
 // ITALIANO: l'editor finto: apre `contenuto` con il nome `nome` (come Apri con il selettore), poi
 //           `aggiungi` aggiunge un tag e `salva` riscrive; `scritture` = cosa finisce nel file.

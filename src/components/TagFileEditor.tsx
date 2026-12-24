@@ -18,7 +18,8 @@ import { soundManager } from '../utils/soundManager';
 import { uniqueTagsIgnoringCase, hasTagIgnoringCase, countNewTagsIgnoringCase, incollaElencoTag, rilasciaElencoTag } from '../utils/tagCase';
 import { leggiTestoSidecar } from '../utils/sidecarTags';
 import { scriviFileScelto } from '../utils/scriviFileScelto';
-import { fermaClicDiSeguito } from '../utils/backdropClose';
+import { unSelettoreAllaVolta } from '../utils/selettoreFile';
+import { fermaClicDiSeguito, useIgnoraClicDiApertura } from '../utils/backdropClose';
 import type { Strings } from '../constants';
 
 // ITALIANO: Legge i tag da un testo. Il .json accetta sia il formato esportato
@@ -405,6 +406,12 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
     //          right after "Saved", and with "Cancel" the picked file did not open.
     useEffect(() => { if (isOpen && fileLettoPronto && !modificato) apriFileLetto(); }, [isOpen, fileLetto, dirty, inputValue, discardAction, chiusuraFile, domandaSovrascrittura, chiudendoFile]);
 
+    // ITALIANO: doppio clic sul pulsante che apre l'editor: con un file gia' caricato il secondo clic cadeva sulla x di
+    //           un tag e lo toglieva.
+    // ENGLISH: double click on the button that opens the editor: with a file already loaded the second click landed on
+    //          the x of a tag and removed it.
+    const ignoraApertura = useIgnoraClicDiApertura(isOpen);
+
     if (!isOpen) return null;
 
     // ITALIANO: esegue l'azione subito se non ci sono modifiche non salvate; altrimenti chiede prima
@@ -572,10 +579,10 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
         if ('showOpenFilePicker' in window) {
             let handle: any;
             try {
-                [handle] = await (window as any).showOpenFilePicker({
+                [handle] = await unSelettoreAllaVolta<any[]>(() => (window as any).showOpenFilePicker({
                     id: 'itm-tag-editor',
                     types: [{ description: `${t.tagEditor} (.txt, .json)`, accept: { 'text/plain': ['.txt'], 'application/json': ['.json'] } }],
-                });
+                }));
             } catch (err: any) {
                 if (err && err.name !== 'AbortError') {
                     console.error('[Editor tag] file illeggibile', err);
@@ -781,14 +788,14 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
 
         if ('showSaveFilePicker' in window) {
             try {
-                const handle = await (window as any).showSaveFilePicker({
+                const handle = await unSelettoreAllaVolta<any>(() => (window as any).showSaveFilePicker({
                     id: 'itm-tag-editor',
                     suggestedName: nome,
                     types: [
                         { description: 'TXT', accept: { 'text/plain': ['.txt'] } },
                         { description: 'JSON', accept: { 'application/json': ['.json'] } },
                     ],
-                });
+                }));
                 segnaFile(handle.name);
                 salvaComeRef.current = foglio;
                 // ITALIANO: il formato lo decide l'estensione scelta nella finestra di salvataggio
@@ -922,7 +929,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
         // ENGLISH: The window fills the screen leaving on EVERY side DOUBLE the app's own inset
         //          (the app uses p-4 md:p-6 = 16/24 px, here 32/48 px): room is needed to see many
         //          tags at once, while still reading as a framed window.
-        <div className="fixed inset-0 z-[320] bg-black/60 backdrop-blur-sm animate-in fade-in">
+        <div onClickCapture={ignoraApertura} className="fixed inset-0 z-[320] bg-black/60 backdrop-blur-sm animate-in fade-in">
             <div className={`absolute inset-8 md:inset-12 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} rounded-2xl shadow-2xl border overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col`}>
 
                 <div className={`p-5 border-b ${bordo} flex items-center justify-between shrink-0`}>

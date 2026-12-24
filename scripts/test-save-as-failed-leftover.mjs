@@ -36,6 +36,7 @@ const carica = async (rel) => import('data:text/javascript;base64,' + Buffer.fro
 // ITALIANO: il modulo puo' non esserci ancora (codice di prima).  ENGLISH: the module may not exist yet (previous code).
 let F = {};
 try { F = await carica('src/utils/scriviFileScelto.ts'); } catch (_) { F = {}; }
+const { unSelettoreAllaVolta } = await carica('src/utils/selettoreFile.ts');
 const ritaglia = async (file, intestazione, chiusura = /\r?\n    \};\r?\n/g) => {
     const sorgente = fs.readFileSync(path.join(radice, file), 'utf8');
     const i = sorgente.indexOf(intestazione);
@@ -84,10 +85,10 @@ const editor = (scelto, aperto = null) => {
     const tags = ['solo', '1girl'];
     r.salva = new Function('tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef', 'setDirty', 'setFileName', 'soundManager', 'showNotification',
         't', 'onFileSaved', 'window', 'document', 'URL', 'Blob', 'inAttesa', 'setTags', 'setInputValue', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'fileTagCambiato', 'chiediSovrascrittura',
-        'console', 'scriviFileScelto', 'foglioRef', 'testoCasellaRef', 'dirtyRef', 'salvaComeRef', 'chiusureRef', testoSalva + '\nconst restoJsonRef = { current: \'\' }; const restoDelJson = () => \'\';\nreturn salva;')(
+        'console', 'scriviFileScelto', 'foglioRef', 'testoCasellaRef', 'dirtyRef', 'salvaComeRef', 'chiusureRef', 'unSelettoreAllaVolta', testoSalva + '\nconst restoJsonRef = { current: \'\' }; const restoDelJson = () => \'\';\nreturn salva;')(
         tags, 'a.txt', false, r.handle, { current: [] }, { current: null }, { current: ['vecchi'] }, { current: tags }, (v) => { r.sporco = v; }, () => { }, suono(r), (m, tipo) => r.notifiche.push([m, tipo]),
         t, () => { r.sincronizzate++; }, finestra(scelto, r), {}, {}, class { }, () => [], () => { }, () => { }, (l) => [...new Set(l)], (l, x) => l.includes(x), async () => false, async () => true,
-        muto, F.scriviFileScelto, { current: 0 }, { current: '' }, { current: true }, { current: null }, { current: 0 });
+        muto, F.scriviFileScelto, { current: 0 }, { current: '' }, { current: true }, { current: null }, { current: 0 }, unSelettoreAllaVolta);
     return r;
 };
 
@@ -149,14 +150,14 @@ for (const guasto of ['createWritable', 'write', 'close']) {
 console.log('\n--- tags del progetto ed estensione per Claude ---');
 const esporta = async (h) => {
     const r = { notifiche: [], suoni: 0, finestre: 0 };
-    await new Function('globalTriggers', 'allUniqueTags', 't', 'showNotification', 'soundManager', 'downloadTextFile', 'console', 'window', 'scriviFileScelto', testoEsporta + '\nreturn handleExportProjectTags;')(
-        [], ['1girl'], t, (m, tipo) => r.notifiche.push([m, tipo]), suono(r), () => { }, muto, finestra(h, r), F.scriviFileScelto)();
+    await new Function('globalTriggers', 'allUniqueTags', 't', 'showNotification', 'soundManager', 'downloadTextFile', 'console', 'window', 'scriviFileScelto', 'unSelettoreAllaVolta', testoEsporta + '\nreturn handleExportProjectTags;')(
+        [], ['1girl'], t, (m, tipo) => r.notifiche.push([m, tipo]), suono(r), () => { }, muto, finestra(h, r), F.scriviFileScelto, unSelettoreAllaVolta)();
     return r;
 };
 const estensione = async (h) => {
     const r = { notifiche: [], finestre: 0 };
-    await new Function('creaEstensioneClaude', 'appVersion', 'indirizzoMcp', 'window', 'NOME_FILE_ESTENSIONE', 't', 'showNotification', 'console', 'scriviFileScelto', testoEstensione + '\nreturn salvaEstensioneClaude;')(
-        async () => new Uint8Array([1, 2]), '1', 'http://127.0.0.1', finestra(h, r), 'x.mcpb', t, (m, tipo) => r.notifiche.push([m, tipo]), muto, F.scriviFileScelto)();
+    await new Function('creaEstensioneClaude', 'appVersion', 'indirizzoMcp', 'window', 'NOME_FILE_ESTENSIONE', 't', 'showNotification', 'console', 'scriviFileScelto', 'unSelettoreAllaVolta', testoEstensione + '\nreturn salvaEstensioneClaude;')(
+        async () => new Uint8Array([1, 2]), '1', 'http://127.0.0.1', finestra(h, r), 'x.mcpb', t, (m, tipo) => r.notifiche.push([m, tipo]), muto, F.scriviFileScelto, unSelettoreAllaVolta)();
     return r;
 };
 for (const [nome, fai, file, buono, verde] of [['tag del progetto', esporta, 'project-tags.txt', '1girl\n', t.projectTagsExported], ['estensione', estensione, 'x.mcpb', '(dati)', t.mcpClaudeSaved]]) {

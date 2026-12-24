@@ -7,7 +7,10 @@
    Casi vicini che non devono cambiare: una foto in una cartella normale; una cartella dal nome simile
    ("Temp2"); il browser e un ponte senza il controllo nuovo; il controllo che da' errore; una apertura
    alla volta anche durante il controllo; dopo un rifiuto si puo' trascinare di nuovo.
-   Si eseguono i testi VERI: loadSidecarTxtFiles e handleDroppedFiles di src/App.tsx, e i canali di
+   Lo stesso per una CARTELLA intera trascinata da un programma di archiviazione: saltava il controllo.
+   «Carica Cartella» invece apre anche una cartella temporanea, scelta apposta.
+   Si eseguono i testi VERI: loadSidecarTxtFiles, handleDroppedFiles, importaCartellaScelta,
+   apriCartellaTrascinata e handleLoadFolderClick di src/App.tsx, e i canali di
    electron/main.cjs (main-harness.mjs) su cartelle finte, con una "cartella temporanea" finta.
    Uso:  node scripts/test-drop-from-zip.mjs      (esce con codice 1 se qualcosa non torna)
 
@@ -19,7 +22,10 @@
    Neighbouring cases that must not change: a photo in a normal folder; a folder with a similar name
    ("Temp2"); the browser and a bridge without the new check; the check failing; one opening at a time
    during the check too; after a refusal one can drop again.
-   The REAL code is run: loadSidecarTxtFiles and handleDroppedFiles from src/App.tsx, and the channels of
+   The same for a whole FOLDER dragged from an archive program: it skipped the check. "Load Folder" still
+   opens a temporary folder too, picked on purpose.
+   The REAL code is run: loadSidecarTxtFiles, handleDroppedFiles, importaCartellaScelta,
+   apriCartellaTrascinata and handleLoadFolderClick from src/App.tsx, and the channels of
    electron/main.cjs (main-harness.mjs) on fake folders, with a fake "temporary folder".
    Usage:  node scripts/test-drop-from-zip.mjs      (exits with code 1 if anything is off) */
 
@@ -53,6 +59,11 @@ const codice = (await esbuild.transform(ritaglia('    const loadSidecarTxtFiles 
     + ritaglia('    const handleDroppedFiles = useCallback(', /\r?\n    \}, \[[^\]\r\n]*\]\);\r?\n/g), { loader: 'ts' })).code;
 const NOMI = ['window', 'cartellaImmagine', 'cartellaTesto', 'fileDaSidecar', 'useCallback', 'showNotification', 't', 'calculateImportSummary', 'console',
     'isTagEditorOpen', 'isApiKeyDialogOpen', 'fileDiMac', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'eFileImmagine', 'cartellaProtettaOraRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 'makeFolderKeyer', 'svuotamentiRef', 'importSummaryRef', 'aperturaCartellaRef'];
+const pezzoCartella = (await esbuild.transform(sorgente.slice(sorgente.indexOf('    const importaCartellaScelta = async ('), sorgente.indexOf('    const handleFolderUploadFallback'))
+    + ritaglia('    const apriCartellaTrascinata = async (', /\r?\n    \};\r?\n/g), { loader: 'ts' })).code;
+const fabbricaCartella = new Function('window', 'showNotification', 't', 'calculateImportSummary', 'console', 'aperturaCartellaRef', 'scanDirectoryHandle',
+    'const svuotamentiRef = { current: 0 }, svuotamentoInCorsoRef = { current: false }, ripristinoInCorsoRef = { current: false }, importSummaryRef = { current: { isOpen: false } }, salvaTxtRef = { current: { attivo: false, finiti: 0 } }, folderInputRef = { current: null };\n'
+    + pezzoCartella + '\nreturn { handleLoadFolderClick, apriCartellaTrascinata };');
 const fabbrica = new Function(...NOMI, codice + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn handleDroppedFiles;');
 
 // ITALIANO: le cartelle finte. `Temp` fa da cartella temporanea di Windows; il programma la conosce con un
@@ -116,6 +127,33 @@ try {
     if (libera) libera(false);
     await primo;
     dice('una apertura alla volta anche durante il controllo', [[[['a.png'], []]], [t.folderOpenBusy]], [lenta.riepiloghi, lenta.avvisi]);
+
+    console.log('\n--- una CARTELLA intera (programma di archiviazione) ---');
+    // ITALIANO: una cartella finta con le foto di `dove` (una in una sottocartella); il processo principale ne da' il percorso
+    //           vero (`percorso`; vuoto = non riconosciuta).
+    // ENGLISH: a fake folder with the photos of `dove` (one in a subfolder); the main process gives its real path (`percorso`;
+    //          empty = not recognised).
+    const maniglia = (nome, voci) => ({ kind: 'directory', name: nome, requestPermission: async () => 'granted',
+        async *values() { for (const v of voci) yield v; } });
+    const voce = (nome) => ({ kind: 'file', name: nome, getFile: async () => new File(['x'], nome, { type: 'image/png' }) });
+    const conCartella = async (gesto, percorso, controllo = canale ? (p) => canale(null, p) : undefined) => {
+        const visto = { riepiloghi: [], avvisi: [], aperture: 0 }, apertura = { current: false };
+        const h = maniglia('foto', [voce('a.png'), maniglia('sotto', [voce('b.png')])]);
+        const electronAPI = { beginFolderPick: async () => { }, takePickedFolderPath: async (prove) => (prove.length ? percorso : ''), ...(controllo ? { isInTempFolder: controllo } : {}) };
+        const fn = fabbricaCartella({ electronAPI, showDirectoryPicker: async () => h }, (testo) => visto.avvisi.push(testo), t,
+            (imgFiles) => { visto.riepiloghi.push(imgFiles.map((f) => f.name)); }, { log() { }, warn() { }, error() { } }, apertura, FS.scanDirectoryHandle);
+        await (gesto === 'trascina' ? fn.apriCartellaTrascinata(h) : fn.handleLoadFolderClick());
+        return [visto.riepiloghi, visto.avvisi, apertura.current];
+    };
+    const APERTA = [[['a.png', 'b.png']], [], false];
+    dice('trascinata da una sottocartella temporanea: si ferma e lo dice', FERMATO, await conCartella('trascina', ESTRATTA));
+    dice('trascinata la cartella temporanea stessa: si ferma', FERMATO, await conCartella('trascina', TEMP));
+    dice('trascinata da un posto normale: entra', APERTA, await conCartella('trascina', NORMALE));
+    dice('una cartella dal nome simile (Temp2): entra', APERTA, await conCartella('trascina', TEMP2));
+    dice('percorso sconosciuto: entra come prima', APERTA, await conCartella('trascina', ''));
+    dice('un ponte senza il controllo: entra come prima', APERTA, await conCartella('trascina', ESTRATTA, null));
+    dice('il controllo da\' errore: entra come prima', APERTA, await conCartella('trascina', ESTRATTA, async () => { throw new Error('rotto'); }));
+    dice('«Carica Cartella» su una cartella temporanea: entra come prima', APERTA, await conCartella('carica', ESTRATTA));
 
     console.log('\n--- il canale di main.cjs ---');
     dice('maiuscole diverse: riconosciuta', true, await chiama([path.join(TEMP, 'a.png').toUpperCase()]));

@@ -58,7 +58,7 @@ const creaStato = (W, H, inizioFoto) => {
     const SCRIVE = { setSelectedForBulk: 'selectedForBulk', setStagedBulkTags: 'stagedBulkTags', setBulkSearch: 'bulkSearch', setBulkPanelRidotto: 'bulkPanelRidotto' };
     const aiuti = {
         ...tagCase, window: { innerHeight: H, innerWidth: W }, zonaFotoRef: { current: { clientHeight: H - 25 - inizioFoto } }, bulkPanelDaRidurre,
-        useLayoutEffect: (f) => f(), bulkAddInputRef: { current: null }, soundManager: { pop() {} },
+        useLayoutEffect: (f) => f(), bulkAddInputRef: { current: null }, soundManager: { pop() {} }, fermaClicDiSeguito() { },
         getTagCategory: () => 'generale', getCategoryColor: () => 'text-blue-400', getActiveCategoryColor: () => '',
         applyBulkTags: segna('applyBulkTags'), handleMoveSelectedToTrash: segna('handleMoveSelectedToTrash'),
         __el: (type, props, ...figli) => ({ type, props: props || {}, figli: figli.flat(Infinity).filter(x => x !== null && x !== undefined && x !== false && x !== '') }),

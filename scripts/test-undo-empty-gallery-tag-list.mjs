@@ -22,6 +22,7 @@
       era stato scritto non c'erano piu', e la foto veniva confrontata con il .txt dell'import.
    10) una trigger scritta e poi tolta a galleria vuota lasciava il tag uguale del .txt davanti e con la grafia
       della trigger: tutte le foto erano da salvare.
+   11) ...e con un'altra trigger gia' nel riquadro del passo riprendeva posto e grafia di un passo piu' vecchio.
    Si eseguono i testi VERI di src/App.tsx con il banco di prova scripts/undo-harness.mjs.
    Uso:  node scripts/test-undo-empty-gallery-tag-list.mjs      (esce con codice 1 se qualcosa non torna)
 
@@ -49,6 +50,7 @@
       had been typed were gone, and the photo was checked against the import's .txt.
    10) a trigger typed and then removed with an empty gallery left the equal tag of the .txt in front, spelled
       like the trigger: every photo had to be saved.
+   11) ...and with another trigger already in the step's box it took back the place and spelling of an older step.
    The REAL texts of src/App.tsx run on the scripts/undo-harness.mjs bench.
    Usage:  node scripts/test-undo-empty-gallery-tag-list.mjs      (exits with code 1 if anything is off) */
 
@@ -502,6 +504,40 @@ console.log('\n--- trigger tolta a galleria vuota con una cronologia corta e con
     r.modifica(() => []); await r.attendi();
     r.render().handleGlobalTagsChange([]); await r.attendi();
     dice('T4: esce dal passo dell\'import, resta dove era scritta a mano', [[], ['a:cat'], ['a:cat'], ['a:cat+ohwx'], ['a:ohwx+cat'], []], passiDi(r));
+}
+
+console.log('\n--- lo stesso con un\'altra trigger gia\' nel riquadro, e i tag cambiati e salvati dopo ---');
+{
+    // ITALIANO: `passi` = le modifiche ai tag dopo la trigger ohwx; poi Salva, Ctrl+Z fino alla galleria vuota, sks scritta e
+    //           tolta (o con wlop in mezzo), e tutto rifatto: la foto deve essere quella di prima, gia' salvata.
+    // ENGLISH: `passi` = the tag edits after the trigger ohwx; then Save, Ctrl+Z down to the empty gallery, sks typed and
+    //          removed (or with wlop in between), and everything redone: the photo must be the earlier one, already saved.
+    const giro = async (tags, trigger, passi, aVuoto = [['sks'], []], salva = true) => {
+        const r = creaApp([foto('a', tags)]);
+        r.importa(); await r.attendi();
+        if (trigger.length > 0) { r.render().handleGlobalTagsChange(trigger); await r.attendi(); }
+        for (const f of passi) { r.modifica(prev => prev.map(x => ({ ...x, tags: f(x.tags) }))); await r.attendi(); }
+        if (salva) { r.refs.isUndoRedoAction.current = true; r.modifica(prev => prev.map(x => ({ ...x, originalTags: [...x.tags] }))); await r.attendi(); }
+        const n = r.stato.history.length - 1, prima = passiDi(r);
+        for (let k = 0; k < n; k++) await undo(r);
+        for (const l of aVuoto) { r.render().handleGlobalTagsChange(l); await r.attendi(); }
+        for (let k = 0; k < n; k++) await redo(r);
+        const f = r.stato.images[0];
+        return [f.tags, JSON.stringify(f.tags) === JSON.stringify(f.originalTags), JSON.stringify(passiDi(r)) === JSON.stringify(prima)];
+    };
+    const TXT = ['cat', 'SKS', 'dog'];
+    dice('ohwx nel riquadro, SKS diventata sks e spostata: torna salvata e identica', [['ohwx', 'sks', 'cat', 'dog', 'hat'], true, true],
+        await giro(TXT, ['ohwx'], [() => ['ohwx', 'sks', 'cat', 'dog', 'hat']]));
+    dice('ohwx nel riquadro, SKS tolta e poi riscritta sks: idem', [['ohwx', 'cat', 'dog', 'sks'], true, true],
+        await giro(TXT, ['ohwx'], [l => l.filter(x => x !== 'SKS'), l => [...l, 'sks']]));
+    dice('ohwx nel riquadro, il tag solo spostato: idem', [['ohwx', 'cat', 'dog', 'sks'], true, true],
+        await giro(['cat', 'sks', 'dog'], ['ohwx'], [() => ['ohwx', 'cat', 'dog', 'sks']]));
+    dice('...e senza salvare: torna identica', [['ohwx', 'cat', 'dog', 'sks'], false, true],
+        await giro(TXT, ['ohwx'], [() => ['ohwx', 'cat', 'dog', 'sks']], undefined, false));
+    dice('due trigger a galleria vuota, scritte una alla volta e tolte: idem', [['ohwx', 'cat', 'dog', 'sks'], true, true],
+        await giro(TXT, ['ohwx'], [() => ['ohwx', 'cat', 'dog', 'sks']], [['sks'], ['sks', 'cat'], ['cat'], []]));
+    dice('controllo, senza ohwx: come prima', [['sks', 'cat', 'dog', 'hat'], true, true],
+        await giro(TXT, [], [() => ['sks', 'cat', 'dog', 'hat']]));
 }
 
 console.log('\n--- quello che NON deve cambiare ---');

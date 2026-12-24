@@ -19,6 +19,7 @@ import { creaFineLavoroMcp } from './utils/mcpFineLavoro';
 import { oraContatto } from './utils/oraContatto';
 import { creaEstensioneClaude, NOME_FILE_ESTENSIONE, improntaPonte, ponteDaAggiornare } from './utils/claudeExtension';
 import { scriviFileScelto } from './utils/scriviFileScelto';
+import { unSelettoreAllaVolta } from './utils/selettoreFile';
 import { copiaNegliAppunti, creaRiscontroCopia, statoPulsanteCopia, testoMotivoCopia, type EsitoCopia, type RiscontroCopia } from './utils/riscontroCopia';
 import type { McpStatus, McpRichiesta } from './electron';
 import { getTagCategory, getCategoryColor, getActiveCategoryColor } from './utils/tagCategorization';
@@ -740,12 +741,13 @@ export default function App() {
     }, [t]);
 
     const [isGlobalTagManagerOpen, setIsGlobalTagManagerOpen] = useState(false);
-    // ITALIANO: pannello dei tag del progetto e Statistiche chiudono dallo sfondo solo se la pressione
+    // ITALIANO: pannello dei tag del progetto, Statistiche e aiuto chiudono dallo sfondo solo se la pressione
     //           e' partita dallo sfondo: selezionare il testo di una casella e rilasciare fuori non chiude.
-    // ENGLISH: the project tags panel and Statistics close from the backdrop only if the press started
+    // ENGLISH: the project tags panel, Statistics and the help close from the backdrop only if the press started
     //          there: selecting a field's text and releasing outside does not close them.
     const chiusuraSfondoTag = useChiusuraSfondo(() => setIsGlobalTagManagerOpen(false));
     const chiusuraSfondoStatistiche = useChiusuraSfondo(() => setIsStatsOpen(false));
+    const chiusuraSfondoAiuto = useChiusuraSfondo(() => setAiuto(null));
     // ITALIANO: doppio clic sul pulsante che le apre: il secondo clic non deve richiuderle ne' premere cio' che c'e' sotto.
     // ENGLISH: double click on the button that opens them: the second click must not close them nor press what is beneath.
     const ignoraAperturaTag = useIgnoraClicDiApertura(isGlobalTagManagerOpen);
@@ -1105,7 +1107,9 @@ export default function App() {
     //           riscrive il tag uguale, e il ricordo del disco di quel momento (vedi handleGlobalTagsChange). WeakMap come sopra.
     // ENGLISH: the tags a history photo had before a trigger typed with an empty gallery, which moves and respells the
     //          equal tag, and the record of the disk at that moment (see handleGlobalTagsChange). A WeakMap as above.
-    const tagPrimaDellaTriggerRef = useRef<WeakMap<object, { tags: string[]; disco: unknown }>>(new WeakMap());
+    // ITALIANO: `parole` = le trigger scritte a galleria vuota da quando c'e' il ricordo.
+    // ENGLISH: `parole` = the triggers typed with an empty gallery since the record exists.
+    const tagPrimaDellaTriggerRef = useRef<WeakMap<object, { tags: string[]; disco: unknown; parole: string[] }>>(new WeakMap());
     useEffect(() => {
         images.forEach((foto: any) => discoNotoRef.current.set(foto.id, foto.originalTags));
     }, [images]);
@@ -2650,11 +2654,11 @@ export default function App() {
         try {
             const contenuto = await creaEstensioneClaude(appVersion, indirizzoMcp);
             if ('showSaveFilePicker' in window) {
-                const handle = await (window as any).showSaveFilePicker({
+                const handle = await unSelettoreAllaVolta<any>(() => (window as any).showSaveFilePicker({
                     id: 'itm-claude-extension',
                     suggestedName: NOME_FILE_ESTENSIONE,
                     types: [{ description: 'Claude', accept: { 'application/zip': ['.mcpb'] } }],
-                });
+                }));
                 const guasto = await scriviFileScelto(handle, contenuto);
                 if (guasto) throw guasto.errore;
             } else {
@@ -4017,7 +4021,12 @@ export default function App() {
                 //           Ctrl+Z solo sulla gemella: Salva rifiutava tutte e due. Gli altri tag non si toccano. Senza gemella
                 //           nel passo valgono le regole delle altre foto; `ridate` = i tag da ridare (a schermo nessuno: li'
                 //           comanda il file). Una trigger che il riquadro del passo ha manca solo se il Salva l'aveva tolta dal
-                //           file e poi e' stata riscritta: torna, se la foto l'aveva allo svuotamento.
+                //           file e poi e' stata riscritta: torna, se la foto l'aveva allo svuotamento. Se invece la foto la ha,
+                //           ma scritta diversa o non davanti (il .txt aveva gia' «cat, SKS»), e la gemella la ha davanti, ci va
+                //           anche la sua (`testa`): restava da salvare, e il Salva metteva la trigger in fondo al file.
+                //           `contate` = le parole uscite con la trigger che in quel passo contano come della foto (di solito
+                //           quelle da ridare): negli altri passi, se la gemella non le ha, escono anche da lei. Una trigger
+                //           gia' nel .txt e poi cambiata restava sulla foto tornata dopo due Ctrl+Z e due Ctrl+Shift+Z.
                 // ENGLISH: a photo taken from the shared .txt (dalDisco) has the tags Save wrote after the emptying, and the file
                 //          does not say whether a trigger is there because it was in the box at that moment or because the
                 //          user typed it by hand. The twin using the same .txt says so, in every step: for a tag that has been
@@ -4029,7 +4038,12 @@ export default function App() {
                 //          tags are not touched. With no twin in the step the rules of the other photos apply; `ridate` = the
                 //          tags to give back (none on screen: there the file rules). A trigger the step's box has is missing
                 //          only if Save had taken it out of the file and it was typed again: it comes back, if the photo had
-                //          it at the emptying.
+                //          it at the emptying. If instead the photo has it, but spelled differently or not in front (the .txt
+                //          already had "cat, SKS"), and the twin has it in front, the photo's goes there too (`testa`): it stayed
+                //          unsaved, and Save put the trigger at the end of the file. `contate` = the words gone with the trigger
+                //          that count as the photo's in that step (usually the ones to give back): in the other steps, if the
+                //          twin does not have them, they leave the photo too. A trigger already in the .txt and then changed
+                //          stayed on the returned photo after two Ctrl+Z and two Ctrl+Shift+Z.
                 // ITALIANO: `messiDaFuori` = i tag che nel .txt condiviso ha messo un altro programma: stanno nel file ma nel
                 //           ricordo del disco di nessuna foto che lo usa. Anche se sono stati una trigger, la gemella non ne sa
                 //           niente: seguendo lei la foto tornata li perdeva, risultava da salvare, e il Salva dopo li cancellava
@@ -4060,8 +4074,9 @@ export default function App() {
                     });
                 }
                 const stateTrigger = uniqueTagsIgnoringCase([...tutteUscite, ...triggerDelleFoto, ...triggerHistoryRef.current.flat(), ...triggerVisteRef.current]);
-                const comeLaGemella = (foto: any[], riquadro: string[], tolte: string[], ridate: string[], passo: any[]) => {
+                const comeLaGemella = (foto: any[], riquadro: string[], tolte: string[], ridate: string[], passo: any[], contate: string[] = ridate) => {
                     if (dalDisco.size === 0) return foto;
+                    const davanti = (i: any, x: string) => i.tags.includes(x) && i.tags.slice(0, i.tags.indexOf(x)).every((y: string) => hasTagIgnoringCase(riquadro, y));
                     const gemelle = new Map<string, any[]>();
                     passo.forEach((i: any) => {
                         const k = uscite.has(i.id) ? undefined : txtDi.get(i.id);
@@ -4071,7 +4086,10 @@ export default function App() {
                         if (!dalDisco.has(f.id)) return f;
                         const sue = gemelle.get(txtDi.get(f.id) || '');
                         if (!sue) return ridai([f], riquadro, ridate, true)[0];
-                        const allora = [...tornate[k].img.tags, ...(uscite.get(f.id) || [])];
+                        const allora = [...tornate[k].img.tags, ...(uscite.get(f.id) || []).filter(x => hasTagIgnoringCase(contate, x))];
+                        const sueTrigger = riquadro.filter(x => hasTagIgnoringCase(f.tags, x) && !hasTagIgnoringCase(messiDaFuori.get(f.id) || [], x)
+                            && (davanti(f, x) || sue.some((i: any) => davanti(i, x))));
+                        const testa = sueTrigger.every(x => davanti(f, x)) ? [] : sueTrigger;
                         const rimesse = riquadro.filter(x => !hasTagIgnoringCase(f.tags, x) && hasTagIgnoringCase(tornate[k].img.tags, x));
                         const tags = stateTrigger.filter(x => !hasTagIgnoringCase(riquadro, x) || hasTagIgnoringCase(rimesse, x)).reduce((elenco: string[], x) => {
                             const lei = sue.find((i: any) => hasTagIgnoringCase(i.tags, x));
@@ -4083,7 +4101,7 @@ export default function App() {
                                 && (hasTagIgnoringCase(tolte, x) || !hasTagIgnoringCase(allora, x))) return elenco;
                             const posto = senza.reduce((n, y, j) => (hasTagIgnoringCase(lei.tags.slice(0, qui), y) ? j + 1 : n), 0);
                             return [...senza.slice(0, posto), lei.tags[qui], ...senza.slice(posto)];
-                        }, f.tags);
+                        }, [...testa, ...f.tags.filter((y: string) => !hasTagIgnoringCase(testa, y))]);
                         if (tags.length === f.tags.length && tags.every((x, j) => x === f.tags[j])) return f;
                         const copia = portaSegno(f, { ...f, tags }, tagDelleTriggerRef.current);
                         const segno = tagDelleTriggerRef.current.get(tornate[k].img) || [];
@@ -4094,7 +4112,7 @@ export default function App() {
                 };
                 const tolteAdesso = tolteDaUnPasso(passiAdesso, indice, triggerAdesso);
                 const ridateAdesso = nonAncoraTolte(passiAdesso, indice, triggerAdesso);
-                const rientrate = comeLaGemella(ridai(conRiquadro(triggerAdesso, tolteAdesso), triggerAdesso, ridateAdesso), triggerAdesso, tolteAdesso, [], imagesRef.current);
+                const rientrate = comeLaGemella(ridai(conRiquadro(triggerAdesso, tolteAdesso), triggerAdesso, ridateAdesso), triggerAdesso, tolteAdesso, [], imagesRef.current, ridateAdesso);
                 // ITALIANO: il .txt condiviso riscritto dal Salva dell'altra foto contiene gia' le trigger di ADESSO, non
                 //           quelle dello svuotamento. Partendo da quelle, il passo con il riquadro di allora lasciava la
                 //           foto com'era: Ctrl+Z toglieva ohwx dal riquadro e da a.jpg ma non da a.png. Per gli altri
@@ -5636,11 +5654,17 @@ export default function App() {
     //           dell'importazione. La finestra di registrazione del processo principale
     //           (beginFolderPick) e' gia' aperta da chi chiama, e si chiude qui con
     //           takePickedFolderPath. Un errore di lettura sale a chi chiama, che lo dice all'utente.
+    //           `trascinata`: una cartella che sta in quella temporanea non si importa (vedi handleDroppedFiles).
+    //           Un programma di archiviazione ne consegna una intera e poi la cancella, con i .txt salvati li'.
+    //           Con «Carica Cartella» si apre: l'ha scelta l'utente.
     // ENGLISH: reads the folder the user gave the app, picked with "Load Folder" or dropped on the
     //          window (apriCartellaTrascinata), and opens the import summary. The main process's
     //          recording window (beginFolderPick) is already open from the caller, and is closed
     //          here with takePickedFolderPath. A read error goes up to the caller, which tells the user.
-    const importaCartellaScelta = async (handle: any, api: any) => {
+    //          `trascinata` (dropped): a folder inside the temporary one is not imported (see handleDroppedFiles).
+    //          An archive program hands over a whole one and then deletes it, with the .txt files saved there.
+    //          With "Load Folder" it opens: the user picked it.
+    const importaCartellaScelta = async (handle: any, api: any, trascinata = false) => {
         const svuotamentiAllInizio = svuotamentiRef.current;
         const salvatiAllInizio = salvaTxtRef.current.finiti;
         // ITALIANO: immagini e .txt con la sottocartella di ciascuno; le voci illeggibili si
@@ -5717,6 +5741,11 @@ export default function App() {
                 const sub = rel.split('/').slice(1).join(sep);
                 pathOf.set(f, (sub ? base + sep + sub : base) + sep + f.name);
             }
+        }
+        if (trascinata && pathOf.size > 0 && typeof api?.isInTempFolder === 'function') {
+            let temporanea = false;
+            try { temporanea = (await api.isInTempFolder(imgFiles.map(f => pathOf.get(f)))) === true; } catch (_) { /* come prima / as before */ }
+            if (temporanea) { showNotification(t.dropFromTemp, 'error'); return; }
         }
 
         // ITALIANO: la sottocartella di ogni foto senza il nome della radice ("" alla radice):
@@ -5986,7 +6015,7 @@ export default function App() {
                 return;
             }
             try {
-                await importaCartellaScelta(handle, api);
+                await importaCartellaScelta(handle, api, true);
             } catch (err) {
                 try { await api?.takePickedFolderPath?.([]); } catch (_) { /* ignore */ }
                 console.error('[Import] Cartella trascinata non leggibile / dropped folder unreadable:', err);
@@ -6351,14 +6380,14 @@ export default function App() {
 
         if ('showSaveFilePicker' in window) {
             try {
-                const handle = await (window as any).showSaveFilePicker({
+                const handle = await unSelettoreAllaVolta<any>(() => (window as any).showSaveFilePicker({
                     id: 'itm-tags-export',
                     suggestedName: 'project-tags.json',
                     types: [
                         { description: t.exportFmtJson, accept: { 'application/json': ['.json'] } },
                         { description: t.exportFmtTxt, accept: { 'text/plain': ['.txt'] } },
                     ],
-                });
+                }));
                 const isTxt = String(handle.name || '').toLowerCase().endsWith('.txt');
                 const guasto = await scriviFileScelto(handle, isTxt ? txtContent() : jsonContent());
                 if (guasto) throw guasto.errore;
@@ -8919,21 +8948,28 @@ export default function App() {
             //           riprende la grafia e il posto di prima (tagPrimaDellaTriggerRef); gli altri tag tengono il loro ordine.
             //           Una foto modificata nel frattempo e' un oggetto nuovo: vale il ricordo del passo prima (`ricordi`).
             //           Se intanto il .txt e' stato riscritto con la trigger davanti, il tag resta com'e' sul disco.
+            //           Il ricordo vale finche' nel riquadro del passo c'e' ancora una delle sue `parole`; se no si rifa' con i
+            //           tag di adesso. Guardare solo se il riquadro era vuoto non bastava: con un'altra trigger gia' li' la foto
+            //           riprendeva posto e grafia di un passo piu' vecchio, da salvare.
             // ENGLISH: the tag the photo already had stays once the trigger is removed, but the trigger had put it in front
             //          with its own spelling: with "cat, SKS, dog" in the .txt it came back "sks, cat, dog" and every photo had
             //          to be saved. Now it takes back its earlier spelling and place (tagPrimaDellaTriggerRef); the other tags
             //          keep their order. A photo edited meanwhile is a new object: the record of the step before holds
             //          (`ricordi`). If meanwhile the .txt was rewritten with the trigger in front, the tag stays as on disk.
+            //          The record holds while the step's box still has one of its `parole`; otherwise it is made again with
+            //          the current tags. Checking only for an empty box was not enough: with another trigger already there the
+            //          photo took back the place and spelling of an older step, unsaved.
             const primaDellaTrigger = tagPrimaDellaTriggerRef.current;
-            const ricordi = new Map<string, { tags: string[]; disco: unknown }>();
+            const ricordi = new Map<string, { tags: string[]; disco: unknown; parole: string[] }>();
             return prev.map((passo, i) => {
                 const trigger = triggerPassi[i] || newGlobalTags;
                 const riquadroPrima = triggerPrima[i] || triggerAdesso;
                 return passo.map(img => {
                     const disco = discoNotoRef.current.get(img.id);
                     let ricordo = primaDellaTrigger.get(img) || ricordi.get(img.id);
-                    if (added.length > 0 && (!ricordo || riquadroPrima.length === 0)) {
-                        ricordo = { tags: img.tags, disco };
+                    if (added.length > 0) {
+                        const vive = ricordo ? ricordo.parole.filter(x => hasTagIgnoringCase(riquadroPrima, x)) : [];
+                        ricordo = ricordo && vive.length > 0 ? { ...ricordo, parole: [...vive, ...added] } : { tags: img.tags, disco, parole: added };
                         primaDellaTrigger.set(img, ricordo);
                     }
                     if (ricordo) ricordi.set(img.id, ricordo);
@@ -9353,13 +9389,15 @@ export default function App() {
                           Si chiude con Chiudi, con Esc o cliccando fuori; il pannello resta aperto.
                 ENGLISH: the window with the explanation of a Settings section ("?" button). It closes
                          with Close, Esc or a click outside; the panel stays open.
-                ITALIANO: il clic fuori non deve arrivare all'ascolto sul documento: React smonta la finestra
-                          prima che l'ascolto la veda, e chiuderebbe anche Impostazioni e la finestrella MCP.
-                ENGLISH: the click outside must not reach the document listener: React unmounts the window
-                         before the listener sees it, and it would close Settings and the MCP window too. */}
+                ITALIANO: il clic fuori chiude al rilascio (useChiusuraSfondo), non alla pressione: l'ascolto sul
+                          documento guarda la pressione, e deve trovare la finestra ancora montata, se no chiuderebbe
+                          anche Impostazioni e la finestrella MCP.
+                ENGLISH: the click outside closes on release (useChiusuraSfondo), not on press: the document listener
+                         looks at the press, and must find the window still mounted, or it would close Settings and
+                         the MCP window too. */}
             {aiuto && (
                 <div ref={aiutoRef} role="dialog" aria-modal="true" aria-labelledby="aiuto-titolo"
-                    onMouseDown={(e) => { if (e.target === e.currentTarget) { e.stopPropagation(); setAiuto(null); } }}
+                    {...chiusuraSfondoAiuto}
                     className={`fixed inset-0 z-[450] flex items-center justify-center p-4 md:p-6 ${isDarkMode ? 'bg-black/70' : 'bg-gray-900/40'} backdrop-blur-sm animate-in fade-in`}>
                     <div className={`w-full max-w-lg max-h-[85vh] flex flex-col rounded-2xl shadow-2xl border overflow-hidden ${isDarkMode ? 'bg-gray-900 border-gray-700 text-gray-200' : 'bg-white border-gray-200 text-gray-800'}`}>
                         <div className={`flex items-center justify-between gap-3 px-5 py-3 border-b ${isDarkMode ? 'border-gray-800' : 'border-gray-100'}`}>
@@ -9407,7 +9445,7 @@ export default function App() {
                                 {trashedImages.length > 0 && (
                                     <>
                                         <button
-                                            onClick={handleRestoreAll}
+                                            onClick={() => { fermaClicDiSeguito(); handleRestoreAll(); }}
                                             disabled={isEmptyingTrash || ripristinoInCorso}
                                             className={`flex items-center gap-2 px-4 py-2 ${isDarkMode ? 'bg-gray-800 hover:bg-gray-700 text-gray-200 border-gray-700' : 'bg-white hover:bg-gray-50 text-gray-700 border-gray-200'} border rounded-xl font-medium transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed`}
                                         >
@@ -10398,7 +10436,7 @@ export default function App() {
                                 <div className="flex justify-between items-center gap-3 shrink-0"><div className="flex items-center gap-3 min-w-0"><div className={`p-1.5 rounded-lg ${isDarkMode ? 'bg-indigo-900/50 text-indigo-400' : 'bg-indigo-100 text-indigo-600'}`}><Grid3X3 size={18} /></div><div><h3 className={`text-sm font-bold leading-tight ${isDarkMode ? 'text-gray-200' : 'text-gray-800'}`}>{t.bulkPanelTitle.replace('{n}', String(selectedForBulk.length))}</h3></div></div><div className="flex items-center gap-2 shrink-0">
                                     {/* ITALIANO: ridotto, il pulsante dice a parole cosa fa e quanti tag aspettano Conferma. */}
                                     {/* ENGLISH: when reduced, the button says in words what it does and how many tags await Confirm. */}
-                                    <button onClick={() => setBulkPanelRidotto(prev => !prev)} title={bulkPanelRidotto ? t.bulkPanelOpen : t.bulkPanelReduce} aria-label={bulkPanelRidotto ? t.bulkPanelOpen : t.bulkPanelReduce} aria-expanded={!bulkPanelRidotto} className={`rounded-full border transition-all shadow-sm shrink-0 flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${bulkPanelRidotto ? 'px-3 py-1 bg-indigo-600 border-indigo-600 hover:bg-indigo-500 text-white' : `p-1.5 hover:bg-indigo-500 hover:border-indigo-500 hover:text-white ${isDarkMode ? 'border-gray-600 text-gray-400' : 'border-gray-300 text-gray-500'}`}`}>
+                                    <button onClick={() => { fermaClicDiSeguito(); setBulkPanelRidotto(prev => !prev); }} title={bulkPanelRidotto ? t.bulkPanelOpen : t.bulkPanelReduce} aria-label={bulkPanelRidotto ? t.bulkPanelOpen : t.bulkPanelReduce} aria-expanded={!bulkPanelRidotto} className={`rounded-full border transition-all shadow-sm shrink-0 flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${bulkPanelRidotto ? 'px-3 py-1 bg-indigo-600 border-indigo-600 hover:bg-indigo-500 text-white' : `p-1.5 hover:bg-indigo-500 hover:border-indigo-500 hover:text-white ${isDarkMode ? 'border-gray-600 text-gray-400' : 'border-gray-300 text-gray-500'}`}`}>
                                         {bulkPanelRidotto ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                                         {bulkPanelRidotto && <span>{t.bulkPanelOpen}</span>}
                                         {bulkPanelRidotto && stagedBulkTags.length > 0 && <span className="flex items-center gap-0.5"><Check size={12} strokeWidth={3} />{stagedBulkTags.length}</span>}
