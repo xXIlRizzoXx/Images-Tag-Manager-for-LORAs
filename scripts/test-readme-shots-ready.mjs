@@ -1,12 +1,12 @@
 /*
- * ITALIANO: prima di quattro scatti (06 statistiche, 12 tag del progetto, 13 foto intere, 15 trigger)
+ * ITALIANO: prima di cinque scatti (06 statistiche, 12 tag del progetto, 13 foto intere, 15 trigger, 20 Claude)
  *   scripts/make-readme-shots.mjs deve controllare che la schermata promessa ci sia davvero, e fermarsi
  *   con un errore se non c'e'. Prima il risultato dei clic si ignorava: nel README erano finiti le
  *   statistiche con i grafici vuoti, i "tag del progetto" senza il pannello, "Original" con acceso
  *   "Square" e la terza trigger non confermata. Qui si esegue il codice vero (i controlli della pagina
  *   con un documento finto, e shot() con una finestra finta): non si avvia niente. Il contenuto delle
  *   immagini non lo giudica nessuna prova: vanno guardate.
- * ENGLISH: before four shots (06 statistics, 12 project tags, 13 whole photos, 15 trigger words)
+ * ENGLISH: before five shots (06 statistics, 12 project tags, 13 whole photos, 15 trigger words, 20 Claude)
  *   scripts/make-readme-shots.mjs must check that the promised screen is really there, and stop with an
  *   error when it is not. The result of the clicks used to be ignored: the README ended up with empty
  *   charts in the statistics, "project tags" without the panel, "Original" with "Square" lit and the
@@ -49,7 +49,7 @@ async function scatta(name, rispostePagina, only = []) {
     try { await f(name); } catch (e) { errore = e.message; }
     return { diario, errore };
 }
-for (const nome of ['06-statistics', '12-project-tags', '13-original-view', '15-trigger-words']) {
+for (const nome of ['06-statistics', '12-project-tags', '13-original-view', '15-trigger-words', '20-claude-desktop']) {
     dice(`lo script fa lo scatto ${nome}`, src.includes(`await shot('${nome}')`));
     const rotta = await scatta(nome, ['manca il pannello']);
     dice(`${nome}: se la schermata non e' pronta si ferma con un errore che dice cosa manca`,
@@ -82,7 +82,7 @@ const el = ({ testo = '', w = 100, h = 20, x = 0, scala = 1, opacita = 1, sfondo
     getAttribute: () => null,
     getBoundingClientRect: () => ({ left: x, right: x + w * scala, top: 0, bottom: h * scala, width: w * scala, height: h * scala }),
     querySelectorAll: (s) => trova[s] || [], querySelector: (s) => (trova[s] || [])[0] || null,
-    closest: (s) => vicino[s] || null,
+    closest: (s) => vicino[s] || null, contains(e) { return e === this; }, elementFromPoint: () => (trova.inCima || [])[0] || null,
     get firstElementChild() { return (trova.primo || [])[0] || null; },
 });
 const manca = (scatto, pagina) => {
@@ -148,6 +148,15 @@ rotta('la terza persa', '15-trigger-words', trigger({ nel: TRE.slice(0, 2) }));
 rotta('una foto senza la terza', '15-trigger-words', trigger({ su: TRE.slice(0, 2) }));
 rotta('la pillola a meta\' dell\'ingrandimento', '15-trigger-words', trigger({ dati: { scala: 0.3 } }));
 rotta('la galleria vuota', '15-trigger-words', { ...trigger(), 'div.grid > div': [] });
+
+// 20. la guida aperta e niente davanti, e una finestra nuova dopo lo scatto 19 (che lascia tag non salvati)
+// the guide open with nothing in front, and a new window after shot 19 (which leaves unsaved tags)
+const salva = el(), guida = (inCima) => ({ '[data-mcp-salva-estensione]': [salva], inCima: [inCima] });
+buona('la guida aperta', '20-claude-desktop', guida(salva));
+rotta('la guida non aperta', '20-claude-desktop', {});
+rotta('la guida coperta da "Close the program?"', '20-claude-desktop', guida(el()));
+dice('20-claude-desktop: parte da una finestra nuova', /if \(vuole\('20'\)\) \{\n(\s*\/\/.*\n)*\s*await apriFinestra\(true\);\n\s*await daCapo\(\);/.test(src));
+dice('il pulsante cercato esiste nel programma', /data-mcp-salva-estensione/.test(app));
 
 // ---------------------------------------------------------------- i nomi cercati sono quelli del programma / the names looked for are the program's own
 const en = testi.slice(testi.search(/^ {4}en: \{/m), testi.search(/^ {4}fr: \{/m));

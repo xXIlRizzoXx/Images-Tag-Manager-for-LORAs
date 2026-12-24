@@ -447,6 +447,13 @@ window.__shot = {
             }
             return '';
         },
+        '20-claude-desktop'() {
+            const b = document.querySelector('[data-mcp-salva-estensione]');
+            if (!b || !window.__shot.dipinto(b)) return 'la guida di Claude Desktop non e aperta';
+            const r = b.getBoundingClientRect();
+            const sopra = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return sopra && b.contains(sopra) ? '' : 'la guida di Claude Desktop e coperta da un altra finestra';
+        },
     },
 };
 true`;
@@ -850,6 +857,11 @@ async function main() {
         //     Settings. The guide shows neither the address nor the token; the address in the panel
         //     behind is blurred by shot() anyway.
         if (vuole('20')) {
+            // ITALIANO: finestra nuova: lo scatto 19 lascia tag non salvati, e ricaricando quella pagina uscirebbe
+            //   "Close the program?" sopra la guida.
+            // ENGLISH: a new window: shot 19 leaves unsaved tags, and reloading that page would show
+            //   "Close the program?" over the guide.
+            await apriFinestra(true);
             await daCapo();
             await run(`window.__shot.click('Settings')`);
             await sleep(1600);
