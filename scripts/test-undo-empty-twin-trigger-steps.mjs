@@ -303,7 +303,65 @@ console.log('\n--- ohwx gia\' nel .txt, cambiata in sks, Salva, due Ctrl+Z, «An
     dice('a.jpg chiusa prima di annullare: a.png torna come il file', [[], ['cat']], a.vista().slice(0, 2));
 }
 
+console.log('\n--- una parola che era la trigger, riscritta o tolta A MANO su a.jpg e salvata, poi «Annulla lo svuotamento» ---');
+{
+    const aMano = (a, f) => a.tag('jpg', f), SKS = l => [...l, 'sks'], pari = (a) => [a.vista(), a.foto('png').originalTags];
+    for (const [txt, primaSalva] of [[['cat', 'sks', 'dog'], false], [['cat', 'dog'], true]]) {
+        const a = await nuova(txt);
+        await a.riquadro(['sks']); if (primaSalva) await a.salva(); await a.riquadro([]);
+        await a.svuota(); await aMano(a, SKS); await a.salva(); await a.annulla();
+        dice(`${txt}, sks scritta e tolta come trigger, poi a mano su a.jpg: a.png la riprende, salvata`, [uguali([], ['cat', 'dog', 'sks']), ['cat', 'dog', 'sks']], pari(a));
+        await a.indietro();
+        dice('...Ctrl+Z: via da tutte e due', uguali([], ['cat', 'dog']), a.vista());
+        await a.avanti();
+        dice('...Ctrl+Shift+Z: di nuovo su tutte e due', uguali([], ['cat', 'dog', 'sks']), a.vista());
+    }
+    for (const [txt, primaSalva] of [[['cat', 'dog'], false], [['cat', 'dog'], true], [['cat', 'sks', 'dog'], false]]) {
+        const a = await nuova(txt);
+        await a.riquadro(['sks']); if (primaSalva) await a.salva(); await a.svuota(); await a.riquadro([]);
+        await aMano(a, SKS); await a.salva(); await a.annulla();
+        const ultimo = a.vista();
+        await a.indietro();
+        dice(`${txt}, svuotata con sks nel riquadro${primaSalva ? ' e salvata' : ''}, un Ctrl+Z: nessuna delle due la ha`, uguali([], ['cat', 'dog']), a.vista());
+        await a.indietro();
+        dice('...due: come trigger su tutte e due', uguali(['sks'], ['sks', 'cat', 'dog']), a.vista());
+        await a.avanti(); await a.avanti();
+        dice('...due Ctrl+Shift+Z: a mano su tutte e due', [uguali([], ['cat', 'dog', 'sks']), ultimo], [a.vista(), ultimo]);
+    }
+    // ITALIANO: `dove` = quando si scrive la trigger rispetto allo svuotamento; ohwx resta nel riquadro ma va via da a.jpg.
+    // ENGLISH: `dove` = when the trigger is typed with respect to the emptying; ohwx stays in the box but leaves a.jpg.
+    for (const [nome, txt, dove, salva, resta] of [['salvata', ['cat'], 'dopo', true, ['cat']], ['salvata, con dog aggiunto', ['cat'], 'dopo', true, ['cat', 'dog']],
+        ['mai salvata', ['cat'], 'dopo', false, ['cat']], ['gia\' nel .txt', ['ohwx', 'cat'], 'dopo', false, ['cat']], ['scritta prima dello svuotamento e salvata dopo', ['cat'], 'prima', true, ['cat']]]) {
+        const a = await nuova(txt);
+        if (dove === 'prima') await a.riquadro(['ohwx']);
+        await a.svuota(); if (dove === 'dopo') await a.riquadro(['ohwx']);
+        if (salva) await a.salva();
+        await aMano(a, () => resta); await a.salva(); await a.annulla();
+        dice(`trigger ${nome}, tolta a mano da a.jpg: a.png non la riceve, salvata`, [uguali(['ohwx'], resta), resta], pari(a));
+        await a.indietro();
+        dice('...Ctrl+Z: ohwx su tutte e due', [['ohwx'], true, true], [a.vista()[0], a.foto('png').tags[0] === 'ohwx', a.foto('jpg').tags[0] === 'ohwx']);
+    }
+}
+
 console.log('\n--- quello che NON deve cambiare ---');
+{
+    const a = await nuova(['cat', 'sks', 'dog']);
+    await a.tag('png', l => l.filter(x => x !== 'sks')); await a.svuota(); await a.tag('jpg', l => [...l, 'red']); await a.salva(); await a.annulla();
+    dice('sks tolta a mano da a.png, senza trigger: resta tolta', ['cat', 'dog', 'red'], a.foto('png').tags);
+}
+{
+    const a = await nuova(['cat', 'sks', 'dog']);
+    await a.riquadro(['sks']); await a.tag('png', l => l.filter(x => x !== 'sks')); await a.riquadro([]);
+    await a.svuota(); await a.tag('jpg', l => [...l, 'sks']); await a.salva(); await a.annulla();
+    dice('sks tolta a mano da a.png quando era la trigger: resta tolta', ['cat', 'dog'], a.foto('png').tags);
+}
+{
+    // ITALIANO: senza un'altra foto con lo stesso .txt valgono sempre le trigger del riquadro.
+    // ENGLISH: with no other photo using the same .txt the box's triggers always hold.
+    const a = await nuova(['cat'], undefined, true);
+    await a.svuota(); await a.chiudi('jpg'); await a.riquadro(['ohwx']); await a.annulla();
+    dice('trigger nuova, a.jpg chiusa: a.png la riceve', [['ohwx'], ['ohwx', 'cat']], a.vista().slice(0, 2));
+}
 {
     const a = await nuova();
     await a.svuota(); await a.tag('jpg', () => ['cat', 'dog']); await a.salva(); await a.riquadro(['ohwx']); await a.annulla();

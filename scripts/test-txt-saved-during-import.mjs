@@ -73,7 +73,7 @@ const scena = async ({ disco, foto, aperte = [], sciolte = false, trigger = [] }
     s.avvisi = [];
     const render = () => {
         const r = app.refs, amb = { images: app.images, imagesRef: r.imagesRef, importInCorsoRef: r.importInCorsoRef, globalTriggers: trigger, globalTriggersRef: { current: trigger }, t, window: app.finestra, document: {}, URL, Blob, console: { log: nulla, warn: nulla, error: nulla },
-            cronologiaRef: { current: { passi: [app.images] } }, discoNotoRef: { current: new Map() }, tagDelleTriggerRef: r.tagDelleTriggerRef, isUndoRedoAction: r.isUndoRedoAction,
+            cronologiaRef: { current: { passi: [app.images], indice: 0 } }, triggerHistoryRef: { current: [trigger] }, discoNotoRef: { current: new Map() }, tagDelleTriggerRef: r.tagDelleTriggerRef, isUndoRedoAction: r.isUndoRedoAction,
             ...H, ...S, ...P, TXT_MAX_BYTES: 1 << 20, setHistory: nulla, salvaTxtRef: { current: { attivo: false, finiti: 0 } }, salvataggioSingoloInCorso: () => false,
             setImages: (f) => { r.isUndoRedoAction.current = false; app.images = f(app.images); r.imagesRef.current = app.images; }, setIsSaving: nulla, setImportProgress: nulla, showNotification: (x) => s.avvisi.push(x), soundManager: { chime: nulla }, avvisoSalvataggioRef: { current: '' },
             salvataggioInCartellaRef: { current: { attivo: false, chiudi: null } }, chiusuraInScritturaRef: { current: false }, domandaSovrascritturaRef: { current: null }, confirmDialogRef: { current: { isOpen: false } }, setConfirmDialog: (x) => { s.avvisi.push('DOMANDA ' + x.message); } };

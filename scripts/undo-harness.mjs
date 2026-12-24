@@ -263,7 +263,7 @@ const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedF
     //           parseSidecarText serve all'editor dei file di tag per le foto senza cartella.
     // ENGLISH: for the photos out of the gallery: the steps at the last redraw and the two rules of historyUtils.
     //          parseSidecarText serves the tag file editor for the photos with no folder.
-    'cronologiaRef', 'fotoNeiPassi', 'seguiTxtNeiPassi', 'parseSidecarText',
+    'cronologiaRef', 'usciteConLaTrigger', 'fotoNeiPassi', 'seguiTxtNeiPassi', 'parseSidecarText',
     // ITALIANO: i .txt che un salvataggio singolo sta scrivendo.  ENGLISH: the .txt files a single save is writing.
     'scrittureSingoleRef',
     // ITALIANO: le trigger entrate nel riquadro fino a ogni passo (vedi App.tsx).
@@ -412,7 +412,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         refs.chiusuraFinestraRef, C.hasTagIgnoringCase,
         H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef, refs.tagPrimaDellaTriggerRef, H.segnaPassoNuovo, H.portaSegno,
         refs.attesaDisegnoRef, imposta('giroDisegno'), refs.passoElencoChiestoRef,
-        refs.cronologiaRef, H.fotoNeiPassi, H.seguiTxtNeiPassi, S.parseSidecarText, refs.scrittureSingoleRef, refs.triggerEntrateRef));
+        refs.cronologiaRef, H.usciteConLaTrigger || (() => new Map()), H.fotoNeiPassi, H.seguiTxtNeiPassi, S.parseSidecarText, refs.scrittureSingoleRef, refs.triggerEntrateRef));
     // ITALIANO: il montaggio (galleria vuota), poi l'import.
     // ENGLISH: the mount (empty gallery), then the import.
     render().effettoCronologia();

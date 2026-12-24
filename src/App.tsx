@@ -46,13 +46,13 @@ import { Lightbox } from './components/Lightbox';
 import { TagSuggestionsPanel } from './components/TagSuggestionsPanel';
 import { sanitizeFileName, buildTagFileName, sidecarTagFileName } from './utils/pathUtils';
 import { makeFolderKeyer, cartellaImmagine, cartellaTesto, fileDaSidecar, leggiTestoSidecar, parseSidecarText, tagDiImport, tagDopoEditor, pulisciTagProgetto, txtNonLettoInVigore, txtCambiatoSulDisco, testoTxtSulDisco } from './utils/sidecarTags';
-import { BACKUP_KEY_SEP, folderSignature, backupDellImport, recuperoDellImport, tagDaRipristinare, recuperataConLeTrigger, ripresiSuFotoAperta, senzaSorgenteDellImport, type FotoChiusa } from './utils/tagBackup';
+import { BACKUP_KEY_SEP, folderSignature, backupDellImport, recuperoDellImport, tagDaRipristinare, recuperataConLeTrigger, ripresiSuFotoAperta, voceInSospeso, senzaSorgenteDellImport, type FotoChiusa } from './utils/tagBackup';
 import { modificheNonSalvate, fotoDaSalvare, scriviBackupSubito, backupDopoChiusura } from './utils/closeGuard';
 import { isLetterShortcut, isTextEditingWithText } from './utils/shortcuts';
 import { qualityWarningText } from './utils/imageQuality';
 import { useChiusuraSfondo, useIgnoraClicDiApertura, fermaClicDiSeguito } from './utils/backdropClose';
 import { avvisoImport } from './utils/importNotice';
-import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger, segnaPassoNuovo, portaSegno, conRiquadroTrigger, triggerTolteNeiPassi, fotoNeiPassi, seguiTxtNeiPassi, type TxtSeguito } from './utils/historyUtils';
+import { purgeIdsFromHistory, addPhotosToHistory, withLiveOriginalTags, nearestDifferentStep, segnaTagDelleTrigger, segnaPassoNuovo, portaSegno, conRiquadroTrigger, triggerTolteNeiPassi, usciteConLaTrigger, fotoNeiPassi, seguiTxtNeiPassi, type TxtSeguito } from './utils/historyUtils';
 import { hasTagIgnoringCase, uniqueTagsIgnoringCase, countNewTagsIgnoringCase, hasTagsBeyondTriggers, splitTagInput, incollaElencoTag, rilasciaElencoTag, perCercare } from './utils/tagCase';
 import { scriviZip, ERRORE_LETTURA_ZIP, type VoceZip } from './utils/zipWriter';
 import { scanDirectoryHandle, fileDiMac } from './utils/folderScan';
@@ -1935,6 +1935,15 @@ export default function App() {
     // ITALIANO: lo stato `aiuto` e' dichiarato piu' in alto, prima del gestore di Ctrl+Z che lo legge.
     // ENGLISH: the `aiuto` state is declared further up, before the Ctrl+Z handler that reads it.
     const aiutoRef = useRef<HTMLDivElement>(null);
+    // ITALIANO: come per Statistiche e tag del progetto (vedi ignoraAperturaTag): il secondo clic di un doppio clic su «?»,
+    //           sulla guida di Claude Desktop o sull'interruttore del server MCP cadeva sullo sfondo e richiudeva la
+    //           spiegazione, e quella del server MCP si apre da sola una volta soltanto. Sta sullo sfondo, che e' uno:
+    //           vale per ogni pulsante che la apre.
+    // ENGLISH: as for Statistics and the project tags (see ignoraAperturaTag): the second click of a double click on "?",
+    //          on the Claude Desktop guide or on the MCP server switch landed on the backdrop and closed the explanation,
+    //          and the MCP server one opens by itself only once. It sits on the backdrop, which is one: it covers every
+    //          button that opens it.
+    const ignoraAperturaAiuto = useIgnoraClicDiApertura(!!aiuto);
     useEffect(() => {
         if (!aiuto) return undefined;
         const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setAiuto(null); } };
@@ -3851,6 +3860,9 @@ export default function App() {
             //          (non-empty disk record, or an unread .txt): with a twin and no .txt ever, the
             //          notice talked about files "not taken back" that were never there.
             const dalDisco = new Map<string, string[]>();
+            // ITALIANO: `nelFile` = cosa c'e' adesso in ogni .txt letto, anche se non e' cambiato (vedi `via` in comeLaGemella).
+            // ENGLISH: `nelFile` = what every .txt read holds now, even if it did not change (see `via` in comeLaGemella).
+            const nelFile = new Map<string, string[]>();
             const daControllare = tornate.filter((v: any) => (v.txtCondiviso || v.txtPath) && !senzaTesto.has(v.img.id) && !testoNonLetto.has(v.img.id) && Array.isArray(v.img.tags));
             // ITALIANO: il ricordo del disco di ADESSO (discoNotoRef, vedi comeAllora): un Salva finito dopo lo svuotamento puo'
             //           aver scritto altro. Col ricordo di allora il .txt risalvato dall'altra foto sembrava lo stesso,
@@ -3874,6 +3886,7 @@ export default function App() {
                         if (!s) { if (txtDaRiprendere(v)) segnaSenzaTesto(v); return; }
                         if (s.skipped || typeof s.content !== 'string') return;
                         const sulDisco = parseSidecarText(s.content).tags;
+                        nelFile.set(v.img.id, sulDisco);
                         const inFila = (tags: string[]) => JSON.stringify(v.txtPath ? [...tags].sort() : tags);
                         if (inFila(sulDisco) !== inFila(discoAdesso(v.img))) dalDisco.set(v.img.id, sulDisco);
                     });
@@ -3927,7 +3940,8 @@ export default function App() {
                 //          already written the .txt may have ended after the emptying. The photo used to come back with the
                 //          old record, and a tag removed afterwards stayed in the .txt with "No changes to save".
                 const comeAllora = tornate.map((v: any) => portaSegno(v.img, senzaTesto.has(v.img.id) ? { ...v.img, isTrashed: true, originalTags: [] }
-                    : dalDisco.has(v.img.id) ? { ...v.img, ...tagDopoEditor(v.img.tags, discoAdesso(v.img), dalDisco.get(v.img.id) || [], globalTriggersRef.current, v.img.baseTxtNonLetto), isTrashed: true }
+                    : dalDisco.has(v.img.id) ? { ...v.img, ...tagDopoEditor(v.img.tags, discoAdesso(v.img), dalDisco.get(v.img.id) || [], globalTriggersRef.current, v.img.baseTxtNonLetto,
+                        (v.usciteConTrigger || []).filter((x: string) => !hasTagIgnoringCase(globalTriggersRef.current, x))), isTrashed: true }
                     : { ...withLiveOriginalTags([v.img], discoNotoRef.current)[0], isTrashed: true }, tagDelleTriggerRef.current));
                 // ITALIANO: e in galleria entrano con le trigger del riquadro di ADESSO (vedi conRiquadroTrigger):
                 //           `triggerDelleFoto` = il riquadro che quelle foto portano, cioe' quello del momento dello
@@ -4027,6 +4041,15 @@ export default function App() {
                 //           `contate` = le parole uscite con la trigger che in quel passo contano come della foto (di solito
                 //           quelle da ridare): negli altri passi, se la gemella non le ha, escono anche da lei. Una trigger
                 //           gia' nel .txt e poi cambiata restava sulla foto tornata dopo due Ctrl+Z e due Ctrl+Shift+Z.
+                //           LA REGOLA IN BREVE, per una parola che e' (stata) una trigger, passo per passo: la foto tornata fa come
+                //           la gemella, tranne quello che ha deciso l'utente su di lei. Suoi sono i tag che aveva allo svuotamento
+                //           (non quelli che le aveva messo solo la trigger: `suoi`), quelli messi nel file da fuori, e quelli tolti
+                //           a mano. Non lo e' un tag uscito con la trigger: se la gemella lo ha, riscritto a mano e salvato, torna
+                //           anche a lei (prima il Salva dopo lo cancellava dal file e da tutte e due).
+                //           `via` = le trigger del riquadro che la gemella nel passo non ha, e a schermo il file nemmeno: il riquadro le mette
+                //           su tutte, quindi le ha tolte l'utente, e non arrivano neanche a lei (prima tornavano sulla foto, e il
+                //           Salva le rimetteva nel file e sulla gemella), salvo quelle scritte a mano su di lei (`aMano`).
+                //           `messe` = nei passi in cui la gemella le ha ancora ci sono anche qui, se non tolte a mano da lei.
                 // ENGLISH: a photo taken from the shared .txt (dalDisco) has the tags Save wrote after the emptying, and the file
                 //          does not say whether a trigger is there because it was in the box at that moment or because the
                 //          user typed it by hand. The twin using the same .txt says so, in every step: for a tag that has been
@@ -4044,6 +4067,16 @@ export default function App() {
                 //          that count as the photo's in that step (usually the ones to give back): in the other steps, if the
                 //          twin does not have them, they leave the photo too. A trigger already in the .txt and then changed
                 //          stayed on the returned photo after two Ctrl+Z and two Ctrl+Shift+Z.
+                //          THE RULE IN SHORT, for a word that is (or was) a trigger, step by step: the returned photo does as the twin,
+                //          except for what the user decided on it. Its own are the tags it had at the emptying (not those only
+                //          the trigger had put there: `suoi`), those put in the file from outside, and those removed by hand. A
+                //          tag that left with the trigger is not: if the twin has it, typed again by hand and saved, it comes
+                //          back here too (the next Save used to delete it from the file and from both).
+                //          `via` = the box's triggers that in the step the twin lacks, and on screen the file too: the box puts them on every
+                //          photo, so the user removed them, and they do not reach this one either (they used to come back on the
+                //          photo, and Save put them back in the file and on the twin), except those typed on it by hand
+                //          (`aMano`). `messe` = in the steps where the twin still has them they are here too, unless removed by
+                //          hand from this photo.
                 // ITALIANO: `messiDaFuori` = i tag che nel .txt condiviso ha messo un altro programma: stanno nel file ma nel
                 //           ricordo del disco di nessuna foto che lo usa. Anche se sono stati una trigger, la gemella non ne sa
                 //           niente: seguendo lei la foto tornata li perdeva, risultava da salvare, e il Salva dopo li cancellava
@@ -4056,9 +4089,9 @@ export default function App() {
                 //          With no other photo using that .txt there is no way to know, and the earlier rules apply.
                 const messiDaFuori = new Map<string, string[]>();
                 const txtDi = new Map<string, string>();
-                if (dalDisco.size > 0) {
+                if (nelFile.size > 0) {
                     const txt = (i: any) => String(percorsiSuDisco(i).txtPath || '').replace(/\//g, '\\').toLowerCase();
-                    const cercati = new Set(tornate.filter((v: any) => dalDisco.has(v.img.id)).map((v: any) => txt(v.img)));
+                    const cercati = new Set(tornate.filter((v: any) => nelFile.has(v.img.id)).map((v: any) => txt(v.img)));
                     new Map<string, any>([...passiAdesso.flat(), ...imagesRef.current, ...tornate.map((v: any) => v.img)].map((i: any) => [i.id, i]))
                         .forEach((i, id) => { const k = txt(i); if (k && cercati.has(k)) txtDi.set(id, k); });
                     comeAllora.forEach((f: any) => {
@@ -4075,18 +4108,33 @@ export default function App() {
                 }
                 const stateTrigger = uniqueTagsIgnoringCase([...tutteUscite, ...triggerDelleFoto, ...triggerHistoryRef.current.flat(), ...triggerVisteRef.current]);
                 const comeLaGemella = (foto: any[], riquadro: string[], tolte: string[], ridate: string[], passo: any[], contate: string[] = ridate) => {
-                    if (dalDisco.size === 0) return foto;
+                    if (txtDi.size === 0) return foto;
                     const davanti = (i: any, x: string) => i.tags.includes(x) && i.tags.slice(0, i.tags.indexOf(x)).every((y: string) => hasTagIgnoringCase(riquadro, y));
                     const gemelle = new Map<string, any[]>();
                     passo.forEach((i: any) => {
                         const k = uscite.has(i.id) ? undefined : txtDi.get(i.id);
                         if (k) gemelle.set(k, [...(gemelle.get(k) || []), i]);
                     });
-                    return foto.map((f: any, k: number) => {
-                        if (!dalDisco.has(f.id)) return f;
+                    return foto.map((conRiquadroDelPasso: any, k: number) => {
+                        let f = conRiquadroDelPasso;
                         const sue = gemelle.get(txtDi.get(f.id) || '');
-                        if (!sue) return ridai([f], riquadro, ridate, true)[0];
-                        const allora = [...tornate[k].img.tags, ...(uscite.get(f.id) || []).filter(x => hasTagIgnoringCase(contate, x))];
+                        if (!sue) return dalDisco.has(f.id) ? ridai([f], riquadro, ridate, true)[0] : f;
+                        const segnoAllora = tagDelleTriggerRef.current.get(tornate[k].img) || [];
+                        const inLei = (x: string) => sue.some((i: any) => hasTagIgnoringCase(i.tags, x));
+                        const aMano = tornate[k].img.tags.filter((x: string) => !hasTagIgnoringCase(tornate[k].img.originalTags || [], x) && !hasTagIgnoringCase(segnoAllora, x));
+                        const delFile = (passo === imagesRef.current ? nelFile : messiDaFuori).get(f.id) || [];
+                        const via = riquadro.filter(x => hasTagIgnoringCase(f.tags, x) && !hasTagIgnoringCase(aMano, x) && !inLei(x) && !hasTagIgnoringCase(delFile, x));
+                        const messe = riquadro.filter(x => !hasTagIgnoringCase(f.tags, x) && inLei(x)
+                            && (hasTagIgnoringCase(tornate[k].img.tags, x) || !hasTagIgnoringCase(triggerDelleFoto, x)));
+                        if (via.length > 0 || messe.length > 0) {
+                            const ha = [...messe, ...f.tags.filter((y: string) => !hasTagIgnoringCase(via, y))];
+                            f = portaSegno(f, { ...f, tags: [...riquadro.filter(x => ha.includes(x)), ...ha.filter(y => !riquadro.includes(y))] }, tagDelleTriggerRef.current);
+                            if (messe.length > 0) tagDelleTriggerRef.current.set(f, [...(tagDelleTriggerRef.current.get(f) || []), ...messe]);
+                        }
+                        if (!dalDisco.has(f.id)) return f;
+                        const suoi = [...tornate[k].img.tags.filter((x: string) => !hasTagIgnoringCase(segnoAllora, x)), ...(uscite.get(f.id) || []).filter(x => hasTagIgnoringCase(contate, x))]
+                            .filter(x => !hasTagIgnoringCase(tolte, x));
+                        const allora = [...tornate[k].img.tags, ...(uscite.get(f.id) || []).filter(x => hasTagIgnoringCase([...contate, ...(tornate[k].usciteConTrigger || [])], x))];
                         const sueTrigger = riquadro.filter(x => hasTagIgnoringCase(f.tags, x) && !hasTagIgnoringCase(messiDaFuori.get(f.id) || [], x)
                             && (davanti(f, x) || sue.some((i: any) => davanti(i, x))));
                         const testa = sueTrigger.every(x => davanti(f, x)) ? [] : sueTrigger;
@@ -4094,7 +4142,7 @@ export default function App() {
                         const tags = stateTrigger.filter(x => !hasTagIgnoringCase(riquadro, x) || hasTagIgnoringCase(rimesse, x)).reduce((elenco: string[], x) => {
                             const lei = sue.find((i: any) => hasTagIgnoringCase(i.tags, x));
                             const senza = elenco.filter(y => !hasTagIgnoringCase([x], y));
-                            if (!lei) return hasTagIgnoringCase(allora, x) || hasTagIgnoringCase(messiDaFuori.get(f.id) || [], x) ? elenco : senza;
+                            if (!lei) return hasTagIgnoringCase(suoi, x) || hasTagIgnoringCase(messiDaFuori.get(f.id) || [], x) ? elenco : senza;
                             const qui = lei.tags.findIndex((y: string) => hasTagIgnoringCase([x], y));
                             if (elenco.includes(lei.tags[qui])) return elenco;
                             if (senza.length === elenco.length && !hasTagIgnoringCase(comeAllora[k].tags, x)
@@ -4104,8 +4152,7 @@ export default function App() {
                         }, [...testa, ...f.tags.filter((y: string) => !hasTagIgnoringCase(testa, y))]);
                         if (tags.length === f.tags.length && tags.every((x, j) => x === f.tags[j])) return f;
                         const copia = portaSegno(f, { ...f, tags }, tagDelleTriggerRef.current);
-                        const segno = tagDelleTriggerRef.current.get(tornate[k].img) || [];
-                        const segnate = tags.filter(x => hasTagIgnoringCase(rimesse, x) && hasTagIgnoringCase(segno, x));
+                        const segnate = tags.filter(x => hasTagIgnoringCase(rimesse, x) && hasTagIgnoringCase(segnoAllora, x));
                         if (segnate.length > 0) tagDelleTriggerRef.current.set(copia, [...(tagDelleTriggerRef.current.get(copia) || []), ...segnate]);
                         return copia;
                     });
@@ -4134,7 +4181,7 @@ export default function App() {
                         if (!tagDelleTriggerRef.current.has(f)) segnaTagDelleTrigger([[f]], [triggerDelleFoto], triggerDelleFoto, tagDelleTriggerRef.current, txtAllImportRef.current);
                         tagDelleTriggerRef.current.set(f, uniqueTagsIgnoringCase([...(tagDelleTriggerRef.current.get(f) || []), ...nuove]));
                     }
-                    allineate.set(f.id, { foto: f, trigger: [...triggerAdesso, ...triggerDelleFoto.filter(x => !hasTagIgnoringCase(triggerAdesso, x)
+                    allineate.set(f.id, { foto: f, trigger: [...triggerAdesso.filter(x => hasTagIgnoringCase([...f.tags, ...allora.tags, ...triggerDelleFoto], x)), ...triggerDelleFoto.filter(x => !hasTagIgnoringCase(triggerAdesso, x)
                         && (hasTagIgnoringCase(f.tags, x) || !hasTagIgnoringCase(allora.tags, x)))] });
                 });
                 isUndoRedoAction.current = true;
@@ -4335,6 +4382,10 @@ export default function App() {
         //          because the emptying takes the photos out of those too. For "Undo the emptying" (see nonAncoraTolte).
         const tolteConLaTrigger = triggerTolteNeiPassi(cronologiaRef.current.passi.slice(0, cronologiaRef.current.indice + 1),
             triggerHistoryRef.current, new Set(trashedImages.map(i => i.id)));
+        // ITALIANO: e quelli usciti insieme alla trigger, da non prendere per tolti a mano (vedi tagDopoEditor).
+        // ENGLISH: and those that left together with the trigger, not to be taken for removed by hand (see tagDopoEditor).
+        const usciteAllora = usciteConLaTrigger([...cronologiaRef.current.passi.slice(0, cronologiaRef.current.indice + 1), fotoAlloSvuotamento],
+            [...triggerHistoryRef.current.slice(0, cronologiaRef.current.indice + 1), triggerAlloSvuotamento], new Set(trashedImages.map(i => i.id)));
         const removedIds = new Set<string>();
         const tolte: any[] = [];
         const ripescabili: any[] = [];
@@ -4399,7 +4450,7 @@ export default function App() {
                 removedIds.add(img.id);
                 tolte.push(img);
                 if (spostati.img === false) sparite++;
-                if (percorsi.imgPath && spostati.img) ripescabili.push({ img: daAnnotare, imgPath: percorsi.imgPath, txtPath: spostati.txt ? percorsi.txtPath : '', txtCondiviso: !!spostati.condiviso, tolteConLaTrigger: tolteConLaTrigger.get(img.id) });
+                if (percorsi.imgPath && spostati.img) ripescabili.push({ img: daAnnotare, imgPath: percorsi.imgPath, txtPath: spostati.txt ? percorsi.txtPath : '', txtCondiviso: !!spostati.condiviso, usciteConTrigger: usciteAllora.get(img.id) || [], tolteConLaTrigger: tolteConLaTrigger.get(img.id) });
             }
             else if (esito === 'nopath') senzaPercorso.push(img);
             else {
@@ -4869,14 +4920,22 @@ export default function App() {
                     //          counted them. For loose photos (a fingerprint starting with "|", see sorgentiDaTenere in
                     //          tagBackup.ts) the entries of the photos this choice does not have always stay: 1-3-4 and
                     //          1-2-4 share the fingerprint, and the edit of 3, never announced, used to vanish.
+                    // ITALIANO: con la spunta restano anche le voci delle foto nel cestino del programma: non le ha riprese ne'
+                    //           scartate nessuno (vedi voceInSospeso). Prima uscivano, e ripristinata la foto la modifica non c'era piu'.
+                    // ENGLISH: with the box ticked the entries of the photos in the program's trash stay too: nobody took them back or
+                    //          discarded them (see voceInSospeso). They used to leave, and once the photo was restored the edit was gone.
                     const fogliaQui = makeBackupKeyer(d.folderOf, null);
                     const inArrivo = recuperaBackup !== false
                         ? ([...doppi.entries()] as any[]).filter(([, a]) => !a || !a.id).flatMap(([f]) => [chiaveQui(f), fogliaQui(f)]) : null;
+                    const nelCestino = b && recuperaBackup !== false ? ([...doppi.entries()] as any[]).filter(([f, a]) => {
+                        const img = a && a.id ? vive.get(String(a.id)) : null;
+                        return img && img.isTrashed && voceInSospeso(b!.voci[chiaveQui(f)], img, triggerAdesso);
+                    }).flatMap(([f]) => [chiaveQui(f), fogliaQui(f)]) : [];
                     if (b) {
                         try {
                             const nellaScelta = new Set([...doppi.keys()].flatMap((f: any) => [chiaveQui(f), fogliaQui(f)]));
                             const fuoriScelta = firma.startsWith('|') ? Object.keys(b.voci).filter(k => !nellaScelta.has(k)) : [];
-                            const senza = senzaSorgenteDellImport(grezzo, firma, chiavi, [...(inArrivo || []), ...fuoriScelta], lottiInMemoria);
+                            const senza = senzaSorgenteDellImport(grezzo, firma, chiavi, [...(inArrivo || []), ...fuoriScelta, ...nelCestino], lottiInMemoria);
                             if (senza === null) localStorage.removeItem('tagBackup');
                             else if (senza !== grezzo) localStorage.setItem('tagBackup', senza);
                         } catch (_) { /* ignore */ }
@@ -4996,6 +5055,9 @@ export default function App() {
             // ENGLISH: what this import decides about the crash backup, to be removed once the photos are in (see
             //          `decise` in processImportData).
             const decise: string[] = [];
+            // ITALIANO: e le voci che restano in sospeso, per id della foto (vedi `voceSospesa` in tagBackup.ts).
+            // ENGLISH: and the entries left pending, by photo id (see `voceSospesa` in tagBackup.ts).
+            const sospese = new Map<string, any>();
             try {
                 const chiaveDi = makeBackupKeyer(d.folderOf, d.relPathOf), fogliaDi = makeBackupKeyer(d.folderOf, null);
                 // ITALIANO: contano anche le voci delle foto gia' aperte altrove: processImportData le rimette
@@ -5090,6 +5152,10 @@ export default function App() {
                     if (b) for (const v of aperteConId) {
                         const img = vive.get(v.id);
                         if (saltate.has(v.chiave) && (!img || img.isTrashed || String(img.origineCopia || '') !== String(b.voci[v.chiave].da || ''))) nonDecise.add(v.chiave);
+                        if (recuperaBackup !== false && saltate.has(v.chiave) && voceInSospeso(b.voci[v.chiave], img, triggerAdesso)) {
+                            const { tags, base, da } = b.voci[v.chiave];
+                            sospese.set(v.id, { tags, base, ...(da ? { da } : {}) });
+                        }
                     }
                 }
                 // ITALIANO: con la casella la sorgente vecchia esce intera solo se non ha voci di foto che questa scelta non
@@ -5107,7 +5173,7 @@ export default function App() {
                     if (nonDecise.size > 0) decise.push(...chiavi.filter(k => queste.has(k) && !nonDecise.has(k)).flatMap(k => lotti.map(l => l + BACKUP_KEY_SEP + BACKUP_KEY_SEP + k)));
                     else if (chiavi.every(k => queste.has(k))) decise.push(...lotti);
                 }
-            } catch (_) { recuperoNuove = null; decise.length = 0; }
+            } catch (_) { recuperoNuove = null; decise.length = 0; sospese.clear(); }
             // ITALIANO: il riepilogo al clic contava tutte le foto della cartella, anche quelle gia' aperte
             //           che non riprendono la loro voce: se il numero giusto e' un altro, il riepilogo si
             //           riapre con quello (o senza la casella, se non resta niente) invece di annunciare
@@ -5128,7 +5194,7 @@ export default function App() {
             }
             voce.foto = nuove.map((f: any) => ({ ...descritte.get(f), lotto, cartellaImport: importFolder }));
             await processImportData(nuove, txtFiles, d.handle, d.folderOf, d.relPathOf, d.pathOf, d.cartellaRelOf, doppi.size, lotto, recuperaBackup !== false && !!recuperoNuove, aperteRecupero.map(v => v.nome),
-                aperteImpronta, () => imagesRef.current, recuperaBackup !== false && recuperoNuove ? recuperoNuove.n : 0, aperteRecupero, decise, voce.txtScritti);
+                aperteImpronta, () => imagesRef.current, recuperaBackup !== false && recuperoNuove ? recuperoNuove.n : 0, aperteRecupero, decise, voce.txtScritti, sospese);
         } finally {
             importInCorsoRef.current = importInCorsoRef.current.filter(v => v !== voce);
         }
@@ -5136,7 +5202,7 @@ export default function App() {
 
     const processImportData = async (imgFiles: any[], txtFiles: any[], handle: any = null, folderOf: Map<any, any> | null = null, relPathOf: Map<any, string> | null = null, pathOf: Map<any, string> | null = null, cartellaRelOf: Map<any, string> | null = null, giaAperte = 0, lottoDaRiusare = '', recuperaBackup = true, nomiImpronta: string[] = [],
         aperteImpronta: { id: string; nome: string; chiave: string }[] = [], leggiAperte: (() => any[]) | null = null, annunciate = 0,
-        aperteRecupero: { id: string; nome: string; chiave: string }[] = aperteImpronta, decise: string[] = [], txtScritti: Set<string> = new Set()) => {
+        aperteRecupero: { id: string; nome: string; chiave: string }[] = aperteImpronta, decise: string[] = [], txtScritti: Set<string> = new Set(), sospese: Map<string, any> = new Map()) => {
         setImportSummary({ isOpen: false, summary: null, pendingData: null });
         // ITALIANO: la cartella globale serve solo come "cartella corrente" (backup anti-crash,
         //           visualizzatore). NON la azzeriamo se questo import non ne ha una — prima
@@ -5533,10 +5599,21 @@ export default function App() {
             //          write, the same one that puts the new ones (see sorgentiDaTenere). Not before: a crash during the
             //          thumbnails, or a dropped import, would lose the edits.
             for (const x of decise) lottiSessioneRef.current.add(x);
+            // ITALIANO: le voci in sospeso le porta la foto, in ogni passo: con un Ctrl+Z che la toglie dal cestino la modifica si
+            //           perdeva di nuovo. La copia porta il segno dei tag delle trigger (portaSegno).
+            // ENGLISH: the photo carries its pending entry, in every step: with a Ctrl+Z taking it out of the trash the edit was
+            //          lost again. The copy carries the trigger-tag mark (portaSegno).
+            const copie = new Map<any, any>();
+            const conSospesa = (img: any) => {
+                if (!sospese.has(String(img.id))) return img;
+                if (!copie.has(img)) copie.set(img, portaSegno(img, { ...img, voceSospesa: sospese.get(String(img.id)) }, tagDelleTriggerRef.current));
+                return copie.get(img);
+            };
+            if (sospese.size > 0) setHistory(prev => prev.map(passo => (passo.some(img => sospese.has(String(img.id))) ? passo.map(conSospesa) : passo)));
             setImages(prev => {
                 const combined = [...(daRimettere.size > 0
                     ? prev.map(p => { const r = daRimettere.get(String(p.id)); return r && p.tags === r.prima ? { ...p, tags: r.tags, ...(r.da ? { origineCopia: r.da } : {}) } : p; })
-                    : prev), ...newImages];
+                    : prev).map(conSospesa), ...newImages];
                 return combined.sort((a, b) => a.file.name.localeCompare(b.file.name));
             });
             soundManager.chime();
@@ -5632,7 +5709,17 @@ export default function App() {
         try {
             const chiaveDi = makeBackupKeyer(folderOf, relPathOf), fogliaDi = makeBackupKeyer(folderOf, null);
             const lottiInMemoria = new Set(imagesRef.current.map((img: any) => String(img.lottoImport || '')).filter(Boolean));
-            recupero = recuperoDellImport(localStorage.getItem('tagBackup'), handle, imgFiles, imgFiles.flatMap((f: any) => [chiaveDi(f), fogliaDi(f)]), lottiInMemoria);
+            // ITALIANO: senza contare le foto che stanno nel cestino del programma: la loro modifica resta nella copia, ma non puo'
+            //           tornare finche' sono li' (vedi voceInSospeso). Prima ogni riapertura la annunciava, e «Importa» non faceva
+            //           niente. Senza percorsi su disco (cartelle di rete) si conta come prima.
+            // ENGLISH: without counting the photos sitting in the program's trash: their edit stays in the backup, but cannot come
+            //          back while they are there (see voceInSospeso). Every reopening used to announce it, and "Import" did
+            //          nothing. With no paths on disk (network folders) they are counted as before.
+            const cestinate = imagesRef.current.filter((img: any) => img.isTrashed);
+            const percorsi = new Set(cestinate.map((img: any) => percorsiSuDisco(img).imgPath.toLowerCase()).filter(Boolean));
+            const daContare = percorsi.size === 0 ? imgFiles
+                : imgFiles.filter(f => !percorsi.has(String((pathOf && pathOf.get(f)) || percorsiSuDisco({ file: f }).imgPath || '').toLowerCase()));
+            recupero = recuperoDellImport(localStorage.getItem('tagBackup'), handle, imgFiles, daContare.flatMap((f: any) => [chiaveDi(f), fogliaDi(f)]), lottiInMemoria);
         } catch (_) { recupero = null; }
 
         setImportSummary({
@@ -6645,6 +6732,14 @@ export default function App() {
         const seguite = new Map<string, TxtSeguito>();
         // ITALIANO: un errore qui non deve fermare chi chiama: la foto scritta va segnata comunque.
         // ENGLISH: an error here must not stop the caller: the written photo is marked anyway.
+        // ITALIANO: i tag che le gemelle hanno perso solo con la trigger (vedi `usciti` in tagDopoEditor); si cercano una volta sola.
+        // ENGLISH: the tags the twins lost only with the trigger (see `usciti` in tagDopoEditor); looked for once.
+        let uscite: Map<string, string[]> | null = null;
+        const usciteDi = (id: string) => {
+            const { passi, indice } = cronologiaRef.current;
+            if (!uscite) uscite = usciteConLaTrigger([...passi.slice(0, indice + 1), tutte], [...triggerHistoryRef.current.slice(0, indice + 1), globalTriggersRef.current], new Set(tutte.map((i: any) => i.id)));
+            return uscite.get(id);
+        };
         try {
             const fuori = fuoriGalleria();
             const idFuori = new Set(fuori.map(i => i.id));
@@ -6667,7 +6762,7 @@ export default function App() {
                 if (!candidate) continue;
                 for (const s of candidate) if (await stessoTxt(s.foto, altra)) {
                     if (idFuori.has(altra.id) || idFuori.has(s.foto.id)) seguite.set(altra.id, { tags: s.tags, prima: altra.originalTags || [], fonte: s.foto.id });
-                    if (!idFuori.has(altra.id)) allineate.set(altra.id, { prima: altra, fonte: s.foto, nuovi: tagDopoEditor(altra.tags || [], altra.originalTags || [], s.tags, globalTriggersRef.current, altra.baseTxtNonLetto) });
+                    if (!idFuori.has(altra.id)) allineate.set(altra.id, { prima: altra, fonte: s.foto, nuovi: tagDopoEditor(altra.tags || [], altra.originalTags || [], s.tags, globalTriggersRef.current, altra.baseTxtNonLetto, usciteDi(altra.id)) });
                     break;
                 }
             }
@@ -8950,7 +9045,10 @@ export default function App() {
             //           Se intanto il .txt e' stato riscritto con la trigger davanti, il tag resta com'e' sul disco.
             //           Il ricordo vale finche' nel riquadro del passo c'e' ancora una delle sue `parole`; se no si rifa' con i
             //           tag di adesso. Guardare solo se il riquadro era vuoto non bastava: con un'altra trigger gia' li' la foto
-            //           riprendeva posto e grafia di un passo piu' vecchio, da salvare.
+            //           riprendeva posto e grafia di un passo piu' vecchio, da salvare. E un ricordo dice com'era QUELLA
+            //           versione della foto: a una modificata dopo, dal ricordo del passo prima arrivano solo posto e grafia
+            //           delle parole ancora vive; per il resto valgono i suoi tag. Con due trigger scritte a galleria vuota, una
+            //           prima e una dopo la modifica, la foto salvata tornava con i tag del passo vecchio.
             // ENGLISH: the tag the photo already had stays once the trigger is removed, but the trigger had put it in front
             //          with its own spelling: with "cat, SKS, dog" in the .txt it came back "sks, cat, dog" and every photo had
             //          to be saved. Now it takes back its earlier spelling and place (tagPrimaDellaTriggerRef); the other tags
@@ -8958,18 +9056,34 @@ export default function App() {
             //          (`ricordi`). If meanwhile the .txt was rewritten with the trigger in front, the tag stays as on disk.
             //          The record holds while the step's box still has one of its `parole`; otherwise it is made again with
             //          the current tags. Checking only for an empty box was not enough: with another trigger already there the
-            //          photo took back the place and spelling of an older step, unsaved.
+            //          photo took back the place and spelling of an older step, unsaved. And a record tells what THAT version
+            //          of the photo was like: one edited later only gets, from the step before, the place and spelling of
+            //          the words still alive; for the rest its own tags hold. With two triggers typed with an empty gallery,
+            //          one before and one after the edit, the saved photo came back with the older step's tags.
             const primaDellaTrigger = tagPrimaDellaTriggerRef.current;
             const ricordi = new Map<string, { tags: string[]; disco: unknown; parole: string[] }>();
+            const stessoDisco = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+            // ITALIANO: `elenco` con la parola `x` di `allora` rimessa com'era li' (grafia e posto, dopo le trigger del riquadro).
+            // ENGLISH: `elenco` with `allora`'s word `x` put back as it was there (spelling and place, after the box's triggers).
+            const rimetti = (elenco: string[], x: string, allora: string[], riquadro: string[]) => {
+                if (!hasTagIgnoringCase(elenco, x)) return elenco;
+                const senza = elenco.filter(y => !hasTagIgnoringCase([x], y));
+                const davanti = [...riquadro, ...allora.slice(0, allora.indexOf(x))];
+                const posto = senza.reduce((n, y, k) => (hasTagIgnoringCase(davanti, y) ? k + 1 : n), 0);
+                return [...senza.slice(0, posto), x, ...senza.slice(posto)];
+            };
             return prev.map((passo, i) => {
                 const trigger = triggerPassi[i] || newGlobalTags;
                 const riquadroPrima = triggerPrima[i] || triggerAdesso;
                 return passo.map(img => {
                     const disco = discoNotoRef.current.get(img.id);
-                    let ricordo = primaDellaTrigger.get(img) || ricordi.get(img.id);
+                    const suo = primaDellaTrigger.get(img);
+                    let ricordo = suo || ricordi.get(img.id);
                     if (added.length > 0) {
                         const vive = ricordo ? ricordo.parole.filter(x => hasTagIgnoringCase(riquadroPrima, x)) : [];
-                        ricordo = ricordo && vive.length > 0 ? { ...ricordo, parole: [...vive, ...added] } : { tags: img.tags, disco, parole: added };
+                        const vecchi = !suo && ricordo && stessoDisco(ricordo.disco, disco) ? ricordo.tags : [];
+                        ricordo = suo && vive.length > 0 ? { ...suo, parole: [...vive, ...added] }
+                            : { tags: vecchi.filter(x => hasTagIgnoringCase(vive, x)).reduce((elenco, x) => rimetti(elenco, x, vecchi, riquadroPrima), img.tags as string[]), disco, parole: [...vive, ...added] };
                         primaDellaTrigger.set(img, ricordo);
                     }
                     if (ricordo) ricordi.set(img.id, ricordo);
@@ -8978,15 +9092,9 @@ export default function App() {
                     const segno = segnati.get(img) || [];
                     const dellaTrigger = segno.length === 0 ? segno
                         : img.tags.filter(t => hasTagIgnoringCase(removed, t) && hasTagIgnoringCase(segno, t));
-                    const allora = ricordo && removed.length > 0 && (ricordo.disco === disco || JSON.stringify(ricordo.disco) === JSON.stringify(disco)) ? ricordo.tags : [];
+                    const allora = ricordo && removed.length > 0 && stessoDisco(ricordo.disco, disco) ? ricordo.tags : [];
                     const tags = allora.filter(x => hasTagIgnoringCase(removed, x) && hasTagIgnoringCase(riquadroPrima, x)
-                        && !hasTagIgnoringCase(trigger, x) && !hasTagIgnoringCase(dellaTrigger, x)).reduce((elenco: string[], x) => {
-                        if (!hasTagIgnoringCase(elenco, x)) return elenco;
-                        const senza = elenco.filter(y => !hasTagIgnoringCase([x], y));
-                        const davanti = [...trigger, ...allora.slice(0, allora.indexOf(x))];
-                        const posto = senza.reduce((n, y, k) => (hasTagIgnoringCase(davanti, y) ? k + 1 : n), 0);
-                        return [...senza.slice(0, posto), x, ...senza.slice(posto)];
-                    }, conTrigger(img.tags, trigger, dellaTrigger));
+                        && !hasTagIgnoringCase(trigger, x) && !hasTagIgnoringCase(dellaTrigger, x)).reduce((elenco: string[], x) => rimetti(elenco, x, allora, trigger), conTrigger(img.tags, trigger, dellaTrigger));
                     if (tags.length === img.tags.length && tags.every((t, k) => t === img.tags[k])) return img;
                     const restano = img.tags.filter(t => !dellaTrigger.includes(t));
                     const nuova = { ...img, tags };
@@ -9398,6 +9506,7 @@ export default function App() {
             {aiuto && (
                 <div ref={aiutoRef} role="dialog" aria-modal="true" aria-labelledby="aiuto-titolo"
                     {...chiusuraSfondoAiuto}
+                    onClickCapture={ignoraAperturaAiuto}
                     className={`fixed inset-0 z-[450] flex items-center justify-center p-4 md:p-6 ${isDarkMode ? 'bg-black/70' : 'bg-gray-900/40'} backdrop-blur-sm animate-in fade-in`}>
                     <div className={`w-full max-w-lg max-h-[85vh] flex flex-col rounded-2xl shadow-2xl border overflow-hidden ${isDarkMode ? 'bg-gray-900 border-gray-700 text-gray-200' : 'bg-white border-gray-200 text-gray-800'}`}>
                         <div className={`flex items-center justify-between gap-3 px-5 py-3 border-b ${isDarkMode ? 'border-gray-800' : 'border-gray-100'}`}>

@@ -403,10 +403,16 @@ export const txtNonLettoInVigore = (img: any): boolean =>
 //   import and has not been written since, originalTags are the triggers of that time, never put in
 //   the file: a trigger still on the card is therefore still to be saved even though it is there. It
 //   used to vanish, and the photo counted as saved without the trigger the box showed as active.
-export const tagDopoEditor = (tags: string[], originalTags: string[], savedTags: string[], globalTriggers: string[], baseTxtNonLetto?: string[]): { tags: string[]; originalTags: string[] } => {
+// ITALIANO: `usciti` = i tag che la foto ha perso solo perche' e' stata tolta la trigger uguale (usciteConLaTrigger in
+//   historyUtils.ts): non sono tolti a mano, quindi se il file scritto dalla gemella li ha la foto li riprende. L'editor
+//   dei file di tag non li passa: li' il file li ha perche' non e' ancora stato salvato senza.
+// ENGLISH: `usciti` = the tags the photo lost only because the equal trigger was removed (usciteConLaTrigger in
+//   historyUtils.ts): they were not removed by hand, so if the file written by the twin has them the photo takes them
+//   back. The tag file editor does not pass them: there the file has them because it was not saved without them yet.
+export const tagDopoEditor = (tags: string[], originalTags: string[], savedTags: string[], globalTriggers: string[], baseTxtNonLetto?: string[], usciti: string[] = []): { tags: string[]; originalTags: string[] } => {
     const nonLetto = txtNonLettoInVigore({ originalTags, baseTxtNonLetto });
     const aggiunti = tags.filter(tg => !hasTagIgnoringCase(originalTags, tg));
-    const tolti = originalTags.filter(tg => !hasTagIgnoringCase(tags, tg));
+    const tolti = originalTags.filter(tg => !hasTagIgnoringCase(tags, tg) && !hasTagIgnoringCase(usciti, tg));
     // ITALIANO: una trigger tolta a mano da questa card resta tolta anche se il file la contiene.
     // ENGLISH: a trigger removed by hand from this card stays removed even if the file holds it.
     const daTenere = globalTriggers.filter(tg => (hasTagIgnoringCase(savedTags, tg) && !hasTagIgnoringCase(tolti, tg))

@@ -85,7 +85,7 @@ const editor = (scelto, aperto = null) => {
     const tags = ['solo', '1girl'];
     r.salva = new Function('tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef', 'setDirty', 'setFileName', 'soundManager', 'showNotification',
         't', 'onFileSaved', 'window', 'document', 'URL', 'Blob', 'inAttesa', 'setTags', 'setInputValue', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'fileTagCambiato', 'chiediSovrascrittura',
-        'console', 'scriviFileScelto', 'foglioRef', 'testoCasellaRef', 'dirtyRef', 'salvaComeRef', 'chiusureRef', 'unSelettoreAllaVolta', testoSalva + '\nconst restoJsonRef = { current: \'\' }; const restoDelJson = () => \'\';\nreturn salva;')(
+        'console', 'scriviFileScelto', 'foglioRef', 'testoCasellaRef', 'dirtyRef', 'salvaComeRef', 'chiusureRef', 'unSelettoreAllaVolta', testoSalva + '\nconst segnaScrittura = () => () => { }; const restoJsonRef = { current: \'\' }; const restoDelJson = () => \'\';\nreturn salva;')(
         tags, 'a.txt', false, r.handle, { current: [] }, { current: null }, { current: ['vecchi'] }, { current: tags }, (v) => { r.sporco = v; }, () => { }, suono(r), (m, tipo) => r.notifiche.push([m, tipo]),
         t, () => { r.sincronizzate++; }, finestra(scelto, r), {}, {}, class { }, () => [], () => { }, () => { }, (l) => [...new Set(l)], (l, x) => l.includes(x), async () => false, async () => true,
         muto, F.scriviFileScelto, { current: 0 }, { current: '' }, { current: true }, { current: null }, { current: 0 }, unSelettoreAllaVolta);

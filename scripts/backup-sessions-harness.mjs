@@ -73,7 +73,9 @@ export const creaSessioni = () => {
     //          announced (null = no checkbox). The first one is computed like calculateImportSummary.
     s.apri = async (d, recupera = true) => {
         const chiave = s.app.render(d).makeBackupKeyer, chiaveDi = chiave(d.folderOf, d.relPathOf), fogliaDi = chiave(d.folderOf, null);
-        let riepilogo = { recupero: B.recuperoDellImport(s.app.backup(), d.handle, d.imgFiles, d.imgFiles.flatMap(f => [chiaveDi(f), fogliaDi(f)]), new Set(s.app.images.map(i => i.lottoImport))) };
+        // ITALIANO: senza le foto che sono nel cestino del programma.  ENGLISH: without the photos in the program's trash.
+        const nelCestino = new Set(s.app.images.filter(i => i.isTrashed).map(i => i.file.percorso));
+        let riepilogo = { recupero: B.recuperoDellImport(s.app.backup(), d.handle, d.imgFiles, d.imgFiles.filter(f => !nelCestino.has(f.percorso)).flatMap(f => [chiaveDi(f), fogliaDi(f)]), new Set(s.app.images.map(i => i.lottoImport))) };
         const annunciate = [];
         for (let i = 0; i < 5; i++) {
             annunciate.push(riepilogo.recupero ? riepilogo.recupero.n : null);

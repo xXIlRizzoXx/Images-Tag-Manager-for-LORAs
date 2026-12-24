@@ -98,7 +98,7 @@ function Programma() {
     const chiudi = () => { setScelte(n => n + 1); setQuale(''); }, onClose = chiudi;
     const setIsStatsOpen = chiudi, setIsGlobalTagManagerOpen = chiudi, setIsTrashOpen = chiudi, setAiuto = chiudi, setIsApiKeyDialogOpen = chiudi;
     const annullaScarto = chiudi, setChiusuraFile = chiudi, rispostaSovrascritturaRef = { current: chiudi };
-    const sfondo = useChiusuraSfondo(chiudi), chiusuraSfondoAiuto = sfondo, aiutoRef = useRef<any>(null);
+    const sfondo = useChiusuraSfondo(chiudi), chiusuraSfondoAiuto = sfondo, ignoraAperturaAiuto = sfondi.useIgnoraClicDiApertura(!!quale), aiutoRef = useRef<any>(null);
     ${taglia(app, 'const handleRestoreAll = ', '\n    };\n')}
     Object.assign(stato, { images, visualizzatore: selectedImageId, aperta: !!quale || selectedForBulk.length > 0, scelte, ridotto: bulkPanelRidotto, inBlocco: selectedForBulk,
         apri: (q: string) => { setImages(due()); setSelectedImageId(null); setScelte(0); setBulkPanelRidotto(false); const blocco = q === 'blocco'; setSelectedForBulk(blocco ? ['A'] : []); setStagedBulkTags(blocco ? ['smile'] : []); setQuale(blocco ? '' : q); } });

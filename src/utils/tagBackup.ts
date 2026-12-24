@@ -190,6 +190,16 @@ const scaduta = (s: any, ora: number): boolean => typeof s.visto === 'number' &&
 //      (saved, edited or twin). Close project removes only those of the folders in memory (see
 //      backupDopoChiusura in closeGuard.ts); only Reset removes them all. A source not reopened
 //      expires after DURATA_SORGENTE_MS.
+// ITALIANO: `voceSospesa` di una foto (messa da confermaImport, solo in memoria) = la sua voce di una copia vecchia, che
+//   l'import non ha potuto rimettere perche' la foto era nel cestino del programma: nessuno l'ha ripresa ne' scartata, e la
+//   sorgente di «Carica cartella» che la portava cade (il lotto nuovo ha la stessa impronta). La porta la foto: finche' resta
+//   in sospeso (vedi voceInSospeso) entra in tutti i lotti di quella foto, aperta, nel cestino o chiusa con la X, e un'altra
+//   sessione la propone di nuovo. Riaprendo la cartella in questa sessione no: la sorgente e' quella viva. Prima spariva.
+// ENGLISH: a photo's `voceSospesa` (set by confermaImport, in memory only) = its entry from an old backup, which the import
+//   could not put back because the photo was in the program's trash: nobody took it back or discarded it, and the
+//   "Load folder" source carrying it falls (the new batch has the same fingerprint). The photo carries it: while it is
+//   pending (see voceInSospeso) it goes into all of that photo's batches, whether open, in the trash or closed with the X,
+//   and another session offers it again. Not reopening the folder in this session: the source is the live one. It used to vanish.
 // ITALIANO: `triggers` = le trigger word attive, per la regola di fotoDaSalvare: una foto col .txt non
 //   letto all'import non entra per una sola trigger. Le trigger non restano da una sessione all'altra:
 //   ripresa dal backup, quella trigger diventava un tag suo e "Salva" la scriveva sopra il file vero.
@@ -261,6 +271,13 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         }
     };
     const fotoDellId = new Map<string, any>();
+    const sospesaDi = (img: any): VoceBackup | null => {
+        const v = img && img.voceSospesa;
+        if (!v || !voceInSospeso(v, img, triggers) || (v.da && lottiSessione !== null && lottiSessione.has(v.da))) return null;
+        return img.isTrashed ? v : { ...v, tags: ripresiSuFotoAperta(v, img, triggers) || v.tags };
+    };
+    // ITALIANO: quelle delle foto chiuse con la X (la X non le nomina), per id.  ENGLISH: those of the photos closed with the X (which does not mention them), by id.
+    const sospeseChiuse = new Map<string, VoceBackup>();
     // ITALIANO: le modifiche recuperate dal backup (`origineCopia`) che la foto non ha piu' da salvare: salvate,
     //           tolte a mano, o perse chiudendo la foto con la X. Finche' sono da salvare restano in ogni
     //           sorgente, per un altro crollo.
@@ -285,6 +302,12 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         segna(img.file.name, String(img.lottoImport || ''), img, String(img.id));
         fotoDellId.set(String(img.id), img);
         l.vivi++;
+        const sospesa = img.backupKey && !img.backupKey.startsWith(BACKUP_KEY_SEP) ? sospesaDi(img) : null;
+        if (sospesa) {
+            l.data[img.backupKey] = sospesa; l.voci++;
+            if (!img.isTrashed && img.origineCopia) finite.add(String(img.origineCopia));
+            continue;
+        }
         if (img.isTrashed) continue;
         if (!fotoDaSalvare(img, triggers)) { if (img.origineCopia) finite.add(String(img.origineCopia)); continue; }
         // ITALIANO: chiave cartella+nome assegnata all'import (vedi makeBackupKeyer): due foto
@@ -349,6 +372,8 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         const lc = lottoDi(String(c.lotto || ''), String(c.cartella || ''));
         lc.nomi.push(c.name);
         lc.chiavi.add(chiaveChiusa);
+        const sospesa = chiaveChiusa.startsWith(BACKUP_KEY_SEP) ? null : sospesaDi(fotoChiusa);
+        if (sospesa) { lc.data[chiaveChiusa] = sospesa; lc.voci++; sospeseChiuse.set(String(c.id), sospesa); }
         soloChiuse.add(chiaveCompleta);
         segna(c.name, String(c.lotto || ''), fotoChiusa, String(c.id));
         // ITALIANO: una foto chiusa, ripresa riaprendo la cartella e chiusa di nuovo lascia fra le
@@ -405,6 +430,8 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         //   see. It stays there too: reopening that one alone brings it back.
         for (const v of altrove) {
             const img = v.id ? fotoDellId.get(v.id) : undefined;
+            const sospesa = v.chiave.startsWith(BACKUP_KEY_SEP) ? null : img ? sospesaDi(img) : sospeseChiuse.get(v.id);
+            if (sospesa) { l.data[v.chiave] = sospesa; l.voci++; continue; }
             if (!img || img.isTrashed || v.chiave.startsWith(BACKUP_KEY_SEP) || !fotoDaSalvare(img, triggers)) continue;
             const suo = String(img.lottoImport || '');
             const da = img.origineCopia ? String(img.origineCopia) : suo && img.backupKey ? suo + BACKUP_KEY_SEP + img.backupKey : '';
@@ -824,4 +851,23 @@ export const ripresiSuFotoAperta = (entry: any, img: { tags: string[]; originalT
     const comeDalTxt = tagDiImport(triggerAttive, dalTxt).tags;
     if (JSON.stringify([...img.tags].sort()) !== JSON.stringify([...comeDalTxt].sort())) return null;
     return tagDaRipristinare(entry, img.tags, dalTxt, triggerAttive);
+};
+
+// ITALIANO: LA REGOLA DELLE VOCI IN SOSPESO, una sola per tutti i rami dell'import e per la scrittura del backup: la modifica
+//   rimasta da un crollo esce dalla copia solo se la foto l'ha ripresa, se l'utente l'ha scartata, salvata o annullata, o se
+//   sulla foto c'e' una modifica fatta a mano, che vale lei. Per una foto nel cestino del programma niente di tutto questo e'
+//   successo: la voce resta, se potrebbe ancora tornare (il .txt non e' cambiato, e la foto ha i suoi tag di prima, con o senza
+//   le trigger attive). Chi l'ha scartata lo sa chi chiama (lottiSessione).
+// ENGLISH: THE RULE OF PENDING ENTRIES, one for all the import branches and for writing the backup: the edit left by a crash leaves
+//   the backup only if the photo took it back, if the user discarded, saved or undid it, or if the photo has an edit made by
+//   hand, which wins. For a photo in the program's trash none of this happened: the entry stays, if it could still come back
+//   (the .txt did not change, and the photo has its earlier tags, with or without the active triggers). Whether it was
+//   discarded is known to the caller (lottiSessione).
+export const voceInSospeso = (entry: any, img: any, triggerAttive: string[]): boolean => {
+    if (!entry || typeof entry.base !== 'string' || !img || !Array.isArray(img.tags)) return false;
+    if (entry.da && String(img.origineCopia || '') === String(entry.da)) return false;
+    const dalTxt = img.originalTags || [];
+    const uguali = (a: string[], b: string[]) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+    if (!uguali(img.tags, dalTxt) && !uguali(img.tags, tagDiImport(triggerAttive, dalTxt).tags)) return false;
+    return tagDaRipristinare(entry, dalTxt, dalTxt, [], undefined, null, txtNonLettoInVigore(img)) !== null;
 };

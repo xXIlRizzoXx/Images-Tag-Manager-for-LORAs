@@ -160,7 +160,7 @@ const allinea = async (d, images, scritte) => {
     let stato = images;
     // ITALIANO: portaSegno porta il segno dei tag delle trigger nella gemella allineata: qui non serve, passa la copia.
     // ENGLISH: portaSegno carries the trigger-tag mark into the synced twin: not needed here, it passes the copy through.
-    const g = new Function('imagesRef', 'window', 'sidecarTagFileName', 'isUndoRedoAction', 'setImages', 'setHistory', 'tagDopoEditor', 'globalTriggersRef', 'portaSegno', 'tagDelleTriggerRef', 'fuoriGalleria', 'seguiFuoriGalleria', 'const importInCorsoRef = { current: [] };\n' + jsGemelli + '\nreturn gemelliDelTxt;')(
+    const g = new Function('imagesRef', 'window', 'sidecarTagFileName', 'isUndoRedoAction', 'setImages', 'setHistory', 'tagDopoEditor', 'globalTriggersRef', 'portaSegno', 'tagDelleTriggerRef', 'fuoriGalleria', 'seguiFuoriGalleria', 'const importInCorsoRef = { current: [] }, cronologiaRef = { current: { passi: [], indice: -1 } }, triggerHistoryRef = { current: [] }, usciteConLaTrigger = () => new Map();\n' + jsGemelli + '\nreturn gemelliDelTxt;')(
         { current: images }, { electronAPI: d.api }, P.sidecarTagFileName, { current: false }, (f) => { stato = f(stato); }, () => { }, S.tagDopoEditor, { current: [] }, (da, copia) => copia, { current: new WeakMap() }, () => [], () => { });
     (await g(scritte))();
     return stato;

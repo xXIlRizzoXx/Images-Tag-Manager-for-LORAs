@@ -279,7 +279,14 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
     //          not take its place. `fileLetto` = a file that arrived when the sheet held edits made while it was being
     //          read: it awaits the answer to the discard question (see leggiEApri).
     const aperturaRef = useRef(0);
-    const [fileLetto, setFileLetto] = useState<null | { testo: string; nome: string; handle: any; vale: () => boolean }>(null);
+    const [fileLetto, setFileLetto] = useState<null | { testo: string; nome: string; handle: any; scritture: number; vale: () => boolean }>(null);
+    // ITALIANO: ogni scrittura su disco dell'editor, in ordine (da createWritable a file chiuso, o fallita). Finche' una non
+    //           e' finita il file si legge ancora vecchio, e il selettore da' un handle nuovo a ogni scelta: serve a sapere
+    //           se un testo letto vale ancora (vedi leggiFile).
+    // ENGLISH: every write to disk by the editor, in order (from createWritable to file closed, or failed). Until one is over
+    //          the file still reads old, and the picker gives a new handle at every pick: it tells whether a text read still
+    //          holds (see leggiFile).
+    const scrittureRef = useRef<{ handle: any; finita: boolean; fine: Promise<void> }[]>([]);
     // ITALIANO: true mentre «Salva e chiudi» lavora: `fileLetto` aspetta che finisca (foglio bianco, o ancora da salvare).
     // ENGLISH: true while "Save and close" is at work: `fileLetto` waits for it to end (blank sheet, or still unsaved).
     const [chiudendoFile, setChiudendoFile] = useState(false);
@@ -329,6 +336,56 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
     //          it gets invoked anyway.
     const [rileggendo, setRileggendo] = useState(false);
 
+    // ITALIANO: segna una scrittura che comincia; la funzione che torna la dice finita (chiamarla due volte non fa danni).
+    // ENGLISH: marks a write that starts; the function returned says it is over (calling it twice does no harm).
+    const segnaScrittura = (handle: any) => {
+        let sblocca = () => { };
+        const scrittura = { handle, finita: false, fine: new Promise<void>(ok => { sblocca = ok; }) };
+        scrittureRef.current.push(scrittura);
+        return () => { scrittura.finita = true; sblocca(); };
+    };
+    // ITALIANO: la prima scrittura sullo stesso file di `handle` fra quelle che `quali` sceglie. Un handle che non si sa
+    //           confrontare e' un altro file.
+    // ENGLISH: the first write on `handle`'s same file among those `quali` picks. A handle that cannot be compared is
+    //          another file.
+    const scritturaDi = async (handle: any, quali: (s: { finita: boolean }, i: number) => boolean) => {
+        for (const s of scrittureRef.current.filter(quali)) {
+            if (s.handle === handle) return s;
+            try { if (handle && typeof handle.isSameEntry === 'function' && await handle.isSameEntry(s.handle)) return s; } catch (_) { /* un altro file / another file */ }
+        }
+        return undefined;
+    };
+    // ITALIANO: LA REGOLA DI OGNI LETTURA («Apri», il file in attesa, la riapertura della finestra): il testo letto vale solo se
+    //           intanto l'editor non stava scrivendo quello stesso file. Se scriveva si aspetta la fine, riuscita o no, e si
+    //           rilegge. Prima lo stesso file ripreso durante un Salva lento restava a schermo com'era prima, con l'avviso
+    //           «salvato», e il Salva dopo toglieva dal disco i tag appena scritti. `vale` si guarda dopo ogni attesa; null =
+    //           lettura superata. `testo` null = file troppo grande. `scritture` = quante ce n'erano alla lettura.
+    // ENGLISH: THE RULE FOR EVERY READ ("Open", the waiting file, the window reopened): the text read holds only if the editor was
+    //          not writing that same file meanwhile. If it was, wait for the end, successful or not, and read again. The same
+    //          file taken again during a slow Save used to stay on screen as it was before, with the "saved" notice, and the
+    //          next Save removed from disk the tags just written. `vale` is checked after every wait; null = read superseded.
+    //          `testo` null = file too big. `scritture` = how many there were at the read.
+    const leggiFile = async (prendiFile: () => any, handle: any, vale: () => boolean): Promise<null | { file: any; testo: string | null; scritture: number }> => {
+        for (;;) {
+            for (let s = await scritturaDi(handle, x => !x.finita); s; s = await scritturaDi(handle, x => !x.finita)) {
+                await s.fine;
+                if (!vale()) return null;
+            }
+            const scritture = scrittureRef.current.length;
+            let letto: null | { file: any; testo: string | null; scritture: number } = null, errore: any = null;
+            try {
+                const file = await prendiFile();
+                if (!vale()) return null;
+                letto = { file, testo: file.size > EDITOR_MAX_BYTES ? null : await leggiTestoSidecar(file), scritture };
+            } catch (err) { errore = err; }
+            if (!vale()) return null;
+            if (scrittureRef.current.length > scritture && await scritturaDi(handle, (_, i) => i >= scritture)) { if (!vale()) return null; continue; }
+            if (!vale()) return null;
+            if (!letto) throw errore;
+            return { ...letto, scritture: scrittureRef.current.length };
+        }
+    };
+
     useEffect(() => {
         if (!isOpen) return undefined;
         const handle = handleRef.current;
@@ -337,7 +394,6 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
         setRileggendo(true);
         (async () => {
             try {
-                const file = await handle.getFile();
                 // ITALIANO: dopo OGNI attesa controllo anche che il bersaglio non sia cambiato. Il
                 //           solo flag `annullato` scatta quando la finestra si chiude, ma NON quando
                 //           l'utente preme Nuovo o apre un altro file mentre la lettura e' in corso:
@@ -348,9 +404,9 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                 //          hits New or opens another file mid-read: a slow read (network folder,
                 //          OneDrive, antivirus scanning) would have overwritten the just-opened file
                 //          with the old one's tags.
-                if (annullato || handleRef.current !== handle || file.size > EDITOR_MAX_BYTES) return;
-                const testo = await leggiTestoSidecar(file);
-                if (annullato || handleRef.current !== handle) return;
+                const letto = await leggiFile(() => handle.getFile(), handle, () => !annullato && handleRef.current === handle);
+                if (!letto || letto.testo === null) return;
+                const { file, testo } = letto;
                 const nuoviTag = parseTagFile(testo, file.name);
                 triggersRef.current = parseTagTriggers(testo, file.name);
                 const formaLetta = parseTagShape(testo, file.name);
@@ -526,20 +582,19 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
         const allaScelta = contenuto();
         const vale = () => aperturaRef.current === apertura && foglioRef.current === foglio;
         try {
-            const file = await prendiFile();
-            if (!vale()) return;
+            const letto = await leggiFile(prendiFile, handle, vale);
+            if (!letto) return;
+            const { file, testo, scritture } = letto;
             // ITALIANO: un file di tag legittimo pesa pochi KB. Oltre 1 MB e' sospetto (file
             //           enorme/sbagliato) e leggerlo tutto potrebbe bloccare l'app: lo rifiuto.
             // ENGLISH: a legit tag file weighs a few KB. Over 1 MB is suspicious (huge/wrong
             //          file) and reading it all could freeze the app: reject it.
-            if (file.size > EDITOR_MAX_BYTES) { showNotification(t.tagEditorOpenError, 'error'); return; }
-            const testo = await leggiTestoSidecar(file);
-            if (!vale()) return;
+            if (testo === null) { showNotification(t.tagEditorOpenError, 'error'); return; }
             if (contenuto() !== allaScelta && (dirtyRef.current || testoCasellaRef.current.trim() !== '')) {
                 // ITALIANO: un file illeggibile lo si dice subito, prima di chiedere di scartare qualcosa.
                 // ENGLISH: an unreadable file is reported at once, before asking to discard anything.
                 parseTagFile(testo, file.name);
-                setFileLetto({ testo, nome: file.name, handle, vale: () => vale() && chiusureRef.current === chiusure });
+                setFileLetto({ testo, nome: file.name, handle, scritture, vale: () => vale() && chiusureRef.current === chiusure });
                 return;
             }
             // ITALIANO: prima il parse (puo' lanciare), poi affido l'handle: se il file non e'
@@ -560,9 +615,17 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
     //          something to discard (otherwise it opens by itself, see the effect above).
     const fileLettoPronto = !!fileLetto && fileLetto.vale() && !discardAction && !chiusuraFile && !domandaSovrascrittura && !chiudendoFile;
     const chiediPerFileLetto = fileLettoPronto && modificato;
-    const apriFileLetto = () => {
+    // ITALIANO: se mentre aspettava l'editor ha scritto quello stesso file, il testo tenuto da parte e' vecchio: si rilegge.
+    // ENGLISH: if the editor wrote that same file while it was waiting, the text kept aside is old: it is read again.
+    const apriFileLetto = async () => {
         setFileLetto(null);
-        if (fileLetto && fileLetto.vale()) { caricaTesto(fileLetto.testo, fileLetto.nome); handleRef.current = fileLetto.handle; }
+        if (!fileLetto || !fileLetto.vale()) return;
+        const { testo, nome, handle, scritture } = fileLetto;
+        if (handle && scrittureRef.current.length > scritture && await scritturaDi(handle, (_, i) => i >= scritture)) {
+            if (fileLetto.vale()) await leggiEApri(() => handle.getFile(), handle);
+            return;
+        }
+        if (fileLetto.vale()) { caricaTesto(testo, nome); handleRef.current = handle; }
     };
     const annullaScarto = () => { setDiscardAction(null); setFileLetto(null); };
     const confermaScarto = () => {
@@ -757,11 +820,13 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
             }
             if (siScrive()) { segnaFile(''); return false; }
             let writable: any = null;
+            const scritturaFinita = segnaScrittura(bersaglio);
             try {
                 writable = await bersaglio.createWritable();
                 await writable.write(contenuto);
                 await writable.close();
                 concludiSalvataggio(contenuto, nome);
+                scritturaFinita();
                 soundManager.chime();
                 showNotification(`${t.tagEditorSaved}: ${nome}`, 'success');
                 // ITALIANO: se il file appena scritto e' il .txt di una foto aperta nel progetto,
@@ -783,7 +848,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                 if (writable) { try { await writable.abort(); } catch (_) { } }
                 showNotification(t.tagEditorSaveError, 'error');
                 return false;
-            } finally { segnaFile(''); }
+            } finally { scritturaFinita(); segnaFile(''); }
         }
 
         if ('showSaveFilePicker' in window) {
@@ -801,7 +866,8 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                 // ITALIANO: il formato lo decide l'estensione scelta nella finestra di salvataggio
                 // ENGLISH: the format follows the extension chosen in the save dialog
                 const daScrivere = serializeTagFile(istantanea, handle.name, triggersRef.current, formaJsonRef.current);
-                const guasto = await scriviFileScelto(handle, daScrivere);
+                const scritturaFinita = segnaScrittura(handle);
+                const guasto = await scriviFileScelto(handle, daScrivere).finally(scritturaFinita);
                 if (guasto) {
                     // ITALIANO: era il file gia' aperto, svuotato dalla finestra: sul disco i suoi tag non ci sono
                     //           piu', quindi sono da salvare, e "Salva" chiede di nuovo dove (il file e' stato tolto).

@@ -180,7 +180,7 @@ const NOMI = ['images', 'trashedImages', 'history', 'historyIndex', 'ultimoSvuot
     'svuotamentiRef', 'cronologiaRef', 'fotoNeiPassi',
     // ITALIANO: Svuota cestino ricorda i tag usciti con una trigger che le foto avevano gia' (il codice di prima non l'aveva).
     // ENGLISH: Empty trash remembers the tags that left with a trigger and that the photos already had (the previous code did not).
-    'triggerTolteNeiPassi',
+    'triggerTolteNeiPassi', 'usciteConLaTrigger',
     // ITALIANO: e le trigger entrate nel riquadro fino a ogni passo (il codice di prima non le aveva).
     // ENGLISH: and the triggers that entered the box up to every step (the previous code did not have them).
     'triggerEntrateRef',
@@ -346,7 +346,7 @@ export const creaApp = (immagini, { api = null, importInCorsoRef = { current: []
         refs.customTagsHistoryRef, refs.customProjectTagsRef, refs.elencoRegistratoRef,
         H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef, H.portaSegno || ((da, copia) => copia), refs.passoElencoChiestoRef,
         H.conRiquadroTrigger || ((x) => x), C.uniqueTagsIgnoringCase, C.hasTagIgnoringCase, H.segnaTagDelleTrigger || nulla,
-        refs.svuotamentiRef, refs.cronologiaRef, H.fotoNeiPassi, H.triggerTolteNeiPassi || (() => new Map()), refs.triggerEntrateRef, refs.triggerVisteRef, refs.tagPrimaDellaTriggerRef, importInCorsoRef,
+        refs.svuotamentiRef, refs.cronologiaRef, H.fotoNeiPassi, H.triggerTolteNeiPassi || (() => new Map()), H.usciteConLaTrigger || (() => new Map()), refs.triggerEntrateRef, refs.triggerVisteRef, refs.tagPrimaDellaTriggerRef, importInCorsoRef,
         refs.confirmDialogRef, refs.saveCloseDialogRef, imposta('saveCloseDialog'), nulla);
     // ITALIANO: il montaggio: l'effetto della cronologia gira una volta con l'elenco iniziale.
     // ENGLISH: the mount: the history effect runs once with the initial list.

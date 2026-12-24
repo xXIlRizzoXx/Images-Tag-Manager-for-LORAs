@@ -49,7 +49,7 @@ const NOMI = ['importSummary', 'window', 'fotoGiaAperte', 'fileGiaAperti', 'imag
     'progettoGenRef', 'importInCorsoRef', 'nuovoIdFoto', 'makeFolderKeyer', 'BACKUP_KEY_SEP',
     'globalTriggersRef', 'setImages', 'setDirHandle', 'setIsImporting', 'setImportProgress', 'folderSignature', 'backupDellImport', 'localStorage',
     'TXT_MAX_BYTES', 'parseSidecarText', 'generateThumbnail', 'tagDiImport', 'tagDaRipristinare', 'recuperataConLeTrigger', 'anteprimeProgettoRef', 'soundManager',
-    'avvisoImport', 'console', 'URL', 'leggiTestoSidecar', 'importAttiviRef', 'ripristinoInCorsoRef', 'isUndoRedoAction', 'setHistory', 'recuperoDellImport', 'ripresiSuFotoAperta',
+    'avvisoImport', 'console', 'URL', 'leggiTestoSidecar', 'importAttiviRef', 'ripristinoInCorsoRef', 'isUndoRedoAction', 'setHistory', 'recuperoDellImport', 'ripresiSuFotoAperta', 'voceInSospeso',
     // ITALIANO: la foto ricollegata alla cartella porta il segno dei tag delle trigger (portaSegno in historyUtils).
     // ENGLISH: the photo relinked to its folder carries the trigger-tag mark (portaSegno in historyUtils).
     'portaSegno', 'tagDelleTriggerRef',
@@ -116,7 +116,7 @@ export const creaApp = ({ iniziali = [], percorsi = true, backup = null, trigger
         B.folderSignature, B.backupDellImport, memoria, 1024 * 1024, S.parseSidecarText,
         async (f) => { if (miniatura) await miniatura(f); return { url: '', width: 1, height: 1 }; }, S.tagDiImport, B.tagDaRipristinare, B.recuperataConLeTrigger,
         { current: new Set() }, { chime() { } }, N.avvisoImport, { log() { }, warn() { }, error() { } }, { revokeObjectURL() { } }, S.leggiTestoSidecar,
-        refs.importAttiviRef, refs.ripristinoInCorsoRef, refs.isUndoRedoAction, ponte ? ponte.imposta('history') : (f) => { app.cambiStoria.push(f); }, B.recuperoDellImport, B.ripresiSuFotoAperta,
+        refs.importAttiviRef, refs.ripristinoInCorsoRef, refs.isUndoRedoAction, ponte ? ponte.imposta('history') : (f) => { app.cambiStoria.push(f); }, B.recuperoDellImport, B.ripresiSuFotoAperta, B.voceInSospeso || (() => false),
         H.portaSegno || ((da, copia) => copia), refs.tagDelleTriggerRef, B.senzaSorgenteDellImport || ((grezzo) => grezzo), refs.lottiSessioneRef, refs.fotoChiuseRef,
         P.sidecarTagFileName, S.testoTxtSulDisco);
     app.refs = refs;

@@ -221,17 +221,19 @@ const conUnaSaltata = async (toccate, cosa, ultima = [2, 3]) => {
 const vecchia = (s) => s.sorgenti().filter(([f]) => f === '|2|2.png|3.png').flatMap(([, k]) => k.map(x => x.slice(-5)));
 {
     const [s, annunci] = await conUnaSaltata([2], x => x.cestina('F/2.png'));
-    dice('modifica sulla 2, che e\' nel cestino: annunciata, poi senza casella', [1, null], annunci);
+    dice('modifica sulla 2, che e\' nel cestino: niente da annunciare', [null], annunci);
     dice('...la voce della 2 resta nella copia', ['2.png'], vecchia(s));
     s.cestina('F/2.png', false); s.crollo();
     dice('...e in un\'altra sessione torna', [[1], ['red', '']], [await s.apri(sciolte(nomi(2, 3))), tagDi(s, 2, 3)]);
 }
 {
     const [s, annunci] = await conUnaSaltata([2, 3], x => x.cestina('F/2.png'));
-    dice('modifiche su 2 e 3, la 2 nel cestino: torna solo la 3', [[2, 1], ['', 'red']], [annunci, tagDi(s, 2, 3)]);
-    dice('...della sorgente vecchia resta solo la voce della 2, la 3 e\' sotto il lotto nuovo', [['2.png'], 2], [vecchia(s), inCopia(s)]);
+    dice('modifiche su 2 e 3, la 2 nel cestino: torna solo la 3', [[1], ['', 'red']], [annunci, tagDi(s, 2, 3)]);
+    // ITALIANO: la voce della 2, in sospeso, sta anche sotto il lotto nuovo (voceSospesa in tagBackup.ts).
+    // ENGLISH: 2's entry, pending, sits under the new batch too (voceSospesa in tagBackup.ts).
+    dice('...della sorgente vecchia resta solo la voce della 2, la 3 e\' sotto il lotto nuovo', [['2.png'], 3], [vecchia(s), inCopia(s)]);
     s.salvate();
-    dice('...e dopo Salva resta solo quella della 2', ['2.png'], s.sorgenti().flatMap(([, k]) => k.map(x => x.slice(-5))));
+    dice('...e dopo Salva resta solo quella della 2', ['2.png'], [...new Set(s.sorgenti().flatMap(([, k]) => k.map(x => x.slice(-5))))]);
 }
 {
     const [s] = await conUnaSaltata([2, 3], x => x.tagga(['F/2.png'], 'mia'));

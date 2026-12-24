@@ -23,6 +23,8 @@
    10) una trigger scritta e poi tolta a galleria vuota lasciava il tag uguale del .txt davanti e con la grafia
       della trigger: tutte le foto erano da salvare.
    11) ...e con un'altra trigger gia' nel riquadro del passo riprendeva posto e grafia di un passo piu' vecchio.
+   12) ...anche se quell'altra trigger era stata scritta a galleria vuota pure lei: la foto modificata e salvata dopo
+      tornava da salvare, con il tag spostato e la grafia della trigger, che il Salva metteva nel .txt.
    Si eseguono i testi VERI di src/App.tsx con il banco di prova scripts/undo-harness.mjs.
    Uso:  node scripts/test-undo-empty-gallery-tag-list.mjs      (esce con codice 1 se qualcosa non torna)
 
@@ -51,6 +53,8 @@
    10) a trigger typed and then removed with an empty gallery left the equal tag of the .txt in front, spelled
       like the trigger: every photo had to be saved.
    11) ...and with another trigger already in the step's box it took back the place and spelling of an older step.
+   12) ...even when that other trigger had been typed with an empty gallery too: the photo edited and saved later came
+      back unsaved, with the tag moved and spelled like the trigger, and Save put that into the .txt.
    The REAL texts of src/App.tsx run on the scripts/undo-harness.mjs bench.
    Usage:  node scripts/test-undo-empty-gallery-tag-list.mjs      (exits with code 1 if anything is off) */
 
@@ -538,6 +542,41 @@ console.log('\n--- lo stesso con un\'altra trigger gia\' nel riquadro, e i tag c
         await giro(TXT, ['ohwx'], [() => ['ohwx', 'cat', 'dog', 'sks']], [['sks'], ['sks', 'cat'], ['cat'], []]));
     dice('controllo, senza ohwx: come prima', [['sks', 'cat', 'dog', 'hat'], true, true],
         await giro(TXT, [], [() => ['sks', 'cat', 'dog', 'hat']]));
+}
+
+console.log('\n--- due trigger scritte a galleria vuota, una prima e una dopo la modifica della foto (Salva vero) ---');
+{
+    // ITALIANO: foto «cat, dog, hat» importata; `prima` scritta nel riquadro a galleria vuota; la modifica (con l'ordine di
+    //           updateImageTags: trigger davanti, poi alfabetico) e il Salva; di nuovo a galleria vuota, `dopo` scritta e
+    //           tolta; Ctrl+Shift+Z fino in fondo. Restituisce i tag, se e' salvata, e cosa scrive un altro Salva.
+    // ENGLISH: photo "cat, dog, hat" imported; `prima` typed in the box with an empty gallery; the edit (in updateImageTags'
+    //          order: triggers in front, then alphabetical) and Save; empty gallery again, `dopo` typed and removed;
+    //          Ctrl+Shift+Z to the end. Returns the tags, whether it is saved, and what another Save writes.
+    const giro = async (prima, tags, dopo, salva = true) => {
+        const scritti = [], dir = { isSameEntry: async (a) => a === dir };
+        dir.getFileHandle = async () => ({ createWritable: async () => ({ write: async (s) => { scritti.push(String(s)); }, close: async () => { } }) });
+        const r = creaApp([foto('a', ['cat', 'dog', 'hat'], dir)]);
+        const riquadro = async (l) => { r.render().handleGlobalTagsChange(l); await r.attendi(); };
+        r.importa(); await r.attendi(); await undo(r);
+        if (prima.length > 0) await riquadro(prima);
+        await redo(r);
+        r.modifica(p => p.map(x => ({ ...x, tags: [...tags] }))); await r.attendi();
+        if (salva) { await r.render().handleSaveChanges(); await r.attendi(); }
+        let n = 0;
+        for (; r.stato.images.length > 0 && n < 9; n++) await undo(r);
+        await riquadro([...prima, dopo]); await riquadro(prima);
+        for (let k = 0; k < n; k++) await redo(r);
+        const f = r.stato.images[0];
+        scritti.length = 0;
+        const salvata = JSON.stringify(f.tags) === JSON.stringify(f.originalTags);
+        if (salva) { await r.render().handleSaveChanges(); await r.attendi(); }
+        return [f.tags, salvata, scritti];
+    };
+    const CAT = ['sks', 'Cat', 'dog', 'hat'];
+    dice('cat riscritto «Cat» e salvato: resta «Cat», salvata, niente da scrivere', [CAT, true, []], await giro(['sks'], CAT, 'cat'));
+    dice('aggiunto new, poi la trigger hat: il tag resta al suo posto', [['sks', 'cat', 'dog', 'hat', 'new'], true, []], await giro(['sks'], ['sks', 'cat', 'dog', 'hat', 'new'], 'hat'));
+    dice('senza salvare: gli stessi tag, ancora da salvare', [CAT, false, []], await giro(['sks'], CAT, 'cat', false));
+    dice('controllo, senza sks scritta prima', [['Cat', 'dog', 'hat'], true, []], await giro([], ['Cat', 'dog', 'hat'], 'cat'));
 }
 
 console.log('\n--- quello che NON deve cambiare ---');

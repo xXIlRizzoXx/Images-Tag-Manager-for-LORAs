@@ -97,7 +97,7 @@ const fabbricaVera = new Function('scriviFileScelto', 'tags', 'fileName', 'rileg
     'setChiusuraFile', 'azzera', 'soundManager', 'showNotification', 't', 'onFileSaved', 'window', 'document', 'URL', 'Blob',
     'inAttesa', 'setTags', 'setInputValue', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'leggiTestoSidecar',
     'rispostaSovrascritturaRef', 'setDomandaSovrascrittura', 'isOpen', 'foglioRef', 'testoCasellaRef', 'dirtyRef', 'salvaComeRef', 'chiusureRef', 'restoJsonRef',
-    codice + '\nconst setChiudendoFile = () => { };\nreturn { salva, salvaEChiudiFile, effettoChiusura, parseTagFile, restoDelJson };');
+    codice + '\nconst segnaScrittura = () => () => { };\nconst setChiudendoFile = () => { };\nreturn { salva, salvaEChiudiFile, effettoChiusura, parseTagFile, restoDelJson };');
 const fabbrica = (...a) => fabbricaVera(scriviFileScelto, ...a);
 
 // ITALIANO: un file sul "disco": `testo` = contenuto di adesso (null = cancellato); senza `conGetFile`

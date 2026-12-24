@@ -418,6 +418,37 @@ export const conRiquadroTrigger = <T extends { id: string; tags: string[]; origi
     return copia;
 };
 
+// ITALIANO: Per ogni foto di `ids`, i tag che aveva e che sono usciti INSIEME alla trigger uguale (tolta dal riquadro), non
+//   tolti a mano da quella foto. Serve quando due foto usano lo stesso .txt: salvata l'altra con quel tag riscritto a
+//   mano, questa lo riprende (vedi `usciti` in tagDopoEditor); uno tolto a mano resta tolto. Prima i due casi erano uguali:
+//   la foto restava senza, da salvare, e il Salva dopo cancellava il tag dal .txt e da tutte e due. `passi` in ordine,
+//   l'ultimo e' lo stato di adesso; `riquadri` = il riquadro delle trigger di ognuno. Vale l'ultima uscita di ogni tag.
+// ENGLISH: For every photo in `ids`, the tags it had and that left TOGETHER with the equal trigger (removed from the box),
+//   not removed by hand from that photo. It serves when two photos use the same .txt: once the other is saved with that
+//   tag typed again by hand, this one takes it back (see `usciti` in tagDopoEditor); one removed by hand stays removed.
+//   The two cases used to be alike: the photo stayed without it, unsaved, and the next Save deleted the tag from the .txt
+//   and from both. `passi` in order, the last one is the state of now; `riquadri` = each one's trigger box. Each tag's last
+//   exit counts.
+export const usciteConLaTrigger = <T extends { id: string; tags: string[] }>(passi: T[][], riquadri: (string[] | undefined)[], ids: Set<string>): Map<string, string[]> => {
+    const uscite = new Map<string, string[]>();
+    const ultima = new Map<string, { tags: string[]; riquadro: string[] }>();
+    passi.forEach((passo, k) => {
+        const riquadro = riquadri[k] || NESSUN_TAG;
+        for (const foto of passo) {
+            if (!ids.has(foto.id)) continue;
+            const prima = ultima.get(foto.id);
+            ultima.set(foto.id, { tags: foto.tags, riquadro });
+            if (!prima || prima.tags === foto.tags) continue;
+            const via = prima.tags.filter(t => !hasTagIgnoringCase(foto.tags, t));
+            const con = via.filter(t => hasTagIgnoringCase(prima.riquadro, t) && !hasTagIgnoringCase(riquadro, t));
+            const gia = uscite.get(foto.id);
+            if (!gia && con.length === 0) continue;
+            uscite.set(foto.id, [...(gia || NESSUN_TAG).filter(t => !hasTagIgnoringCase(foto.tags, t) && !hasTagIgnoringCase(via, t)), ...con]);
+        }
+    });
+    return uscite;
+};
+
 // ITALIANO: Per ogni foto di `ids`, i tag che aveva gia' in TUTTI i passi prima che una trigger uguale entrasse nel
 //   riquadro (`riquadri` = quello di ogni passo): il dataset riaperto con ohwx nei .txt. Togliere la trigger li
 //   porta via, ma nei passi prima ci sono ancora: «Annulla lo svuotamento» li rimette solo li'. Se in uno di quei

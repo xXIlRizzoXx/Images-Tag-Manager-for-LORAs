@@ -52,7 +52,7 @@ const { unSelettoreAllaVolta } = await import('data:text/javascript;base64,' + B
 const fabbricaVera = new Function('unSelettoreAllaVolta', 'scriviFileScelto', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef', 'setDirty', 'setFileName',
     'setChiusuraFile', 'azzera', 'soundManager', 'showNotification', 't', 'onFileSaved', 'window', 'document', 'URL', 'Blob',
     'inAttesa', 'setTags', 'setInputValue', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'foglioRef', 'testoCasellaRef', 'dirtyRef', 'salvaComeRef', 'chiusureRef',
-    testo + '\nconst restoJsonRef = { current: \'\' }; const restoDelJson = () => \'\'; const setChiudendoFile = () => { };\nreturn { salva, salvaEChiudiFile };');
+    testo + '\nconst segnaScrittura = () => () => { }; const restoJsonRef = { current: \'\' }; const restoDelJson = () => \'\'; const setChiudendoFile = () => { };\nreturn { salva, salvaEChiudiFile };');
 const fabbrica = (...a) => fabbricaVera(unSelettoreAllaVolta, scriviFileScelto, ...a);
 
 const t = { tagEditorSaved: 'File saved', tagEditorSaveError: 'Could not save', tagEditorDownloaded: 'A copy was downloaded ({name}).' };
