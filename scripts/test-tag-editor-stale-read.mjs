@@ -98,6 +98,15 @@ console.log('\n--- lo stesso file ripreso durante il Salva ---');
     await attendi(); await attendi();
     dice('con «no» il file si riapre com\'e\' sul disco', ['cat|fuori', 'cat, fuori,'], [e.tag(), a.testo]);
 }
+{
+    // ITALIANO: cambiato da fuori, e riaperto (scartando) mentre il Salva lo sta ancora rileggendo: vale "no", senza domande.
+    // ENGLISH: changed from outside, and reopened (discarding) while the Save is still re-reading it: it counts as "no", nothing asked.
+    const [a, h] = due(), e = nuovo(); a.lento = false; await e.apri(a); e.aggiungi('hat'); a.testo = 'cat, fuori,';
+    a.letturaLenta = true; await e.premi('tagEditorSave'); await e.apri(h);
+    a.letturaLenta = false; a.leggi(); await attendi(); await attendi(); await attendi();
+    dice('riaperto mentre il Salva scopre che e\' cambiato: nessuna domanda, si vede quello che c\'e\' sul disco',
+        [false, 'cat|fuori', 'cat, fuori,', false], [e.chiede('saveTxtChangedTitle'), e.tag(), a.testo, e.sporco()]);
+}
 
 console.log('\n--- quello che NON deve cambiare ---');
 {

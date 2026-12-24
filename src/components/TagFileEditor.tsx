@@ -805,6 +805,7 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
             const ricordo = savedTagsRef.current;
             const resto = restoJsonRef.current;
             const chiusure = chiusureRef.current;
+            const apertura = aperturaRef.current;
             segnaFile(nome);
             // ITALIANO: la scrittura comincia qui, con il controllo «cambiato da un altro programma?»: lo stesso file riaperto
             //           mentre il controllo rilegge piano restava a schermo com'era prima del Salva (vedi leggiFile).
@@ -816,11 +817,13 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                 segnaFile('');
                 // ITALIANO: durante la rilettura si e' chiusa la finestra o si e' aperto un altro file: le modifiche sono gia'
                 //           state scartate, e vale "no". Prima la domanda compariva alla riapertura, o sull'altro file, e con
-                //           «si'» il file riprendeva i tag scartati e perdeva quelli scritti da fuori.
+                //           «si'» il file riprendeva i tag scartati e perdeva quelli scritti da fuori. Lo stesso file riaperto
+                //           non e' ancora un altro foglio: aspetta la fine di questa scrittura (vedi leggiFile), e conta `apertura`.
                 // ENGLISH: during the re-read the window was closed or another file was opened: the edits were already
                 //          discarded, and it counts as "no". The question used to show on reopening, or over the other file,
-                //          and with "yes" the file took the discarded tags back and lost the ones written from outside.
-                if (foglioRef.current !== foglio || chiusureRef.current !== chiusure) return false;
+                //          and with "yes" the file took the discarded tags back and lost the ones written from outside. The same
+                //          file reopened is not another sheet yet: it waits for this write to end (see leggiFile), so `apertura` counts.
+                if (foglioRef.current !== foglio || chiusureRef.current !== chiusure || aperturaRef.current !== apertura) return false;
                 if (!(await chiediSovrascrittura())) return false;
                 segnaFile(nome);
             }

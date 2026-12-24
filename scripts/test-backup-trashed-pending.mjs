@@ -25,7 +25,7 @@ import { creaControlli } from './main-harness.mjs';
 // ITALIANO: le attese brevi del programma (300 ms per import) qui non servono.  ENGLISH: the program's short waits (300 ms per import) are not needed here.
 const timerVero = globalThis.setTimeout;
 globalThis.setTimeout = (f, ms, ...a) => (ms <= 300 ? setImmediate(f, ...a) : timerVero(f, ms, ...a));
-const { creaSessioni, cartella, sciolte } = await import('./backup-sessions-harness.mjs');
+const { creaSessioni, cartella, cartellaDiRete, sciolte } = await import('./backup-sessions-harness.mjs');
 const { dice, esito } = creaControlli();
 const radice = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const carica = async (rel) => import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
@@ -139,6 +139,33 @@ for (const tutte of [false, true]) {
     dice('voceInSospeso: sul disco come allora, con la trigger attiva, cambiato, gia\' ripresa, ritoccata',
         [true, true, false, false, false], [img({}), img({ tags: ['ohwx'] }), img({ tags: ['cat'], originalTags: ['cat'] }), img({ origineCopia: 'x' }), img({ tags: ['mia'] })]
             .map(i => B.voceInSospeso(voce, i, ['ohwx'])));
+}
+
+console.log('\n--- cartelle di rete, senza percorsi: con la casella tolta esce quello che e\' stato annunciato, e solo quello ---');
+for (const tutte of [false, true]) {
+    const rete = (q) => cartellaDiRete(q, DISCO), dove = tutte ? 'tutte aperte' : 'con foto nuove';
+    const inizio = async () => { const s = creaSessioni(); await s.apri(rete('ds')); s.tagga(DISCO, 'red'); s.crollo(); return s; };
+    const dopo = async (s) => { s.cestina(UNO, false); s.crollo(); return [await s.apri(rete('ds')), s.tag()[UNO]]; };
+    {
+        // ITALIANO: la foto nel cestino ha il percorso («Carica immagini»), il file in arrivo no: il riepilogo la conta.
+        // ENGLISH: the photo in the trash has its path ("Load images"), the incoming file does not: the summary counts it.
+        const s = await inizio(); await s.apri(sciolte(tutte ? DISCO : [UNO])); s.cestina(UNO);
+        dice(`${dove}, foto con il percorso e file senza: annunciate 2, scartate 2`, [[2], [[null], '']], [await s.apri(rete('ds'), false), await dopo(s)]);
+    }
+    {
+        // ITALIANO: annunciate 2, con la casella; il riepilogo si riapre con 1, e li' la casella si toglie.
+        // ENGLISH: 2 announced, box ticked; the summary reopens with 1, and there the box is unticked.
+        const s = await inizio(); await s.apri(rete('ds/10_a')); if (tutte) await s.apri(rete('ds/10_b')); s.cestina(UNO);
+        s.app.riepilogoRiaperto = null;
+        await s.app.render(rete('ds'), { recupero: { n: 2, ts: 1 } }).confermaImport(true);
+        const riaperto = s.app.riepilogoRiaperto.summary;
+        await s.app.render(rete('ds'), riaperto).confermaImport(false); s.scrivi();
+        dice(`${dove}, casella tolta nel riepilogo riaperto con 1: quella nel cestino, non contata, resta`, [1, [[1], 'red']], [riaperto.recupero.n, await dopo(s)]);
+    }
+    {
+        const s = await inizio(); await s.apri(rete('ds/10_a')); if (tutte) await s.apri(rete('ds/10_b')); s.cestina(UNO);
+        dice(`${dove}, casella tolta subito: annunciate 2, scartate 2`, [[2], [[null], '']], [await s.apri(rete('ds'), false), await dopo(s)]);
+    }
 }
 
 console.log('\n--- il riepilogo vero (calculateImportSummary) ---');

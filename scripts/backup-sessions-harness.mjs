@@ -46,6 +46,13 @@ export const cartella = (scelta, disco) => {
     }
     return d;
 };
+// ITALIANO: la stessa cartella presa dalla rete: il programma non ne conosce i percorsi (nome vero in `finto`).
+// ENGLISH: the same folder taken from the network: the program does not know its paths (real name in `finto`).
+export const cartellaDiRete = (scelta, disco) => {
+    const d = cartella(scelta, disco);
+    for (const f of d.imgFiles) { f.finto = f.percorso; f.percorso = ''; }
+    return { ...d, pathOf: new Map() };
+};
 // ITALIANO: i dati di «Carica immagini» (o del trascinamento) con questi file: nessuna cartella scelta.
 // ENGLISH: the data of "Load images" (or drag and drop) with these files: no picked folder.
 export const sciolte = (percorsi) => {
@@ -56,7 +63,7 @@ export const sciolte = (percorsi) => {
 export const creaSessioni = () => {
     let copia = null, sessione = 0;
     const s = { app: null, chiuse: new Map(), lotti: new Set() };
-    const chi = (img) => img.file.percorso.slice(3).split(BS).join('/');
+    const chi = (img) => (img.file.percorso || img.file.finto).slice(3).split(BS).join('/');
     const metti = (lista) => { s.app.images = lista; s.app.refs.imagesRef.current = lista; };
     s.scrivi = () => C.scriviBackupSubito(s.app.memoria, s.app.images, s.chiuse.values(), '', [], s.lotti);
     // ITALIANO: il programma crolla e riparte: resta solo la copia di sicurezza.
@@ -74,7 +81,7 @@ export const creaSessioni = () => {
     s.apri = async (d, recupera = true) => {
         const chiave = s.app.render(d).makeBackupKeyer, chiaveDi = chiave(d.folderOf, d.relPathOf), fogliaDi = chiave(d.folderOf, null);
         // ITALIANO: senza le foto che sono nel cestino del programma.  ENGLISH: without the photos in the program's trash.
-        const nelCestino = new Set(s.app.images.filter(i => i.isTrashed).map(i => i.file.percorso));
+        const nelCestino = new Set(s.app.images.filter(i => i.isTrashed).map(i => i.file.percorso).filter(Boolean));
         let riepilogo = { recupero: B.recuperoDellImport(s.app.backup(), d.handle, d.imgFiles, d.imgFiles.filter(f => !nelCestino.has(f.percorso)).flatMap(f => [chiaveDi(f), fogliaDi(f)]), new Set(s.app.images.map(i => i.lottoImport))) };
         const annunciate = [];
         for (let i = 0; i < 5; i++) {

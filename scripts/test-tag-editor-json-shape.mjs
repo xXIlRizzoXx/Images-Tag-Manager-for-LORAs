@@ -71,7 +71,7 @@ const { unSelettoreAllaVolta } = await import('data:text/javascript;base64,' + B
 const fabbricaVera = new Function('foglioRef', 'testoCasellaRef', 'dirtyRef', 'salvaComeRef', 'chiusureRef', 'scriviFileScelto', 'unSelettoreAllaVolta', 'inputValue', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef',
     'setDirty', 'setFileName', 'setTags', 'setInputValue', 'onImportTagsToProject', 'soundManager', 'showNotification', 't', 'onFileSaved',
     'window', 'document', 'URL', 'Blob', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase',
-    codice + '\nconst segnaScrittura = () => () => { };\nconst restoJsonRef = { current: \'\' };\nreturn { caricaTesto, inAttesa, salva, serializeTagFile };');
+    codice + '\nconst segnaScrittura = () => () => { }; const aperturaRef = { current: 0 };\nconst restoJsonRef = { current: \'\' };\nreturn { caricaTesto, inAttesa, salva, serializeTagFile };');
 const fabbrica = (...a) => fabbricaVera({ current: 0 }, { current: '' }, { current: true }, { current: null }, { current: 0 }, scriviFileScelto, unSelettoreAllaVolta, ...a);
 
 // ITALIANO: l'editor finto: apre `contenuto` con il nome `nome` (come Apri con il selettore), poi

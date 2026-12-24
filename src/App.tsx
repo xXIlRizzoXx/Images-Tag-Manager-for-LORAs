@@ -4773,6 +4773,19 @@ export default function App() {
             percorso: percorsoDi(f), nome: String(f.name || ''), cartella: asDirHandle(d.folderOf && d.folderOf.get(f)) || d.handle || null,
             dimensione: f.size, modificata: f.lastModified, file: f,
         }]));
+        // ITALIANO: la modifica di questa foto del cestino il riepilogo NON l'ha contata, quindi senza la spunta resta: stessa
+        //           regola di calculateImportSummary (stesso percorso sul disco per la foto e per il file in arrivo; se uno
+        //           dei due non ce l'ha, l'ha contata). Mai contate: con il riepilogo riaperto (`senzaCestino`), e per una
+        //           foto che questa scelta non contiene (`f` manca).
+        // ENGLISH: the summary did NOT count the edit of this trashed photo, so with the box unticked it stays: same rule as
+        //          calculateImportSummary (same path on disk for the photo and for the incoming file; when either has none, it
+        //          was counted). Never counted: with a reopened summary (`senzaCestino`), and for a photo this choice does
+        //          not contain (`f` missing).
+        const nonContata = (img: any, f: any): boolean => {
+            if (!f || (riepilogoAlClic && riepilogoAlClic.recupero && riepilogoAlClic.recupero.senzaCestino)) return true;
+            const suo = percorsiSuDisco(img).imgPath.toLowerCase();
+            return suo !== '' && suo === percorsoDi(f).toLowerCase();
+        };
         const aperte = [
             ...imagesRef.current.map((img: any) => ({
                 percorso: percorsiSuDisco(img).imgPath, nome: String((img.file && img.file.name) || ''), cartella: img.dirHandle || null,
@@ -4903,7 +4916,7 @@ export default function App() {
                     //          stayed and every reopening of the folder announced the same photos again, with no way to discard
                     //          them. Now it leaves the backup below and only "already open" is said.
                     if (recuperaBackup !== false && daRimettere.size > 0 && daRimettere.size !== annunciato.n) {
-                        setImportSummary({ isOpen: true, summary: { ...riepilogoAlClic, recupero: { ...annunciato, n: daRimettere.size } }, pendingData: d });
+                        setImportSummary({ isOpen: true, summary: { ...riepilogoAlClic, recupero: { ...annunciato, n: daRimettere.size, senzaCestino: true } }, pendingData: d });
                         return;
                     }
                     // ITALIANO: dopo il recupero restano nella sorgente le voci delle foto della cartella ancora in arrivo
@@ -4928,12 +4941,12 @@ export default function App() {
                     const inArrivo = recuperaBackup !== false
                         ? ([...doppi.entries()] as any[]).filter(([, a]) => !a || !a.id).flatMap(([f]) => [chiaveQui(f), fogliaQui(f)]) : null;
                     // ITALIANO: e restano anche senza la spunta: si scarta solo cio' che il riepilogo ha annunciato, e quelle non le
-                    //           conta. Senza percorsi su disco (cartelle di rete) le conta ancora, e allora escono.
+                    //           conta. Senza percorsi su disco (cartelle di rete) le conta ancora, e allora escono (vedi nonContata).
                     // ENGLISH: and they stay with the box unticked too: only what the summary announced is discarded, and it does not
-                    //          count them. With no paths on disk (network folders) it still counts them, and then they leave.
+                    //          count them. With no paths on disk (network folders) it still counts them, and then they leave (see nonContata).
                     const nelCestino = b ? ([...doppi.entries()] as any[]).filter(([f, a]) => {
                         const img = a && a.id ? vive.get(String(a.id)) : null;
-                        return img && img.isTrashed && (recuperaBackup !== false || percorsiSuDisco(img).imgPath) && voceInSospeso(b!.voci[chiaveQui(f)], img, triggerAdesso);
+                        return img && img.isTrashed && (recuperaBackup !== false || nonContata(img, f)) && voceInSospeso(b!.voci[chiaveQui(f)], img, triggerAdesso);
                     }).flatMap(([f]) => [chiaveQui(f), fogliaQui(f)]) : [];
                     if (b) {
                         try {
@@ -5129,9 +5142,10 @@ export default function App() {
                 const b = recuperoNuove ? backupDellImport(grezzo, importFolder, folderSignature(importFolder, immaginiCon(aperteRecupero).map(f => String(f.name || ''))), chiaviCon(aperteRecupero), lottiInMemoria) : null;
                 // ITALIANO: con la casella tolta, le foto nel cestino la cui modifica il riepilogo non ha contato: resta in sospeso.
                 // ENGLISH: with the box unticked, the photos in the trash whose edit the summary did not count: it stays pending.
+                const inArrivoPer = new Map(([...doppi.entries()] as any[]).filter(([, a]) => a && a.id).map(([f, a]) => [String(a.id), f]));
                 const taciute = new Set(b && recuperaBackup === false ? aperteConId.filter(v => {
                     const img = imagesRef.current.find((i: any) => String(i.id) === v.id);
-                    return img && img.isTrashed && percorsiSuDisco(img).imgPath && voceInSospeso(b.voci[v.chiave], img, globalTriggersRef.current);
+                    return img && img.isTrashed && nonContata(img, inArrivoPer.get(v.id)) && voceInSospeso(b.voci[v.chiave], img, globalTriggersRef.current);
                 }).map(v => v.chiave) : []);
                 if (b && recuperaBackup === false) {
                     // ITALIANO: il lotto che nasce puo' avere un'altra impronta (la sorgente trovata con le sole foto di questa
@@ -5196,12 +5210,12 @@ export default function App() {
             //          that then do not come back. With the box unticked nothing is applied: go on.
             if (chiesto && recuperaBackup !== false && (recuperoNuove ? recuperoNuove.n : 0) !== riepilogoAlClic.recupero.n) {
                 if (folderInputRef.current) folderInputRef.current.value = '';
-                setImportSummary({ isOpen: true, summary: { ...riepilogoAlClic, recupero: recuperoNuove }, pendingData: d });
+                setImportSummary({ isOpen: true, summary: { ...riepilogoAlClic, recupero: recuperoNuove && { ...recuperoNuove, senzaCestino: true } }, pendingData: d });
                 return;
             }
             if (recuperoNuove && !chiesto) {
                 if (folderInputRef.current) folderInputRef.current.value = '';
-                setImportSummary({ isOpen: true, summary: { ...(riepilogoAlClic || {}), recupero: recuperoNuove }, pendingData: d });
+                setImportSummary({ isOpen: true, summary: { ...(riepilogoAlClic || {}), recupero: { ...recuperoNuove, senzaCestino: true } }, pendingData: d });
                 return;
             }
             voce.foto = nuove.map((f: any) => ({ ...descritte.get(f), lotto, cartellaImport: importFolder }));
