@@ -10,6 +10,7 @@
    - STATO-SVILUPPO.md, traguardo da fare "Server MCP fuori dalla Beta": finche' c'e', nomina tutte le
      schede del README da rifare con la prossima build (gli script accettano --only: una scheda non
      nominata resterebbe vecchia).
+   - STATO-SVILUPPO.md: la data «Ultimo aggiornamento» in testa non e' piu' vecchia dell'ultimo traguardo.
    Uso: node scripts/test-docs-current-state.mjs
 
    ENGLISH: TEST THAT TWO DOCUMENTS TELL THE CURRENT STATE
@@ -24,6 +25,7 @@
    - STATO-SVILUPPO.md, to-do milestone "Server MCP fuori dalla Beta": as long as it is there, it names
      every README card to redo with the next build (the scripts take --only: a card left out would
      stay old).
+   - STATO-SVILUPPO.md: the "Ultimo aggiornamento" date at the top is not older than the latest milestone.
    Usage: node scripts/test-docs-current-state.mjs */
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -56,6 +58,21 @@ if (existsSync(statoPath)) {
   const stato = readFileSync(statoPath, 'utf8');
   const versionLine = stato.split(/\r?\n/).find((l) => l.startsWith('**Versione attuale:**')) ?? '';
   check(!/non ancora costruita/.test(versionLine), 'STATO: la 2.0.3 risulta "non ancora costruita"');
+  // ITALIANO: confronto fra date scritte nel file, mai con la data di oggi: la prova cadrebbe da sola col tempo.
+  //           Di «19-20 ottobre 2026» conta il secondo giorno; «(traguardo 89, in lavorazione)» non ha data.
+  // ENGLISH: only dates written in the file are compared, never today's: the test would break by itself in time.
+  //          Of "19-20 ottobre 2026" the second day counts; "(traguardo 89, in lavorazione)" has no date.
+  const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+  const DATA = `(\\d{1,2}) (${MESI.join('|')}) (\\d{4})`;
+  const numero = (m) => Number(m[3]) * 10000 + (MESI.indexOf(m[2]) + 1) * 100 + Number(m[1]);
+  const inTesta = new RegExp(`^\\*\\*Ultimo aggiornamento:\\*\\* ${DATA}\\s*$`, 'm').exec(stato);
+  const datati = [...stato.matchAll(new RegExp(`\\(traguardo \\d+, (?:\\d{1,2}-)?${DATA}`, 'g'))];
+  check(inTesta !== null, 'STATO: in testa manca la data «Ultimo aggiornamento: G mese AAAA»');
+  check(datati.length > 0, 'STATO: non trovo nessun traguardo con la data');
+  if (inTesta && datati.length) {
+    const ultimo = datati.reduce((a, b) => (numero(b) > numero(a) ? b : a));
+    check(numero(inTesta) >= numero(ultimo), `STATO: in testa «Ultimo aggiornamento» dice ${inTesta.slice(1).join(' ')}, ma c'e' un traguardo del ${ultimo.slice(1).join(' ')}`);
+  }
   const todoStart = stato.indexOf('## ⏳ Traguardi da fare');
   const todoEnd = stato.indexOf('\n---', todoStart);
   const todo = stato.slice(todoStart, todoEnd < 0 ? undefined : todoEnd);
