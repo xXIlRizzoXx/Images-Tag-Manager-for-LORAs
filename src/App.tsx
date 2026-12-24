@@ -4927,9 +4927,13 @@ export default function App() {
                     const fogliaQui = makeBackupKeyer(d.folderOf, null);
                     const inArrivo = recuperaBackup !== false
                         ? ([...doppi.entries()] as any[]).filter(([, a]) => !a || !a.id).flatMap(([f]) => [chiaveQui(f), fogliaQui(f)]) : null;
-                    const nelCestino = b && recuperaBackup !== false ? ([...doppi.entries()] as any[]).filter(([f, a]) => {
+                    // ITALIANO: e restano anche senza la spunta: si scarta solo cio' che il riepilogo ha annunciato, e quelle non le
+                    //           conta. Senza percorsi su disco (cartelle di rete) le conta ancora, e allora escono.
+                    // ENGLISH: and they stay with the box unticked too: only what the summary announced is discarded, and it does not
+                    //          count them. With no paths on disk (network folders) it still counts them, and then they leave.
+                    const nelCestino = b ? ([...doppi.entries()] as any[]).filter(([f, a]) => {
                         const img = a && a.id ? vive.get(String(a.id)) : null;
-                        return img && img.isTrashed && voceInSospeso(b!.voci[chiaveQui(f)], img, triggerAdesso);
+                        return img && img.isTrashed && (recuperaBackup !== false || percorsiSuDisco(img).imgPath) && voceInSospeso(b!.voci[chiaveQui(f)], img, triggerAdesso);
                     }).flatMap(([f]) => [chiaveQui(f), fogliaQui(f)]) : [];
                     if (b) {
                         try {
@@ -4942,7 +4946,7 @@ export default function App() {
                         // ITALIANO: scartate: escono anche dalle altre sorgenti con la stessa modifica (vedi `da` in tagBackup.ts).
                         // ENGLISH: discarded: they leave the other sources with the same edit too (see `da` in tagBackup.ts).
                         if (recuperaBackup === false) for (const f of doppi.keys()) for (const k of [chiaveQui(f), fogliaQui(f)]) {
-                            const v = Object.prototype.hasOwnProperty.call(b.voci, k) ? b.voci[k] : null;
+                            const v = Object.prototype.hasOwnProperty.call(b.voci, k) && !nelCestino.includes(k) ? b.voci[k] : null;
                             if (v && v.da) lottiSessioneRef.current.add(String(v.da));
                         }
                     }
@@ -5123,6 +5127,12 @@ export default function App() {
                 //          photos than the summary. Same source as processImportData (same keys and fingerprint).
                 const aperteConId = aperteRecupero.filter(v => v.id);
                 const b = recuperoNuove ? backupDellImport(grezzo, importFolder, folderSignature(importFolder, immaginiCon(aperteRecupero).map(f => String(f.name || ''))), chiaviCon(aperteRecupero), lottiInMemoria) : null;
+                // ITALIANO: con la casella tolta, le foto nel cestino la cui modifica il riepilogo non ha contato: resta in sospeso.
+                // ENGLISH: with the box unticked, the photos in the trash whose edit the summary did not count: it stays pending.
+                const taciute = new Set(b && recuperaBackup === false ? aperteConId.filter(v => {
+                    const img = imagesRef.current.find((i: any) => String(i.id) === v.id);
+                    return img && img.isTrashed && percorsiSuDisco(img).imgPath && voceInSospeso(b.voci[v.chiave], img, globalTriggersRef.current);
+                }).map(v => v.chiave) : []);
                 if (b && recuperaBackup === false) {
                     // ITALIANO: il lotto che nasce puo' avere un'altra impronta (la sorgente trovata con le sole foto di questa
                     //           scelta), e la stessa modifica puo' stare anche sotto la sottocartella: la sorgente vecchia
@@ -5134,8 +5144,10 @@ export default function App() {
                     //          discarded edits came back in another session. With the box unticked the entries of these
                     //          photos leave, from every source (with the box ticked it is decided further down).
                     //          Not that of a photo closed with the X: the summary had not announced it.
+                    //           Ne' quella di una foto nel cestino del programma (vedi `taciute`).
+                    //          Nor that of a photo in the program's trash (see `taciute`).
                     const queste = new Set([...chiaviCon(aperteRecupero), ...aperteRecupero.map(v => v.chiave)]);
-                    decise.push(...Object.entries(b.voci).filter(([k, v]) => queste.has(k) && !chiuseNelLotto.has(k) && v && v.da).map(([, v]) => String(v.da)));
+                    decise.push(...Object.entries(b.voci).filter(([k, v]) => queste.has(k) && !chiuseNelLotto.has(k) && !taciute.has(k) && v && v.da).map(([, v]) => String(v.da)));
                 }
                 const nonDecise = new Set<string>();
                 if (recuperoNuove && aperteConId.length > 0) {
@@ -5152,7 +5164,7 @@ export default function App() {
                     if (b) for (const v of aperteConId) {
                         const img = vive.get(v.id);
                         if (saltate.has(v.chiave) && (!img || img.isTrashed || String(img.origineCopia || '') !== String(b.voci[v.chiave].da || ''))) nonDecise.add(v.chiave);
-                        if (recuperaBackup !== false && saltate.has(v.chiave) && voceInSospeso(b.voci[v.chiave], img, triggerAdesso)) {
+                        if (taciute.has(v.chiave) || (recuperaBackup !== false && saltate.has(v.chiave) && voceInSospeso(b.voci[v.chiave], img, triggerAdesso))) {
                             const { tags, base, da } = b.voci[v.chiave];
                             sospese.set(v.id, { tags, base, ...(da ? { da } : {}) });
                         }

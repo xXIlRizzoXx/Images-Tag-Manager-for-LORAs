@@ -806,6 +806,12 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
             const resto = restoJsonRef.current;
             const chiusure = chiusureRef.current;
             segnaFile(nome);
+            // ITALIANO: la scrittura comincia qui, con il controllo «cambiato da un altro programma?»: lo stesso file riaperto
+            //           mentre il controllo rilegge piano restava a schermo com'era prima del Salva (vedi leggiFile).
+            // ENGLISH: the write starts here, with the "changed by another program?" check: the same file reopened while the
+            //          check re-reads slowly stayed on screen as it was before the Save (see leggiFile).
+            const scritturaFinita = segnaScrittura(bersaglio);
+            try {
             if (typeof bersaglio.getFile === 'function' && await fileTagCambiato(bersaglio, nome, ricordo, resto)) {
                 segnaFile('');
                 // ITALIANO: durante la rilettura si e' chiusa la finestra o si e' aperto un altro file: le modifiche sono gia'
@@ -820,7 +826,6 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
             }
             if (siScrive()) { segnaFile(''); return false; }
             let writable: any = null;
-            const scritturaFinita = segnaScrittura(bersaglio);
             try {
                 writable = await bersaglio.createWritable();
                 await writable.write(contenuto);
@@ -848,7 +853,8 @@ export const TagFileEditor = ({ isOpen, onClose, t, isDarkMode, lang = 'it', sho
                 if (writable) { try { await writable.abort(); } catch (_) { } }
                 showNotification(t.tagEditorSaveError, 'error');
                 return false;
-            } finally { scritturaFinita(); segnaFile(''); }
+            } finally { segnaFile(''); }
+            } finally { scritturaFinita(); }
         }
 
         if ('showSaveFilePicker' in window) {

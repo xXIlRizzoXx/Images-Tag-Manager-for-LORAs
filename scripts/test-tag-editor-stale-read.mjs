@@ -80,6 +80,24 @@ console.log('\n--- lo stesso file ripreso durante il Salva ---');
     e.aggiungi('moon'); await e.apri(h); await e.finisci(a);
     await controlla('un\'altra modifica durante la scrittura, scartata aprendo', e, a);
 }
+{
+    // ITALIANO: il Salva sta ancora rileggendo il file («cambiato da un altro programma?») quando lo si riapre.
+    // ENGLISH: the Save is still re-reading the file ("changed by another program?") when it is reopened.
+    const [a, h] = due(), e = nuovo(); a.lento = false; await e.apri(a); e.aggiungi('hat');
+    a.letturaLenta = true; await e.premi('tagEditorSave'); await e.apri(h);
+    a.letturaLenta = false; a.leggi(); await attendi(); await attendi(); await attendi();
+    await controlla('riaperto mentre il Salva ricontrolla il disco', e, a);
+}
+{
+    // ITALIANO: lo stesso, ma il file e' cambiato davvero e si risponde «no»: niente resta in attesa.
+    // ENGLISH: the same, but the file did change and the answer is "no": nothing is left waiting.
+    const [a, h] = due(), e = nuovo(); a.lento = false; await e.apri(a); e.aggiungi('hat'); a.testo = 'cat, fuori,';
+    await e.premi('tagEditorSave'); dice('premessa: «Sovrascrivere?»', true, e.chiede('saveTxtChangedTitle'));
+    await e.premi('cancel'); await e.apri(h); await attendi();
+    if (e.chiede('tagEditorDiscardConfirm')) await e.scarta();
+    await attendi(); await attendi();
+    dice('con «no» il file si riapre com\'e\' sul disco', ['cat|fuori', 'cat, fuori,'], [e.tag(), a.testo]);
+}
 
 console.log('\n--- quello che NON deve cambiare ---');
 {

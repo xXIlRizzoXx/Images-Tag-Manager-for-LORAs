@@ -100,7 +100,11 @@ for (const tutte of [false, true]) {
     const dove = tutte ? 'tutte aperte' : 'con foto nuove';
     {
         const s = await inizio(); s.cestina(UNO); await apri(s, 'ds', false); s.cestina(UNO, false); s.crollo();
-        dice(`${dove}, casella tolta: escono tutte le voci, anche quella nel cestino`, [null], await apri(s, 'ds'));
+        dice(`${dove}, casella tolta: esce solo la voce annunciata, quella nel cestino resta`, [[1], { [UNO]: 'red', [DUE]: '' }], [await apri(s, 'ds'), s.tag()]);
+    }
+    {
+        const s = await inizio(); s.cestina(UNO); await apri(s, 'ds', false); s.cestina(UNO, false); s.crollo(); await apri(s, 'ds', false); s.crollo();
+        dice(`${dove}, casella tolta quando e' annunciata: esce anche quella`, [null], await apri(s, 'ds'));
     }
     {
         const s = await inizio(); s.tagga([UNO], 'mia'); s.cestina(UNO); await apri(s, 'ds'); s.salvate(); s.cestina(UNO, false); s.crollo();

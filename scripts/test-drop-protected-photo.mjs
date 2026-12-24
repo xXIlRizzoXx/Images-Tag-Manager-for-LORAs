@@ -85,10 +85,12 @@ const pagina = ({ editorAperto = false } = {}) => {
 const rosso = [t.folderProtected, 'error'];
 const negata = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
 const concessa = (file) => async () => ({ kind: 'file', name: file.name });
-// ITALIANO: maniglia rifiutata con l'avviso prima (subito) o dopo (`ritardo` ms) il rifiuto.
-// ENGLISH: refused handle with the notice before (at once) or after (`ritardo` ms) the refusal.
+// ITALIANO: maniglia rifiutata con l'avviso prima (subito) o dopo (`ritardo` ms) il rifiuto. L'orologio finto avanza dello
+//           stesso ritardo: fermo, la prova non si accorgeva se la tolleranza di 300 ms spariva.
+// ENGLISH: refused handle with the notice before (at once) or after (`ritardo` ms) the refusal. The fake clock moves by the
+//          same delay: standing still, the test did not notice if the 300 ms tolerance disappeared.
 const protetta = (r, eCartella, ritardo) => () => {
-    if (ritardo === undefined) r.avviso(eCartella); else setTimeout(() => r.avviso(eCartella), ritardo);
+    if (ritardo === undefined) r.avviso(eCartella); else setTimeout(() => { ora += ritardo; r.avviso(eCartella); }, ritardo);
     return negata();
 };
 
