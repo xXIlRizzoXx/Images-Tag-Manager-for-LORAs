@@ -73,6 +73,11 @@ const visita = (nodo, f) => {
     if (nodo.props) visita(nodo.props.children, f);
 };
 const giri = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise(ok => setImmediate(ok)); };
+// ITALIANO: con un file vero si aspetta che la rotella sparisca, al massimo circa 5 secondi: `giri` dura meno di
+//           un millisecondo e la prova cadeva per caso se il disco tardava. Se resta, fallisce il controllo che segue.
+// ENGLISH: with a real file the spinner is awaited to go away, for about 5 seconds at most: `giri` lasts less than
+//          a millisecond and the test failed at random if the disk was late. If it stays, the next check fails.
+const finche = async (v) => { for (let i = 0; i < 330 && v.velo() === 'rotella'; i++) await new Promise(ok => setTimeout(ok, 15)); };
 
 // ITALIANO: il visualizzatore aperto: `mostra(foto)` disegna finche' gli stati si fermano; `errore()` fa
 //           scattare l'onError dell'immagine HD di adesso; `velo()` dice cosa si legge sopra la foto.
@@ -114,7 +119,11 @@ try {
     const suDisco = async (nome, testo) => {
         const p = path.join(temp, nome);
         fs.writeFileSync(p, testo);
-        return { p, blob: await fs.openAsBlob(p) };
+        const blob = await fs.openAsBlob(p);
+        // ITALIANO: la lettura e' quella vera, ma sempre in ritardo di 20 ms, come con il disco occupato.
+        // ENGLISH: the read is the real one, but always 20 ms late, as with a busy disk.
+        const lento = { slice: (da, a) => ({ arrayBuffer: async () => { await new Promise(ok => setTimeout(ok, 20)); return blob.slice(da, a).arrayBuffer(); } }) };
+        return { p, blob: lento };
     };
 
     console.log('\n--- foto senza cartella ritoccata in un altro programma ---');
@@ -128,7 +137,7 @@ try {
         v.mostra(foto('a', blob));
         dice('prima dell\'errore: la rotella', 'rotella', v.velo());
         v.errore();
-        await giri();
+        await finche(v);
         dice('si dice che non si legge piu\' dal disco, con il rimedio', 'non si legge piu\'', v.velo());
     }
     {
@@ -137,7 +146,7 @@ try {
         const v = visualizzatore();
         v.mostra(foto('a', blob));
         v.errore();
-        await giri();
+        await finche(v);
         dice('foto cancellata dal disco: lo stesso', 'non si legge piu\'', v.velo());
     }
 
@@ -147,7 +156,7 @@ try {
         const v = visualizzatore();
         v.mostra(foto('a', blob));
         v.errore();
-        await giri();
+        await finche(v);
         dice(`${nome}: "formato non supportato oppure file danneggiato"`, 'formato o danneggiato', v.velo());
     }
 

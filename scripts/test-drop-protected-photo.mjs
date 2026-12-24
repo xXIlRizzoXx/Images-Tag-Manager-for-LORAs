@@ -50,9 +50,14 @@ const rilascio = ritaglia('    const handleDroppedFiles = useCallback(async (', 
 const js = (await esbuild.transform(ascolto + rilascio, { loader: 'ts' })).code;
 const fabbrica = new Function('window', 't', 'showNotification', 'calculateImportSummary', 'apriCartellaTrascinata', 'loadSidecarTxtFiles',
     'fileDiMac', 'eFileImmagine', 'useRef', 'useEffect', 'useCallback', 'setIsDragging', 'svuotamentiRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef',
-    'isTagEditorOpen', 'isApiKeyDialogOpen', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'importSummaryRef', 'aperturaCartellaRef', 'const salvaTxtRef = { current: { attivo: false, finiti: 0 } };\n' + js);
+    'isTagEditorOpen', 'isApiKeyDialogOpen', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'importSummaryRef', 'aperturaCartellaRef', 'Date', 'const salvaTxtRef = { current: { attivo: false, finiti: 0 } };\n' + js);
 
 const pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
+// ITALIANO: l'orologio della pagina e' finto e lo sposta solo la prova: con quello vero, su un PC occupato i
+//           300 ms in cui l'avviso si ignora finivano prima o dopo il previsto e la prova cadeva per caso.
+// ENGLISH: the page's clock is fake and only the test moves it: with the real one, on a busy PC the 300 ms
+//          during which the notice is ignored ended earlier or later than expected and the test failed at random.
+let ora = 1000000;
 const foto = { name: 'img0.jpg', type: 'image/jpeg' };
 const testo = { name: 'note.txt', type: 'text/plain' };
 const cartella = { name: 'Windows', type: '' };
@@ -70,7 +75,7 @@ const pagina = ({ editorAperto = false } = {}) => {
     };
     fabbrica(window, t, (m, tipo) => r.notifiche.push([m, tipo]), () => { r.riepiloghi++; }, async () => { },
         async () => ({ txtFiles: [], folderOf: null }), fileDiMac, eFileImmagine, (v) => ({ current: v }), (f) => { f(); }, (f) => f,
-        () => { }, { current: 0 }, { current: false }, { current: false }, editorAperto, false, null, { isOpen: false }, { current: { isOpen: false } }, { current: { isOpen: false } }, { current: false });
+        () => { }, { current: 0 }, { current: false }, { current: false }, editorAperto, false, null, { isOpen: false }, { current: { isOpen: false } }, { current: { isOpen: false } }, { current: false }, { now: () => ora });
     r.rilascia = (voci) => eventi.drop({
         preventDefault() { },
         dataTransfer: { files: voci.map((v) => v.file), items: voci.map((v) => ({ kind: 'file', getAsFileSystemHandle: v.maniglia })) },
@@ -140,7 +145,10 @@ console.log('\n--- quello che NON deve cambiare: gli avvisi veri restano ---');
 {
     const r = pagina();
     r.rilascia([{ file: foto, maniglia: concessa(foto) }]);
-    await pausa(450);
+    // ITALIANO: prima rispondono le maniglie, e i 300 ms partono; poi passano.
+    // ENGLISH: first the handles answer, and the 300 ms start; then they go by.
+    await pausa(0);
+    ora += 301;
     r.avviso(false);
     dice('...anche dopo il rilascio di una foto ormai finito', [rosso], r.notifiche);
 }
