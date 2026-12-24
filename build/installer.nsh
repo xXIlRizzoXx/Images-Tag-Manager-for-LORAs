@@ -322,6 +322,61 @@ Var pid
   !insertmacro ${ACTION} "${FOLDER}" "resources\app.asar"
   !insertmacro ${ACTION} "${FOLDER}" "resources\elevate.exe"
   !insertmacro ${ACTION} "${FOLDER}" "resources\app-update.yml"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\af.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\am.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\ar.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\bg.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\bn.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\ca.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\cs.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\da.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\de.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\el.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\en-GB.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\en-US.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\es-419.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\es.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\et.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\fa.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\fi.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\fil.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\fr.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\gu.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\he.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\hi.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\hr.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\hu.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\id.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\it.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\ja.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\kn.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\ko.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\lt.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\lv.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\ml.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\mr.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\ms.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\nb.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\nl.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\pl.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\pt-BR.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\pt-PT.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\ro.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\ru.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\sk.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\sl.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\sr.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\sv.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\sw.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\ta.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\te.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\th.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\tr.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\uk.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\ur.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\vi.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\zh-CN.pak"
+  !insertmacro ${ACTION} "${FOLDER}" "locales\zh-TW.pak"
 !macroend
 
 !macro deleteProgramFile FOLDER FILE
@@ -361,9 +416,13 @@ Var pid
 !macroend
 
 ; ITALIANO: Toglie il programma da una cartella e lascia tutto il resto. RMDir senza /r toglie una
-;           cartella solo se e' vuota. Gli unici .pak dentro locales sono le lingue di Chromium.
+;           cartella solo se e' vuota. Gli unici .pak dentro locales sono le lingue di Chromium: quelle di
+;           oggi sono in forEachProgramFile (cosi' una occupata si vede), *.pak toglie quelle di versioni
+;           vecchie che Electron non distribuisce piu'.
 ; ENGLISH: Removes the program from a folder and leaves everything else. RMDir without /r removes a
-;          folder only when it is empty. The only .pak files inside locales are Chromium's languages.
+;          folder only when it is empty. The only .pak files inside locales are Chromium's languages:
+;          today's ones are in forEachProgramFile (so a busy one is noticed), *.pak removes those of old
+;          versions that Electron no longer ships.
 !macro removeProgramFrom FOLDER
   SetOutPath $TEMP
   !insertmacro forEachProgramFile deleteProgramFile "${FOLDER}"
@@ -387,6 +446,7 @@ Var pid
 !macro customRemoveFiles
   ${if} ${isUpdated}
     CreateDirectory "$PLUGINSDIR\old-install\resources"
+    CreateDirectory "$PLUGINSDIR\old-install\locales"
     StrCpy $R0 ""
     !insertmacro forEachProgramFile setAsideProgramFile "$INSTDIR"
     ${if} $R0 != ""
@@ -428,6 +488,7 @@ Var pid
   ${if} $R2 != ""
   ${andIf} $R1 != "true"
     CreateDirectory "$PLUGINSDIR\old-install\resources"
+    CreateDirectory "$PLUGINSDIR\old-install\locales"
     StrCpy $R1 0
     setAsideOldProgram:
     StrCpy $R0 ""

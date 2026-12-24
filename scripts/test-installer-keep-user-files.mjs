@@ -210,12 +210,12 @@ dice('il disinstallatore cancella la chiave INSTALL_REGISTRY_KEY (e con lei il s
     /DeleteRegKey SHELL_CONTEXT "\$\{INSTALL_REGISTRY_KEY\}"/.test(disinstallatore));
 
 console.log('\n--- l\'elenco dei file ---');
-// ITALIANO: i file che Electron distribuisce, con i nomi che ricevono nel programma (di locales bastano
-//           alcune lingue: l'installer le toglie con *.pak). L'elenco e' scritto qui, e non preso da
-//           build/installer.nsh, che altrimenti si confronterebbe con se' stesso.
-// ENGLISH: the files Electron ships, with the names they get in the program (a few languages are enough
-//          for locales: the installer removes them with *.pak). The list is written here, not taken from
-//          build/installer.nsh, which would otherwise be compared with itself.
+// ITALIANO: i file che Electron distribuisce, con i nomi che ricevono nel programma, lingue di locales
+//           comprese. L'elenco e' scritto qui, e non preso da build/installer.nsh, che altrimenti si
+//           confronterebbe con se' stesso.
+// ENGLISH: the files Electron ships, with the names they get in the program, the languages in locales
+//          included. The list is written here, not taken from build/installer.nsh, which would otherwise
+//          be compared with itself.
 const RADICE_PROG = [
     EXE, 'LICENSE.electron.txt', 'LICENSES.chromium.html', 'chrome_100_percent.pak', 'chrome_200_percent.pak',
     'd3dcompiler_47.dll', 'dxcompiler.dll', 'dxil.dll', 'ffmpeg.dll', 'icudtl.dat', 'libEGL.dll', 'libGLESv2.dll',
@@ -226,7 +226,12 @@ const RADICE_PROG = [
 //           test-build-no-app-update-yml.mjs): chi ce l'ha gia' non deve ritrovarsi la cartella.
 // ENGLISH: resources\app-update.yml was added by electron-builder to builds made from a clone (see
 //          test-build-no-app-update-yml.mjs): whoever already has it must not be left with the folder.
-const LOCALI = ['de', 'en-US', 'es', 'fr', 'it', 'ja', 'pt-BR', 'ru', 'zh-CN'].map((l) => `locales\\${l}.pak`);
+const LOCALI = [
+    'af', 'am', 'ar', 'bg', 'bn', 'ca', 'cs', 'da', 'de', 'el', 'en-GB', 'en-US', 'es-419', 'es', 'et', 'fa',
+    'fi', 'fil', 'fr', 'gu', 'he', 'hi', 'hr', 'hu', 'id', 'it', 'ja', 'kn', 'ko', 'lt', 'lv', 'ml', 'mr', 'ms',
+    'nb', 'nl', 'pl', 'pt-BR', 'pt-PT', 'ro', 'ru', 'sk', 'sl', 'sr', 'sv', 'sw', 'ta', 'te', 'th', 'tr', 'uk',
+    'ur', 'vi', 'zh-CN', 'zh-TW',
+].map((l) => `locales\\${l}.pak`);
 const DEL_PROGRAMMA = [...RADICE_PROG, 'uninstallerIcon.ico', DISINST, 'resources\\app.asar', 'resources\\elevate.exe', 'resources\\app-update.yml', ...LOCALI];
 // ITALIANO: un aggiornamento di Electron che aggiunge un file fa fallire la prova: il nome va messo qui sopra
 //           e in forEachProgramFile di build/installer.nsh. Uno che non c'e' piu' resta nei due elenchi:
@@ -241,11 +246,16 @@ const DEL_PROGRAMMA = [...RADICE_PROG, 'uninstallerIcon.ico', DISINST, 'resource
 const dist = path.join(radice, 'node_modules/electron/dist');
 const conDist = fs.existsSync(path.join(dist, 'electron.exe'));
 if (conDist) {
-    dice('ogni file distribuito da Electron e\' nell\'elenco, e in locales ci sono solo .pak', [], [
+    dice('ogni file distribuito da Electron e\' nell\'elenco, lingue di locales comprese', [], [
         ...fs.readdirSync(dist).filter((n) => !cartella(path.join(dist, n)) && n !== 'version')
             .map((n) => ({ 'electron.exe': EXE, LICENSE: 'LICENSE.electron.txt' })[n] || n).filter((n) => !RADICE_PROG.includes(n)),
-        ...fs.readdirSync(path.join(dist, 'locales')).filter((n) => !n.endsWith('.pak')).map((n) => `locales\\${n}`)]);
+        ...fs.readdirSync(path.join(dist, 'locales')).map((n) => `locales\\${n}`).filter((n) => !LOCALI.includes(n))]);
 }
+// ITALIANO: *.pak toglie anche una lingua dimenticata in forEachProgramFile, ma senza accorgersi se e'
+//           occupata: qui si guardano i nomi.
+// ENGLISH: *.pak also removes a language forgotten in forEachProgramFile, but without noticing that it is
+//          busy: here the names are checked.
+dice('ogni lingua di locales e\' scritta per nome in forEachProgramFile', [], LOCALI.filter((n) => !macro.forEachProgramFile.corpo.includes(`"${n}"`)));
 dice('un solo carattere jolly, *.pak dentro locales; RMDir /r mai sulla cartella del programma', [['locales\\*.pak'], 0], [
     installer.split('\n').map((r) => r.replace(/;.*$/, '')).flatMap((r) => /^\s*Delete .*\*/.test(r) ? [r.match(/\\([^"]*\*[^"]*)"/)[1]] : []),
     installer.split('\n').map((r) => r.replace(/;.*$/, '')).filter((r) => /RMDir\s+\/r/i.test(r) && !/\$APPDATA/.test(r)).length]);
@@ -307,7 +317,7 @@ try {
         return [elenco(st.instdir), (elenco(path.join(st.plugins, 'old-install')) || []).filter((n) => UTENTE.includes(n))];
     });
     prova('senza file dell\'utente: sparisce anche la cartella', null, () => { const st = nuovo({ utente: [] }); disinstalla(st, { agg: true }); return elenco(st.instdir); });
-    for (const occupato of [EXE, 'vulkan-1.dll', 'resources\\app.asar']) {
+    for (const occupato of [EXE, 'vulkan-1.dll', 'resources\\app.asar', 'locales\\it.pak']) {
         prova(`${occupato} occupato: si ferma e rimette tutto a posto`, ['interrotto', tutto], () => {
             const st = nuovo({}); st.occupati.add(path.join(st.instdir, occupato));
             const e = disinstalla(st, { agg: true });
@@ -340,7 +350,7 @@ try {
     const residui = (st) => elenco(path.join(st.plugins, 'old-install')) || [];
     const PAUSE = Array(4).fill('pausa');
     for (const [dove, altra] of [['stessa cartella', false], ['altra cartella', true]]) {
-        for (const come of ['occupati', 'inUso']) for (const file of [EXE, 'vulkan-1.dll', 'resources\\app.asar']) {
+        for (const come of ['occupati', 'inUso']) for (const file of [EXE, 'vulkan-1.dll', 'resources\\app.asar', 'locales\\it.pak']) {
             prova(`dalla 2.0.5, ${dove}, ${file} ${come === 'inUso' ? 'in esecuzione e TEMP su un altro disco' : 'occupato'}, /S: esce con 2, programma vecchio intero e voce al suo posto`,
                 ['uscito 2', tutto, ['vecchio'], true, null, [...PAUSE, '"$(appCannotBeClosed)"']], () => {
                     const st = nuovo({}); st[come].add(path.join(st.instdir, file));

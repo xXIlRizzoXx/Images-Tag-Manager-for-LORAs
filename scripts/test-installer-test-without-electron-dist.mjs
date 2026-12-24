@@ -5,7 +5,7 @@
    ENOENT, e con lei "npm test" e "npm run electron:build". Le regole:
    - senza dist la prova controlla lo stesso l'installer, passa, e nell'ultima riga (la sola che
      run-tests.mjs mostra) dice che il confronto con i file di Electron e' saltato e come farlo;
-   - con dist il confronto resta: un file in piu' o un file non .pak in locales la fanno fallire dicendo
+   - con dist il confronto resta: un file in piu', anche in locales, la fa fallire dicendo
      quale; un file che Electron non distribuisce piu' no (chi aggiorna da una versione vecchia lo ha);
    - una dist rimasta a meta', senza electron.exe, vale come mancante.
    Si lancia la prova VERA in una copia minima del progetto, con una dist finta di file vuoti.
@@ -19,7 +19,7 @@
    installed copy it broke off with ENOENT, and with it "npm test" and "npm run electron:build". The rules:
    - without dist the test still checks the installer, passes, and in its last line (the only one
      run-tests.mjs shows) says that the comparison with Electron's files was skipped and how to get it;
-   - with dist the comparison stays: one file more or a non-.pak file in locales make it fail, naming the
+   - with dist the comparison stays: one file more, in locales too, makes it fail, naming the
      file; a file Electron no longer ships does not (whoever updates from an old version still has it);
    - a half-made dist, without electron.exe, counts as missing.
    The REAL test runs in a minimal copy of the project, with a fake dist made of empty files.
@@ -86,6 +86,7 @@ try {
     for (const [nome, file, quale] of [
         ['un file in piu\'', [...DIST, 'nuovo_di_electron.dll'], 'nuovo_di_electron.dll'],
         ['un file non .pak in locales', [...DIST, 'locales/nuovo.dat'], 'nuovo.dat'],
+        ['una lingua in piu\' in locales', [...DIST, 'locales/xx.pak'], 'xx.pak'],
     ]) {
         const r = lancia(file);
         dice(`dist con ${nome}: fallisce solo il confronto e dice quale file`, [1, 1, true], [r.codice, r.fallite.length, (r.fallite[0] || '').includes(quale)]);
