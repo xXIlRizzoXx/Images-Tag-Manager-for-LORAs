@@ -55,7 +55,14 @@ const finestra = new Nodo(null, 0, '#window');
 globalThis.addEventListener = (...a) => finestra.addEventListener(...a);
 globalThis.removeEventListener = (...a) => finestra.removeEventListener(...a);
 
-export const riposo = (ms = 30) => new Promise(r => setTimeout(r, ms));
+// ITALIANO: dopo il tempo aspetta anche i disegni di React contando i giri del ciclo degli eventi (in Node React lavora con
+// setImmediate): con il PC occupato il timer del programma e questo scattano insieme, prima del disegno.
+// ENGLISH: after the time it also waits for React's redraws by counting event-loop turns (in Node React works with
+// setImmediate): on a busy PC the program's timer and this one fire together, before the redraw.
+export const riposo = async (ms = 30) => {
+    await new Promise(r => setTimeout(r, ms));
+    for (let i = 0; i < 50; i++) await new Promise(r => setImmediate(r));
+};
 export async function clic(bersaglio, detail) {
     for (const tipo of detail === 0 ? ['click'] : ['mousedown', 'mouseup', 'click']) {
         const catena = []; for (let n = bersaglio; n; n = n.parentNode) catena.push(n);
