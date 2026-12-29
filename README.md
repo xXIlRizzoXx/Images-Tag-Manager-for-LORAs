@@ -149,6 +149,8 @@ Bugs go **[here](../../issues/new?template=bug.yml)**. If tag files were ever ch
 
 Developed and designed by **xXIlRizzoXx**. Released under the [MIT License](LICENSE).
 
+The project is directed by its owner, xXIlRizzoXx. Its code was started in Google AI Studio and is now written by **[Claude](https://www.anthropic.com/claude)**, Anthropic's coding assistant. This is about how the program is made: the AI features inside it are a separate thing, optional and off by default, described in [About the AI](#-about-the-ai).
+
 <div align="center">
   <br />
   <img src="docs/img/flag-it.svg" alt="Italy" width="40" />
