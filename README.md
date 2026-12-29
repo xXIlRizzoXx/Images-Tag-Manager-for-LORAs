@@ -14,8 +14,6 @@
 
 ---
 
-> ⚠️ **Do not keep your photos or .txt files inside the program's installation folder: updating or uninstalling version 2.0.5 deletes that folder. Move them elsewhere first.**
-
 ## 📖 What it is
 
 **Images Tag Manager for LORAs** is a desktop tool for preparing image datasets for **LoRA / Kohya_SS / Stable Diffusion** training.
