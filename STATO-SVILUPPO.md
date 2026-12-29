@@ -1,8 +1,8 @@
 # Stato di sviluppo — Images Tag Manager for LORAs
 
-**Ultimo aggiornamento:** 24 dicembre 2026
-**Versione attuale:** 2.0.5, pubblicata il 20 dicembre 2026 (Latest, con installer, portable .exe e portable .zip), che corregge l'estensione per Claude Desktop. Prima c'era la 2.0.4 (la mattina dello stesso giorno), uscita dopo il quinto giro di debug e le prove dal vivo del 20 dicembre sulla versione installata. Prima c'era la 2.0.3 (17 novembre 2026), uscita dopo il debug del 14 novembre e le prove dal vivo del 17 novembre sulla versione installata. Le correzioni del 19, del 23 e del 24 novembre e gli strumenti MCP delle trigger del 25 novembre (traguardi 121, 122, 123 e 124) sono nella 2.0.4, compilata il 25 novembre 2026. Il 19 dicembre 2026 la 2.0.4 è stata ricompilata con il nome del file nel visualizzatore e il quinto giro di debug (traguardi 125 e 126), ed è questa quella pubblicata. Prima c'era la 2.0.2 (26 ottobre 2026). Prima c'era la 2.0.1 (21 ottobre 2026). Prima di quella pubblicazione la storia del repository e' stata riscritta per togliere un indirizzo e-mail personale da 35 commit vecchi: tutti gli hash da febbraio in poi sono cambiati.
-Novità 2.0.6 (traguardi 129 e 130, 24 dicembre 2026): **debug completo di 24 giri in due cicli, 197 difetti corretti. Non ancora pubblicata.**
+**Ultimo aggiornamento:** 30 dicembre 2026
+**Versione attuale:** 2.0.6, pubblicata il 30 dicembre 2026 (Latest, con installer, portable .exe e portable .zip): l'installer non cancella più i file dell'utente nella cartella del programma. Prima c'era la 2.0.5 (20 dicembre 2026), che corregge l'estensione per Claude Desktop. Prima c'era la 2.0.4 (la mattina dello stesso giorno), uscita dopo il quinto giro di debug e le prove dal vivo del 20 dicembre sulla versione installata. Prima c'era la 2.0.3 (17 novembre 2026), uscita dopo il debug del 14 novembre e le prove dal vivo del 17 novembre sulla versione installata. Le correzioni del 19, del 23 e del 24 novembre e gli strumenti MCP delle trigger del 25 novembre (traguardi 121, 122, 123 e 124) sono nella 2.0.4, compilata il 25 novembre 2026. Il 19 dicembre 2026 la 2.0.4 è stata ricompilata con il nome del file nel visualizzatore e il quinto giro di debug (traguardi 125 e 126), ed è questa quella pubblicata. Prima c'era la 2.0.2 (26 ottobre 2026). Prima c'era la 2.0.1 (21 ottobre 2026). Prima di quella pubblicazione la storia del repository e' stata riscritta per togliere un indirizzo e-mail personale da 35 commit vecchi: tutti gli hash da febbraio in poi sono cambiati.
+Novità 2.0.6 (traguardi 129 e 130, 24 dicembre 2026): **debug completo di 24 giri in due cicli, 197 difetti corretti, nella 2.0.6 pubblicata il 30 dicembre.**
 Sei erano gravi. L'installer non cancella più le foto e i .txt tenuti nella cartella del programma. Due modifiche
 mandate insieme da Claude Desktop sulla stessa foto arrivano nell'ordine giusto. Il doppio clic su una foto non tocca più
 i suoi tag. Le foto trascinate da uno .zip aperto vengono fermate con un avviso, invece di perdere i tag salvati. Su
@@ -10,7 +10,9 @@ schermi piccoli il pannello in blocco parte ridotto e non copre più la galleria
 screenshot del README. Fra i minori: salvataggi lenti, Ctrl+Z, cestino, recupero dopo un crollo, messaggi di Google e
 avviso su cosa fa Google delle foto con il piano gratuito. 432 file di prove automatiche, tutti verdi. Il controllo non è
 arrivato a un giro senza problemi: i tre rimasti, e i tre trovati rivedendo quelle correzioni, tutti minori, sono
-stati corretti a mano con la loro prova. Da fare: prove dal vivo e pubblicazione.
+stati corretti a mano con la loro prova. Aggiornamento, disinstallazione e reinstallazione provati dal vivo su Windows
+con foto finte nella cartella del programma: tutte intatte. Il server MCP non ha più l'etichetta «Beta»; gli
+strumenti AI con Gemini la tengono. Screenshot e schede del README rifatti.
 
 Articoli Civitai (traguardo 128, 20 dicembre 2026): **aggiornati alla 2.0.5.** L'articolo principale (33125) ha i testi corretti e l'immagine nuova del semaforino; pubblicato l'articolo nuovo «UPDATE 2.0.5» (41853), che racconta tutto quello che è cambiato dalla 2.0.2.
 
@@ -728,7 +730,6 @@ fatto (✅) e cosa manca ancora (⏳). Scritto in italiano semplice.
 
 | Priorità | Traguardo | In parole semplici | Versione |
 |----------|-----------|--------------------|----------|
-| Alta | Server MCP fuori dalla Beta | Deciso il 20/12/2026: dalla prossima versione il server MCP non ha più l'etichetta "Beta" (Impostazioni e schede del README 17, 19 e 20); gli strumenti AI con Gemini restano in Beta. Codice e prova già pronti; mancano la build, gli screenshot e le schede rifatte. Con la stessa build si rifanno anche le altre schede rimaste indietro: scheda 12 (scatto 07-ai-settings: mostra ancora il server MCP in Beta e la 2.0.2); scheda 18 (scatto 18-help: dice che serve Node.js, senza la frase sull'estensione); scheda 16 (scatto 16-ai-models: solo il semaforino di prima); scheda 08 (scatto 04-lightbox: manca il nome del file); scheda 10 (scatto 06-statistics: grafici vuoti); scheda 07 (scatto 12-project-tags: manca il pannello dei tag); scheda 11 (scatto 13-original-view: acceso «Square» invece di «Original»); scheda 06 (scatto 15-trigger-words: terza trigger non confermata). Le schede 12 e 16 tengono l'etichetta "Beta" nel titolo, perché è quella di Gemini. Le immagini nuove vanno guardate una per una. | Prossima |
 | Bassa | Tradurre il dizionario dei tag | I ~1050 tag suggeriti (e i 27 nomi di categoria) hanno la traduzione solo in italiano e inglese: nelle altre 7 lingue restano in inglese. In 1.0.4 la **torta delle statistiche** è stata resa coerente (fuori da it/en è tutta in inglese, non più mezza tradotta e mezza no), ma **tradurre davvero tutti i ~1080 testi nelle 7 lingue** resta un lavoro grosso e delicato (va fatto bene, non a macchina): da decidere se e come affrontarlo (traduzione umana/professionale, oppure accettare l'inglese). | 1.0.x |
 
 ---
@@ -742,4 +743,4 @@ fatto (✅) e cosa manca ancora (⏳). Scritto in italiano semplice.
 - **Privacy:** nessuna telemetria, nessun tracciamento. Con l'AI cloud le foto vanno a Google
   solo se l'utente attiva l'AI e mette la chiave.
 - **Chiave API:** sempre cifrata nel sistema, mai in chiaro, mai dentro l'exe.
-- **AI (Gemini) = opzionale e "Beta":** spenta di default, segnalata come sperimentale. Il server MCP esce dalla Beta con la versione dopo la 2.0.5.
+- **AI (Gemini) = opzionale e "Beta":** spenta di default, segnalata come sperimentale. Il server MCP è uscito dalla Beta con la 2.0.6.
