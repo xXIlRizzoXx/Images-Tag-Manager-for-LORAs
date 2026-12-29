@@ -57,7 +57,7 @@ const NOMI = Object.keys(chiuse);
 const REGOLE = Object.keys(R);
 const premi = (key, code, shift = false, alt = false) => {
     const chiamate = [];
-    const f = new Function('document', 'handleUndo', 'handleRedo', ...NOMI, ...REGOLE, js + '\nreturn handleKeyDown;')(
+    const f = new Function('document', 'handleUndo', 'handleRedo', ...NOMI, ...REGOLE, js + '\nconst importInCorsoRef = { current: [] };\nreturn handleKeyDown;')(
         { activeElement: { tagName: 'BODY' } }, () => chiamate.push('annulla'), () => chiamate.push('ripeti'),
         ...NOMI.map(n => chiuse[n]), ...REGOLE.map(n => R[n]));
     f({ ctrlKey: true, shiftKey: shift, altKey: alt, key, code, preventDefault() { } });

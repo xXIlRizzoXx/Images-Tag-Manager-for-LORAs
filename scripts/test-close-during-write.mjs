@@ -6,6 +6,8 @@
    domanda (e l'archivio a meta' andava perso). Ora "Chiudi progetto" si spegne mentre si scrive,
    "Salva e chiudi" aspetta, e in Electron la prima X durante una scrittura si ferma e dice di
    aspettare: una seconda X chiude comunque, come chiede l'avviso.
+   L'avviso non nomina la barra di avanzamento: con il visualizzatore o l'editor dei file di tag aperto
+   la barra e' coperta, e chi non la vede poteva credere finita la scrittura e interromperla.
    Si eseguono i testi VERI dell'effetto che ascolta la chiusura e di handleSaveAndCloseProject,
    presi da src/App.tsx, con le regole vere di src/utils/closeGuard.ts e i testi veri di
    src/constants.ts (compilati con esbuild); il tasto si legge da src/App.tsx.
@@ -18,6 +20,8 @@
    closed at once, mid-archive, with no question (and the half-written archive was lost). Now "Close
    project" is off while writing, "Save and close" waits, and in Electron the first X during a write
    stops and says to wait: a second X closes anyway, as the notice says.
+   The notice does not name the progress bar: with the viewer or the tag file editor open the bar is
+   covered, and whoever cannot see it could think the write was over and interrupt it.
    The REAL texts of the effect listening for the close and of handleSaveAndCloseProject, taken
    from src/App.tsx, are run with the real rules of src/utils/closeGuard.ts and the real strings of
    src/constants.ts (compiled with esbuild); the button is read from src/App.tsx.
@@ -36,7 +40,8 @@ const carica = async (rel) => {
     return import('data:text/javascript;base64,' + Buffer.from(u.outputFiles[0].text).toString('base64'));
 };
 const G = await carica('src/utils/closeGuard.ts');
-const t = (await carica('src/constants.ts')).translations.en;
+const lingue = (await carica('src/constants.ts')).translations;
+const t = lingue.en;
 const sorgente = fs.readFileSync(path.join(radice, 'src/App.tsx'), 'utf8');
 const manca = (cosa) => { console.log('NO  non trovato in src/App.tsx: ' + cosa); console.log('\nPROBLEMI: 1 (1 controlli)'); process.exit(1); };
 
@@ -143,6 +148,19 @@ console.log('\n--- "Salva e chiudi" mentre un\'esportazione scrive ---');
     await a.salvaEChiudi();
     dice('non salva (la barra resta dell\'esportazione), la finestra resta aperta e dice di riprovare dopo',
         [0, 0, { isOpen: true, isSaving: false }, [[testo('saveWaitForWrite'), 'info']]], [a.salvataggi, a.chiusi, a.finestra, a.notifiche]);
+}
+
+console.log('\n--- la frase nelle nove lingue: la barra puo\' essere coperta ---');
+{
+    const BARRA = { it: 'barra', en: 'progress', fr: 'barre', es: 'barra', de: 'balken', zh: '进度条', ja: 'バー', pt: 'barra', ru: 'индикатор' };
+    // ITALIANO: cosa succede alla seconda X (si interrompe la scrittura) deve restare scritto.
+    // ENGLISH: what the second X does (it interrupts the write) must stay in the sentence.
+    const INTERROMPE = { it: 'interrompere', en: 'to stop', fr: 'interrompre', es: 'interrumpir', de: 'abzubrechen', zh: '中止', ja: '中断', pt: 'interromper', ru: 'прервать' };
+    for (const [l, parola] of Object.entries(BARRA)) {
+        const frase = String(lingue[l].closeWhileWriting || '');
+        dice(l + ': presente, non nomina la barra di avanzamento, e dice che la seconda X interrompe', [true, false, true],
+            [frase.trim().length > 0, frase.toLowerCase().includes(parola), frase.includes(INTERROMPE[l])]);
+    }
 }
 
 console.log('\n--- quello che NON deve cambiare ---');

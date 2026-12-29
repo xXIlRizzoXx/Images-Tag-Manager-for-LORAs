@@ -61,11 +61,11 @@ const NOMI = ['globalTriggers', 'globalTriggersRef', 'images', 'setImages', 'set
     'localStorage', 'makeFolderKeyer', 'makeBackupKeyer', 'TXT_MAX_BYTES', 'parseSidecarText', 'generateThumbnail', 'tagDiImport',
     'tagDaRipristinare', 'recuperataConLeTrigger', 'asDirHandle', 'anteprimeProgettoRef', 'soundManager', 'avvisoImport', 't', 'showNotification',
     'folderInputRef', 'console', 'performSave', 'fotoDaSalvare', 'setSaveCloseDialog', 'setConfirmDialog', 'closeProjectNow', 'importAttiviRef', 'txtNonLettoInVigore', 'progettoGenRef', 'leggiTestoSidecar', 'avvisoSalvataggioRef',
-    'setIsSaving', 'confermaSovrascrittura', 'imagesRef'];
+    'setIsSaving', 'confermaSovrascrittura', 'imagesRef', 'salvataggioSingoloInCorso'];
 const fabbrica = new Function(...NOMI,
     (await ritaglia('    const processImportData = async (')) + '\n' + (await ritaglia('    const handleGlobalTagsChange = (')) + '\n' +
     (await ritaglia('    const handleSaveChanges = async ')) + '\n' + (await ritaglia('    const handleCloseProject = () => {')) +
-    '\nreturn { processImportData, handleGlobalTagsChange, handleSaveChanges, handleCloseProject };');
+    '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn { processImportData, handleGlobalTagsChange, handleSaveChanges, handleCloseProject };');
 
 const TXT_MAX_BYTES = 1024 * 1024;
 const leggibile = (name, testo) => ({ name, size: testo.length, lastModified: 0, text: async () => testo });
@@ -94,7 +94,7 @@ const creaApp = async (prima, txtB = bloccato('b.txt')) => {
             (d) => { if (d && d.isOpen) stato.finestra = 'tre scelte'; }, (d) => { if (d && d.isOpen) stato.finestra = 'conferma semplice'; }, () => { }, { current: 0 }, S.txtNonLettoInVigore, { current: 0 }, S.leggiTestoSidecar, { current: '' },
             // ITALIANO: nessun .txt cambiato da fuori (vedi test-save-txt-changed-outside.mjs).
             // ENGLISH: no .txt changed from outside (see test-save-txt-changed-outside.mjs).
-            () => { }, async () => new Set(), { current: stato.images });
+            () => { }, async () => new Set(), { current: stato.images }, () => false);
     };
     await render().processImportData([{ name: 'b.png' }, { name: 'c.png' }], [txtB, leggibile('c.txt', 'blue sky,')]);
     const app = {

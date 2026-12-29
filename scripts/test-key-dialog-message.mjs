@@ -6,6 +6,9 @@
    short)". La traduzione giusta c'era gia' (aiKeyInvalid) ma non veniva mai raggiunta. La regola:
    una chiave sbagliata si dice con la frase tradotta; anche gli errori che non si sanno riconoscere
    hanno una frase tradotta (vedi test-ai-unknown-error-text.mjs).
+   In piu': Google dice che una chiave appena creata puo' metterci fino a un minuto ad attivarsi e
+   intanto risponde 401. "API key non valida" faceva buttare una chiave buona: per il solo 401 c'e'
+   una frase sua (aiKeyMaybeNew), che dice di aspettare e riprovare.
    Si eseguono il testo VERO di handleVerifyApiKey preso da src/App.tsx e il servizio vero di
    src/services/geminiService.ts, con un Google finto (nessuna rete, nessuna chiave).
    Uso:  node scripts/test-key-dialog-message.mjs      (esce con codice 1 se qualcosa non torna)
@@ -18,6 +21,9 @@
    right translation already existed (aiKeyInvalid) but was never reached. The rule: a wrong key is
    told with the translated sentence; errors nobody can recognise get a translated sentence too (see
    test-ai-unknown-error-text.mjs).
+   Also: Google says a key just created may take up to a minute to become active and answers 401
+   meanwhile. "API key invalid" made people throw a good key away: the 401 alone has its own sentence
+   (aiKeyMaybeNew), which says to wait and try again.
    The REAL text of handleVerifyApiKey taken from src/App.tsx and the real service of
    src/services/geminiService.ts are run, with a fake Google (no network, no key).
    Usage:  node scripts/test-key-dialog-message.mjs      (exits with code 1 if anything is off) */
@@ -85,6 +91,12 @@ class ApiError extends Error {
 const chiaveSbagliata = () => new ApiError(JSON.stringify({ error: {
     code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT',
     details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_INVALID', domain: 'googleapis.com' }] } }), 400);
+// ITALIANO: la risposta a una chiave non ancora attiva (o che Google non riconosce).
+// ENGLISH: the answer to a key not active yet (or that Google does not recognise).
+const nonAncoraAttiva = () => new ApiError(JSON.stringify({ error: {
+    code: 401, message: 'Request had invalid authentication credentials.', status: 'UNAUTHENTICATED' } }), 401);
+const trapelata = () => new ApiError(JSON.stringify({ error: {
+    code: 403, message: 'Your API key was reported as leaked. Please use another API key.', status: 'PERMISSION_DENIED' } }), 403);
 
 // ITALIANO: preme "Verifica e salva" (o Invio) con questa chiave; restituisce cosa mostra la finestra.
 // ENGLISH: presses "Verify and save" (or Enter) with this key; returns what the dialog shows.
@@ -107,6 +119,12 @@ for (const l of Object.keys(lingue)) {
     dice(`${l}: chiave sbagliata -> la frase tradotta, non il JSON di Google`, t.aiKeyInvalid, sbagliata.mostrato);
     const corta = await verifica(t, 'corta', async () => { throw new Error('non deve chiamare Google'); });
     dice(`${l}: chiave troppo corta (Invio) -> la frase tradotta, senza chiamare Google`, [t.aiKeyInvalid, 0], [corta.mostrato, corta.chiamate]);
+    const nuova = await verifica(t, LUNGA, async () => { throw nonAncoraAttiva(); });
+    dice(`${l}: 401 di Google -> c'e' la frase "aspetta un minuto e riprova"`, [true, true],
+        [typeof t.aiKeyMaybeNew === 'string' && t.aiKeyMaybeNew.trim() !== '', nuova.mostrato === t.aiKeyMaybeNew]);
+    dice(`${l}: ...e la chiave non si salva`, [null, 0, []], [nuova.salvata, nuova.scritture, nuova.notifiche]);
+    const persa = await verifica(t, LUNGA, async () => { throw trapelata(); });
+    dice(`${l}: chiave trapelata (403) -> "non valida", aspettare non serve`, t.aiKeyInvalid, persa.mostrato);
 }
 
 console.log('\n--- quello che NON deve cambiare ---');

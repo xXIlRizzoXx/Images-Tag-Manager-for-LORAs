@@ -14,6 +14,7 @@
 const { app, BrowserWindow, ipcMain, net, safeStorage, session, Menu, shell, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { spawn } = require('child_process');
 
 // ITALIANO: "sviluppo" si decide dal fatto che l'app NON sia impacchettata, non da una
@@ -95,6 +96,35 @@ ipcMain.handle('backup:read', () => {
         return null;
     }
 });
+// ITALIANO: un altro programma che tiene aperto il file (antivirus, copie di sicurezza) fa rifiutare la
+//           rinomina a Windows (EPERM). Se si perde la "lapide" (backup tolto), il file vecchio vince
+//           all'avvio e le modifiche buttate via tornano: la lapide allora si scrive direttamente sul
+//           file, con pochi tentativi brevi. Un backup vero mai: a meta' rovinerebbe quello buono.
+//           Tutto sincrono: le scritture restano in ordine e la chiusura non cade a meta'.
+// ENGLISH: another program holding the file open (antivirus, backup tool) makes Windows refuse the
+//          rename (EPERM). If the "tombstone" (backup removed) is lost, the old file wins at start-up
+//          and the discarded edits come back: so the tombstone is written straight to the file, with a
+//          few short attempts. A real backup never is: a half one would ruin the good one. All
+//          synchronous: the writes stay in order and quitting cannot fall in the middle.
+const LAPIDE_TENTATIVI = 5;
+const LAPIDE_PAUSA_MS = 40;
+const scriviLapideDiretta = (p, valore) => {
+    try {
+        if (JSON.parse(valore).vuoto !== true) return false;
+    } catch (_) {
+        return false;
+    }
+    for (let i = 0; i < LAPIDE_TENTATIVI; i++) {
+        // ITALIANO: la pausa sta in un suo try: se non fosse permessa, i tentativi si fanno lo stesso.
+        // ENGLISH: the pause has its own try: were it not allowed, the attempts are still made.
+        if (i > 0) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LAPIDE_PAUSA_MS); } catch (_) { /* ignore */ } }
+        try {
+            fs.writeFileSync(p, valore, { encoding: 'utf8', flush: true });
+            return true;
+        } catch (_) { /* si riprova / try again */ }
+    }
+    return false;
+};
 ipcMain.handle('backup:write', (_event, valore) => {
     if (typeof valore !== 'string' || valore.length === 0 || valore.length > BACKUP_FILE_MAX) return false;
     const p = getCrashBackupPath();
@@ -111,6 +141,7 @@ ipcMain.handle('backup:write', (_event, valore) => {
     } catch (e) {
         if (fd !== null) { try { fs.closeSync(fd); } catch (_) { /* ignore */ } }
         try { fs.unlinkSync(temp); } catch (_) { /* ignore */ }
+        if (scriviLapideDiretta(p, valore)) return true;
         console.error('Failed to write the crash backup copy', e && e.code);
         return false;
     }
@@ -308,14 +339,14 @@ const SIDECAR_MAX_BYTES = 1024 * 1024;
 //          extension, and the browser calls .jfif, .jpe, .pjpeg and .pjp image/jpeg too (Windows
 //          saves many downloaded JPEGs that way). Without these entries those photos loaded, but
 //          their .txt was not read, could not be saved, and the Recycle Bin refused them.
-// ITALIANO: per lo stesso motivo ci sono anche .apng, .ico, .svg, .svgz e .xbm: il browser li
+// ITALIANO: per lo stesso motivo ci sono anche .apng, .ico, .svg, .svgz, .xbm e .jxl: il browser li
 //           chiama image/... e la pagina li carica, quindi il loro .txt va letto, salvato e
 //           cestinato come quello delle altre foto.
-// ENGLISH: for the same reason .apng, .ico, .svg, .svgz and .xbm are here too: the browser calls
+// ENGLISH: for the same reason .apng, .ico, .svg, .svgz, .xbm and .jxl are here too: the browser calls
 //          them image/... and the page loads them, so their .txt must be read, saved and trashed
 //          like the other photos'.
 const SIDECAR_IMAGE_EXT = new Set(['.jpg', '.jpeg', '.jfif', '.jpe', '.pjpeg', '.pjp', '.png', '.webp', '.gif', '.bmp', '.avif', '.tif', '.tiff',
-    '.apng', '.ico', '.svg', '.svgz', '.xbm', '.heic', '.heif']);
+    '.apng', '.ico', '.svg', '.svgz', '.xbm', '.jxl', '.heic', '.heif']);
 
 // ITALIANO: il testo di un .txt dai suoi byte, con la STESSA regola di decodificaSidecar in
 //           src/utils/sidecarTags.ts (copiata qui perche' questo file e' CommonJS): BOM FF FE / FE FF
@@ -544,6 +575,32 @@ const scriviSidecar = async (items) => {
     }
     return { ok: failed === 0, written, failed, results };
 };
+
+/* ITALIANO: FOTO NELLA CARTELLA TEMPORANEA
+   Una foto trascinata da uno .zip aperto in Esplora file non ha un percorso: Chromium ne fa una copia
+   nella cartella temporanea e la cancella alla chiusura. I programmi di archiviazione fanno lo stesso
+   in una sottocartella. Un .txt salvato li' va perso: la pagina lo chiede prima di importare. Si guarda
+   solo, niente si scrive. Il confronto e' sui percorsi veri (la cartella temporanea puo' arrivare nella
+   forma breve, UTENTE~1); una cartella che non si risolve si confronta com'e' scritta.
+   ENGLISH: PHOTOS IN THE TEMPORARY FOLDER
+   A photo dragged from a .zip open in File Explorer has no path: Chromium copies it into the temporary
+   folder and deletes it on closing. Archive programs do the same in a subfolder. A .txt saved there is
+   lost: the page asks before importing. It only looks, nothing is written. The comparison is on the real
+   paths (the temporary folder may come in its short form, USER~1); a folder that cannot be resolved is
+   compared as it is spelled. */
+ipcMain.handle('images:in-temp-folder', async (_event, imagePaths) => {
+    if (!Array.isArray(imagePaths)) return false;
+    const vero = (p) => fsp.realpath(p).catch(() => p);
+    try {
+        const temporanea = await vero(app.getPath('temp'));
+        for (const cartella of new Set(imagePaths.filter(isSafeSidecarPath).map((p) => path.dirname(p)))) {
+            if (dentroOUguale(await vero(cartella), temporanea)) return true;
+        }
+    } catch (e) {
+        console.error('in-temp-folder: could not check the temporary folder', e);
+    }
+    return false;
+});
 
 /* ITALIANO: CESTINO DI SISTEMA
    Sposta i file nel Cestino di Windows invece di cancellarli per sempre, cosi' un
@@ -787,8 +844,10 @@ ipcMain.handle('shell:trash-files', async (_event, filePaths) => {
    4. nel Cestino possono esserci due voci con lo stesso percorso d'origine (un omonimo cancellato
       prima): si ripristina quella cancellata per ULTIMA, cioe' quella appena svuotata dall'app.
       Le voci cancellate DOPO la fine dello svuotamento (finoA, mandato dalla pagina) non sono
-      dell'app (un omonimo buttato via dopo l'avviso 'occupato') e si saltano. L'ora si legge dal
-      file $I della voce, che Windows scrive in UTC: la data della shell non dice il suo fuso.
+      dell'app (un omonimo buttato via dopo l'avviso 'occupato') e si saltano. Lo stesso per quelle
+      cancellate PRIMA dell'inizio (daQuando): se la foto svuotata non e' piu' nel Cestino, un
+      omonimo di mesi fa non deve tornare al suo posto. L'ora si legge dal file $I della voce, che
+      Windows scrive in UTC: la data della shell non dice il suo fuso.
    5. PowerShell legge e scrive con la code page della console, non in UTF-8: senza dirglielo
       ogni percorso con una lettera accentata, cirillica o cinese tornava "non trovato".
 
@@ -812,8 +871,10 @@ ipcMain.handle('shell:trash-files', async (_event, filePaths) => {
    4. the Recycle Bin can hold two entries with the same original path (a namesake deleted
       earlier): the one deleted LAST is restored, i.e. the one the app has just emptied.
       Entries deleted AFTER the emptying ended (finoA, sent by the page) are not the app's (a
-      namesake thrown away after the 'occupato' notice) and are skipped. The time is read from
-      the entry's $I file, which Windows writes in UTC: the shell's date does not tell its zone.
+      namesake thrown away after the 'occupato' notice) and are skipped. The same for those deleted
+      BEFORE it started (daQuando): when the emptied photo is no longer in the bin, a namesake from
+      months ago must not come back in its place. The time is read from the entry's $I file, which
+      Windows writes in UTC: the shell's date does not tell its zone.
    5. PowerShell reads and writes with the console code page, not UTF-8: unless told otherwise,
       every path with an accented, Cyrillic or Chinese letter came back "not found".
 
@@ -832,22 +893,28 @@ const SCRIPT_RIPRISTINO = [
     "# rompe e main.cjs lo segna fallito. Se manca la console il catch lascia tutto come prima.",
     "try { [Console]::OutputEncoding = (New-Object System.Text.UTF8Encoding $false); [Console]::InputEncoding = (New-Object System.Text.UTF8Encoding $false) } catch {}",
     "$grezzo = [Console]::In.ReadToEnd()",
-    "# Arriva { percorsi, finoA }. ConvertFrom-Json NON sgrana un elenco: si scorre percorsi uno a",
+    "# Arriva { percorsi, finoA, daQuando }. ConvertFrom-Json NON sgrana un elenco: si scorre percorsi uno a",
     "# uno, altrimenti $voluti diventa un elenco con dentro un elenco e non si ripristina niente.",
     "# finoA (millisecondi Unix, UTC) + 5 secondi di margine: le voci cancellate dopo non sono nostre.",
+    "# daQuando - 5 secondi: nemmeno quelle cancellate prima che lo svuotamento cominciasse.",
     "$finoA = $null",
-    "if ($grezzo) { $dati = ConvertFrom-Json $grezzo; foreach ($x in @($dati.percorsi)) { $voluti += [string]$x }; if ($null -ne $dati.finoA) { try { $finoA = [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$dati.finoA).UtcDateTime.AddSeconds(5) } catch { $finoA = $null } } }",
+    "$daQuando = $null",
+    "if ($grezzo) { $dati = ConvertFrom-Json $grezzo; foreach ($x in @($dati.percorsi)) { $voluti += [string]$x }; if ($null -ne $dati.finoA) { try { $finoA = [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$dati.finoA).UtcDateTime.AddSeconds(5) } catch { $finoA = $null } }; if ($null -ne $dati.daQuando) { try { $daQuando = [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$dati.daQuando).UtcDateTime.AddSeconds(-5) } catch { $daQuando = $null } } }",
     "# L ora di cancellazione dal file $I accanto a $R (offset 16, FILETIME UTC). Se non si legge,",
     "# nessun filtro: si fa come prima.",
     "function QuandoCancellata($v) { try { $r = [string]$v.Path; $n = [System.IO.Path]::GetFileName($r); if (-not $n.StartsWith('$R')) { return $null }; $b = [System.IO.File]::ReadAllBytes([System.IO.Path]::Combine([System.IO.Path]::GetDirectoryName($r), '$I' + $n.Substring(2))); if ($b.Length -lt 24) { return $null }; return [DateTime]::FromFileTimeUtc([BitConverter]::ToInt64($b, 16)) } catch { return $null } }",
-    "$esiti = @{}",
+    "# Le tre tabelle esiti, scelte e prese confrontano le chiavi lettera per lettera. Una tabella @{}",
+    "# le confronta secondo la lingua: due file diversi per Windows (uno con ss e uno con la esse",
+    "# tedesca, una e accentata in un pezzo o in due) erano la stessa chiave, ne tornava uno solo e la",
+    "# risposta era ok per tutti e due. Le maiuscole le toglie gia ToLowerInvariant.",
+    "$esiti = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)",
     "foreach ($p in $voluti) { $esiti[$p.ToLowerInvariant()] = 'nonTrovato' }",
     "$shell = New-Object -ComObject Shell.Application",
     "$bin = $shell.Namespace(0xA)",
     "# PRIMA si guarda tutto il Cestino e si segna cosa serve, POI si ripristina. Ripristinare",
     "# mentre si sta ancora scorrendo l elenco lo cambia sotto i piedi: il verbo non protesta,",
     "# semplicemente non fa niente. Provato: mescolando le due fasi non torna indietro un file.",
-    "$scelte = @{}",
+    "$scelte = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)",
     "# Un nome mostrato che finisce GIA con l estensione vera ha due letture: x.png con le estensioni",
     "# visibili, oppure x.png.png con le estensioni nascoste (chi rinomina in x.png da Esplora file",
     "# ottiene proprio x.png.png). Prima valeva solo la prima lettura, e x.png.png tornava nonTrovato",
@@ -868,10 +935,10 @@ const SCRIPT_RIPRISTINO = [
     "  $possibili = @()",
     "  try { $cart = [string]$bin.GetDetailsOf($v, 1); foreach ($n in $nomi) { $c = [System.IO.Path]::Combine($cart, $n); if ($esiti.ContainsKey($c.ToLowerInvariant())) { $possibili += $c } } } catch { continue }",
     "  if ($possibili.Count -eq 0) { continue }",
-    "  if ($null -ne $finoA) { $cancellata = QuandoCancellata $v; if (($null -ne $cancellata) -and ($cancellata -gt $finoA)) { continue } }",
+    "  if (($null -ne $finoA) -or ($null -ne $daQuando)) { $cancellata = QuandoCancellata $v; if (($null -ne $cancellata) -and ((($null -ne $finoA) -and ($cancellata -gt $finoA)) -or (($null -ne $daQuando) -and ($cancellata -lt $daQuando)))) { continue } }",
     "  $candidate += [pscustomobject]@{ voce = $v; possibili = $possibili }",
     "}",
-    "$prese = @{}",
+    "$prese = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)",
     "foreach ($c in $candidate) { if ($c.possibili.Count -eq 1) { $prese[$c.possibili[0].ToLowerInvariant()] = $true } }",
     "$ordinate = @($candidate | Where-Object { $_.possibili.Count -eq 1 }) + @($candidate | Where-Object { $_.possibili.Count -gt 1 })",
     "foreach ($c in $ordinate) {",
@@ -923,13 +990,15 @@ const SCRIPT_RIPRISTINO = [
     "[Console]::Out.Write('[' + ($pezzi -join ',') + ']')",
 ].join('\n');
 
-// ITALIANO: finoA (facoltativo) = quando la pagina ha finito lo svuotamento, in millisecondi Unix.
-//           Un valore che non e' un numero sensato si ignora: si fa come prima.
-// ENGLISH: finoA (optional) = when the page finished the emptying, in Unix milliseconds. A value
-//          that is not a sensible number is ignored: it behaves as before.
-ipcMain.handle('shell:restore-trashed', async (_event, filePaths, finoA) => {
+// ITALIANO: finoA e daQuando (facoltativi) = quando la pagina ha finito e quando ha cominciato lo
+//           svuotamento, in millisecondi Unix. Un valore che non e' un numero sensato si ignora: si
+//           fa come prima.
+// ENGLISH: finoA and daQuando (optional) = when the page finished and when it started the emptying,
+//          in Unix milliseconds. A value that is not a sensible number is ignored: it behaves as
+//          before.
+ipcMain.handle('shell:restore-trashed', async (_event, filePaths, finoA, daQuando) => {
     const results = [];
-    const finoAValido = (typeof finoA === 'number' && Number.isFinite(finoA) && finoA > 0) ? Math.floor(finoA) : null;
+    const oraValida = (ms) => ((typeof ms === 'number' && Number.isFinite(ms) && ms > 0) ? Math.floor(ms) : null);
     if (process.platform !== 'win32' || !Array.isArray(filePaths)) return { ok: false, restored: 0, results };
     const voluti = [];
     // ITALIANO: nessun tetto sul NUMERO di file per richiesta. Prima si guardavano solo i primi
@@ -997,7 +1066,7 @@ ipcMain.handle('shell:restore-trashed', async (_event, filePaths, finoA) => {
                 try { fine(JSON.parse(out.trim() || '[]')); } catch (e) { console.error('restore-trashed: risposta illeggibile', e); fine(null); }
             });
             ps.stdin.on('error', () => {});
-            ps.stdin.end(JSON.stringify({ percorsi: voluti, finoA: finoAValido }));
+            ps.stdin.end(JSON.stringify({ percorsi: voluti, finoA: oraValida(finoA), daQuando: oraValida(daQuando) }));
         } catch (e) {
             console.error('restore-trashed: non riuscito', e);
             fine(null);
@@ -1147,6 +1216,37 @@ let mcpServer = null;
 let mcpErrore = '';
 let mcpProssimoId = 1;
 const mcpInAttesa = new Map();
+// ITALIANO: la pagina ascolta 'mcp:request'? Lo dice chiamando mcp:get-status, nello stesso effetto in cui
+//           comincia ad ascoltare. Prima (avvio, ricarica dopo un crollo) Electron butta via il messaggio, e
+//           l'AI aspettava un minuto per niente: la domanda resta quindi in mcpInAttesa con il suo
+//           `messaggio` e parte quando la pagina e' pronta. Scaduta o chiusa nel frattempo, non parte piu'.
+// ENGLISH: is the page listening to 'mcp:request'? It says so by calling mcp:get-status, in the same effect
+//          where it starts listening. Before that (start-up, reload after a crash) Electron throws the
+//          message away, and the AI waited a minute for nothing: so the question stays in mcpInAttesa with
+//          its `messaggio` and leaves when the page is ready. Expired or closed meanwhile, it never leaves.
+let mcpPaginaPronta = false;
+const consegnaMcp = () => {
+    mcpPaginaPronta = true;
+    for (const voce of mcpInAttesa.values()) {
+        if (!voce.messaggio) continue;
+        const messaggio = voce.messaggio;
+        voce.messaggio = null;
+        mainWindow.webContents.send('mcp:request', messaggio);
+    }
+};
+// ITALIANO: la pagina e' morta o ne e' cominciata una nuova: le domande gia' consegnate non avranno risposta e
+//           lo si dice subito. Non si ripetono: la modifica poteva essere gia' fatta. Le altre aspettano.
+// ENGLISH: the page died or a new one started: the questions already delivered will get no answer, and that
+//          is said at once. They are not repeated: the change may have been made already. The others wait.
+const paginaMcpPersa = () => {
+    mcpPaginaPronta = false;
+    for (const [id, voce] of mcpInAttesa) {
+        if (voce.messaggio) continue;
+        clearTimeout(voce.timer);
+        mcpInAttesa.delete(id);
+        voce.risolvi({ errore: 'Images Tag Manager closed or reloaded its page before answering: this request may not have been done, and unsaved tag changes may be gone. Ask the user to open the photos again, then read the tags before repeating it.' });
+    }
+};
 // ITALIANO: ultimo contatto di un'AI col codice giusto (0 = nessuno da quando il server e' partito).
 //           Il server e' "senza sessione": nessuna linea resta aperta, quindi questo e' tutto quello
 //           che si puo' sapere. Il giro scarta i contatti di un server gia' fermato (codice vecchio).
@@ -1206,8 +1306,9 @@ const chiediAllaFinestra = (strumento, argomenti) => new Promise((risolvi) => {
         mcpInAttesa.delete(id);
         risolvi({ errore: 'Images Tag Manager did not answer in time.' });
     }, MCP_TIMEOUT_MS);
-    mcpInAttesa.set(id, { risolvi, timer });
-    mainWindow.webContents.send('mcp:request', { id, strumento: String(strumento), argomenti: argomenti || {} });
+    const messaggio = { id, strumento: String(strumento), argomenti: argomenti || {} };
+    mcpInAttesa.set(id, { risolvi, timer, messaggio: mcpPaginaPronta ? null : messaggio });
+    if (mcpPaginaPronta) mainWindow.webContents.send('mcp:request', messaggio);
 });
 ipcMain.on('mcp:response', (event, messaggio) => {
     // ITALIANO: risponde solo la finestra principale, e solo a una domanda fatta davvero.
@@ -1260,7 +1361,10 @@ const avviaMcp = async () => {
         console.error('[MCP] start failed', e);
     }
 };
-ipcMain.handle('mcp:get-status', () => statoMcp());
+ipcMain.handle('mcp:get-status', (event) => {
+    if (event && mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) consegnaMcp();
+    return statoMcp();
+});
 ipcMain.handle('mcp:set-enabled', async (_event, acceso) => {
     const c = leggiMcp();
     const nuovo = { acceso: acceso === true, codice: c.codice || nuovoCodiceMcp() };
@@ -1485,6 +1589,9 @@ const PERMESSI_USATI = new Set(['fileSystem', 'clipboard-sanitized-write']);
    cio' che l'utente ha scelto di persona, e restano chiuse solo le cartelle di Windows e dei
    programmi, la cartella dei dati di QUESTO programma (anche quando la scelta la contiene, come la
    cartella utente intera o AppData\Roaming) e le chiavi .ssh/.gnupg. Solo testo: niente disco.
+   Electron chiede anche per certe cartelle di RETE: quelle di WSL (\\wsl.localhost\...), le
+   condivisioni nascoste (\\server\nome$) e Documenti o Desktop spostati su un server. Si aprono come
+   le altre, tranne le strade che tornano a un disco di Windows (vedi riportaAlDisco).
    ENGLISH: FOLDERS CHROMIUM PROTECTS
    Electron does not open by itself some folders picked or dropped (Desktop, Documents and
    Downloads as single folders, the home folder, AppData with all it holds, Windows, Program Files,
@@ -1492,20 +1599,54 @@ const PERMESSI_USATI = new Set(['fileSystem', 'clipboard-sanitized-write']);
    With no answer the folder did not open and the page did not know why. Here what the user picked
    in person opens, and only the Windows and program folders, THIS program's data folder (also
    when the pick contains it, like the whole home folder or AppData\Roaming) and the .ssh/.gnupg
-   keys stay closed. Text only: no disk access. */
+   keys stay closed. Text only: no disk access.
+   Electron also asks about some NETWORK folders: the WSL ones (\\wsl.localhost\...), hidden shares
+   (\\server\name$) and Documents or Desktop moved to a server. They open like the others, except
+   the roads that lead back to a Windows disk (see riportaAlDisco). */
 const dentroOUguale = (figlio, padre) => {
     const r = path.relative(padre, figlio);
     return r === '' || (r !== '..' && !r.startsWith('..' + path.sep) && !path.isAbsolute(r));
 };
-const rispostaCartellaProtetta = (p) => {
-    if (!isSafeLocalPath(p)) return 'deny';
+// ITALIANO: un percorso di rete puo' portare al disco di questo stesso PC e aggirare l'elenco delle
+//           cartelle chiuse. Torna '' (chiuso) per questo PC chiamato per rete e per ADMIN$, che e'
+//           la cartella di Windows; D$ e' il disco D: di un altro PC e in WSL /mnt/c e' il disco C:,
+//           quindi torna il percorso Windows vero, da controllare come gli altri; la radice della
+//           distribuzione e /mnt contengono quei dischi e restano chiuse come C:\. Il resto torna
+//           com'e'.
+// ENGLISH: a network path can lead to this very PC's disk and dodge the list of closed folders. It
+//          returns '' (closed) for this PC reached over the network and for ADMIN$, which is the
+//          Windows folder; D$ is the D: disk of another PC and in WSL /mnt/c is the C: disk, so the
+//          real Windows path is returned, to be checked like the others; the distribution's root and
+//          /mnt hold those disks and stay closed like C:\. Anything else comes back as it is.
+const riportaAlDisco = (p) => {
+    const [host, condivisione, ...resto] = p.split(/[\\/]+/).filter((parte) => parte && parte !== '.');
+    const server = host.toLowerCase().replace(/\.+$/, '');
+    const questoPc = os.hostname().toLowerCase();
+    if (server === 'localhost' || /^127(\.\d+){1,3}$/.test(server)) return '';
+    if (questoPc && (server === questoPc || server.startsWith(questoPc + '.'))) return '';
+    if (/^admin\$$/i.test(condivisione)) return '';
+    if (/^[a-z]\$$/i.test(condivisione)) return condivisione[0] + ':\\' + resto.join('\\');
+    if (server === 'wsl.localhost' || server === 'wsl$') {
+        if (resto.length === 0) return '';
+        if (resto[0].toLowerCase() === 'mnt') {
+            if (resto.length === 1) return '';
+            if (/^[a-z]$/i.test(resto[1])) return resto[1] + ':\\' + resto.slice(2).join('\\');
+        }
+    }
+    return p;
+};
+const rispostaCartellaProtetta = (scelta) => {
+    const p = isNetworkFolderPath(scelta) ? riportaAlDisco(scelta) : scelta;
+    if (!isSafeLocalPath(p) && !isNetworkFolderPath(p)) return 'deny';
     if (p.split(/[\\/]+/).some((parte) => /^\.(ssh|gnupg)$/i.test(parte))) return 'deny';
     let datiProgramma = '';
     try { datiProgramma = app.getPath('userData'); } catch (_) { /* ignore */ }
     const chiuse = [datiProgramma, process.env.SystemRoot, process.env.windir, process.env.ProgramFiles,
         process.env['ProgramFiles(x86)'], process.env.ProgramW6432, process.env.ProgramData]
         .filter((c) => typeof c === 'string' && c && path.isAbsolute(c));
-    if (chiuse.some((c) => dentroOUguale(p, c) || dentroOUguale(c, p))) return 'deny';
+    // ITALIANO: anche il percorso scelto com'era: i dati del programma possono stare su \\srv\D$\...
+    // ENGLISH: the picked path as it was too: the program's data can be on \\srv\D$\...
+    if (chiuse.some((c) => [p, scelta].some((q) => dentroOUguale(q, c) || dentroOUguale(c, q)))) return 'deny';
     return 'allow';
 };
 
@@ -1573,17 +1714,30 @@ function createSplashWindow() {
 //          page inside stays ~16 px narrower: at 1024 it fell below the lg threshold (seen live).
 const FINESTRA_MIN_LARGHEZZA = 1040;
 const FINESTRA_MIN_ALTEZZA = 600;
-const misuraMinima = () => {
-    let area = { width: FINESTRA_MIN_LARGHEZZA, height: FINESTRA_MIN_ALTEZZA };
+// ITALIANO: la misura di partenza e' quella a cui si torna con "Ripristina giu'". Anche lei sta
+//           dentro l'area utile: con lo zoom al 150% su un 1920x1080 (1280x672) 800 px sono troppi e
+//           il fondo, con gli avvisi e la barra delle modifiche in blocco, puo' finire sotto la
+//           barra delle applicazioni. Se lo schermo non si legge valgono le misure piene.
+// ENGLISH: the starting size is the one "Restore Down" goes back to. It stays inside the work area
+//          too: with 150% scaling on a 1920x1080 (1280x672) 800 px are too many and the bottom, with
+//          the notices and the bulk edit bar, can end up under the taskbar. If the screen cannot be
+//          read, the full sizes apply.
+const FINESTRA_LARGHEZZA = 1280;
+const FINESTRA_ALTEZZA = 800;
+const misuraFinestra = () => {
+    let area = { width: FINESTRA_LARGHEZZA, height: FINESTRA_ALTEZZA };
     try { area = screen.getPrimaryDisplay().workAreaSize; } catch (_) { }
-    return { minWidth: Math.min(FINESTRA_MIN_LARGHEZZA, area.width), minHeight: Math.min(FINESTRA_MIN_ALTEZZA, area.height) };
+    return {
+        width: Math.min(FINESTRA_LARGHEZZA, area.width),
+        height: Math.min(FINESTRA_ALTEZZA, area.height),
+        minWidth: Math.min(FINESTRA_MIN_LARGHEZZA, area.width),
+        minHeight: Math.min(FINESTRA_MIN_ALTEZZA, area.height),
+    };
 };
 
 function createMainWindow() {
     mainWindow = new BrowserWindow({
-        width: 1280,
-        height: 800,
-        ...misuraMinima(),
+        ...misuraFinestra(),
         title: `Images Tag Manager for LORAs v${appVersion}`,
         show: false,
         autoHideMenuBar: true,
@@ -1695,10 +1849,12 @@ function createMainWindow() {
 
     // ITALIANO: Percorso normale: quando la finestra è pronta, chiudi lo splash, massimizza
     //           (finestra piena, con barra del titolo — non a schermo intero) e mostra l'app.
-    //           Il 1280x800 sopra resta la dimensione "ripristinata" quando si riduce la finestra.
+    //           La misura di misuraFinestra() (1280x800, o meno su uno schermo piccolo) resta la
+    //           dimensione "ripristinata" quando si riduce la finestra.
     // ENGLISH: Normal path: when the window is ready, close the splash, maximize (full window with
-    //          the title bar — not fullscreen) and show the app. The 1280x800 above stays as the
-    //          "restored" size when the window is un-maximized.
+    //          the title bar — not fullscreen) and show the app. The size from misuraFinestra()
+    //          (1280x800, or less on a small screen) stays as the "restored" size when the
+    //          window is un-maximized.
     mainWindow.once('ready-to-show', () => mostraApp(true));
 
     // ITALIANO: Reti di sicurezza. Prima, se la pagina non arrivava MAI a "pronto" (renderer
@@ -1740,8 +1896,14 @@ function createMainWindow() {
     //          cancelled if the window closes first.
     let ultimoRicaricamento = 0;
     let ricaricamentoPendente = null;
+    // ITALIANO: una pagina nuova (anche dal pulsante "Ricarica" della schermata di errore) non ascolta
+    //           ancora le domande delle AI: vedi mcpPaginaPronta.
+    // ENGLISH: a new page (also from the error screen's "Reload" button) is not listening to the AIs'
+    //          questions yet: see mcpPaginaPronta.
+    mainWindow.webContents.on('did-navigate', paginaMcpPersa);
     mainWindow.webContents.on('render-process-gone', (_e, details) => {
         console.error('main window render process gone', details);
+        paginaMcpPersa();
         if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close();
         const motivo = details && details.reason;
         if (motivo === 'clean-exit' || motivo === 'killed') return;
@@ -1805,9 +1967,11 @@ app.whenReady().then(() => {
     // ITALIANO: le cartelle protette (vedi rispostaCartellaProtetta). La risposta parte SEMPRE, una
     //           volta sola, anche se qualcosa va storto: senza, la scelta della cartella restava
     //           senza esito. Quando resta chiusa la pagina viene avvisata e lo dice all'utente.
+    //           L'avviso porta un solo dato: vero se era una cartella, falso se era un file.
     // ENGLISH: the protected folders (see rispostaCartellaProtetta). The answer ALWAYS leaves, once,
     //          even when something goes wrong: without it the folder pick had no outcome. When it
-    //          stays closed the page is told and tells the user.
+    //          stays closed the page is told and tells the user. The notice carries one value only:
+    //          true when it was a folder, false when it was a file.
     session.defaultSession.on('file-system-access-restricted', (_event, details, callback) => {
         let risposta = 'deny';
         try {
@@ -1820,7 +1984,7 @@ app.whenReady().then(() => {
             try {
                 const wc = details && details.webContents && !details.webContents.isDestroyed() ? details.webContents
                     : (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null);
-                if (wc) wc.send('folder:restricted');
+                if (wc) wc.send('folder:restricted', !(details && details.isDirectory === false));
             } catch (_) { /* ignore */ }
         }
         callback(risposta);

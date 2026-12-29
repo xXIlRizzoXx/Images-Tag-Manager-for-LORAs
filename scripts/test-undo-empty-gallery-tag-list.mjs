@@ -20,6 +20,11 @@
       all'import restava in quasi tutti i passi.
    9) ...e con una cronologia di oltre 50 passi il tag scritto a mano usciva lo stesso: i passi in cui
       era stato scritto non c'erano piu', e la foto veniva confrontata con il .txt dell'import.
+   10) una trigger scritta e poi tolta a galleria vuota lasciava il tag uguale del .txt davanti e con la grafia
+      della trigger: tutte le foto erano da salvare.
+   11) ...e con un'altra trigger gia' nel riquadro del passo riprendeva posto e grafia di un passo piu' vecchio.
+   12) ...anche se quell'altra trigger era stata scritta a galleria vuota pure lei: la foto modificata e salvata dopo
+      tornava da salvare, con il tag spostato e la grafia della trigger, che il Salva metteva nel .txt.
    Si eseguono i testi VERI di src/App.tsx con il banco di prova scripts/undo-harness.mjs.
    Uso:  node scripts/test-undo-empty-gallery-tag-list.mjs      (esce con codice 1 se qualcosa non torna)
 
@@ -45,6 +50,11 @@
       import stayed in almost every step.
    9) ...and with a history over 50 steps the tag typed by hand left all the same: the steps where it
       had been typed were gone, and the photo was checked against the import's .txt.
+   10) a trigger typed and then removed with an empty gallery left the equal tag of the .txt in front, spelled
+      like the trigger: every photo had to be saved.
+   11) ...and with another trigger already in the step's box it took back the place and spelling of an older step.
+   12) ...even when that other trigger had been typed with an empty gallery too: the photo edited and saved later came
+      back unsaved, with the tag moved and spelled like the trigger, and Save put that into the .txt.
    The REAL texts of src/App.tsx run on the scripts/undo-harness.mjs bench.
    Usage:  node scripts/test-undo-empty-gallery-tag-list.mjs      (exits with code 1 if anything is off) */
 
@@ -55,6 +65,8 @@ const { dice, esito } = creaControlli();
 const undo = async (r) => { r.render().handleUndo(); await r.attendi(); };
 const redo = async (r) => { r.render().handleRedo(); await r.attendi(); };
 const schermo = (r) => r.stato.images.map(f => f.id + ':' + f.tags.join('+'));
+
+const passiDi = (r) => r.stato.history.map(p => p.map(f => f.id + ':' + f.tags.join('+')));
 
 console.log('\n--- Ctrl+Z oltre l\'import, poi un tag nell\'elenco, poi Ctrl+Shift+Z ---');
 {
@@ -217,6 +229,70 @@ console.log('\n--- trigger scritta e tolta a galleria vuota, foto con lo stesso 
     dice('...e tolta a galleria vuota ne esce di nuovo', [['a:cat+hat'], []], [schermo(s), s.stato.globalTriggers]);
 }
 
+console.log('\n--- trigger scritta e tolta a galleria vuota: il tag che c\'era gia\' riprende grafia e posto ---');
+{
+    // ITALIANO: con «cat, SKS, dog» nel .txt la trigger «sks» lo metteva davanti con la sua grafia, e toltala restava
+    //           li': tutte le foto erano da salvare, e Ctrl+Z non rimediava (il cambio vale per tutti i passi).
+    // ENGLISH: with "cat, SKS, dog" in the .txt the trigger "sks" put it in front with its own spelling, and once
+    //          removed it stayed there: every photo had to be saved, and Ctrl+Z was no remedy (the change holds for every step).
+    const daSalvare = (r) => r.stato.images.filter(f => JSON.stringify(f.tags) !== JSON.stringify(f.originalTags)).length;
+    const scrivi = async (r, l) => { r.render().handleGlobalTagsChange(l); await r.attendi(); };
+    for (const [nome, tags, box = ['sks']] of [['altra grafia e in mezzo', ['cat', 'SKS', 'dog']], ['solo il posto', ['cat', 'sks', 'dog']],
+        ['due trigger insieme', ['OHWX', 'cat', 'SKS'], ['sks', 'ohwx']], ['controllo: senza quel tag', ['cat', 'dog']]]) {
+        const r = creaApp([foto('a', tags), foto('b', ['x', ...tags])]);
+        r.importa(); await r.attendi(); await undo(r);
+        await scrivi(r, box); await scrivi(r, []); await redo(r);
+        dice(`${nome}: foto come nel .txt, riquadro vuoto, niente da salvare`, [['a:' + tags.join('+'), 'b:x+' + tags.join('+')], [], 0], [schermo(r), r.stato.globalTriggers, daSalvare(r)]);
+    }
+
+    // ITALIANO: due trigger scritte una dopo l'altra, tolte una alla volta nei due ordini.
+    // ENGLISH: two triggers typed one after the other, removed one at a time in both orders.
+    for (const [resta, prima] of [['ohwx', 'ohwx+cat+SKS+dog'], ['sks', 'sks+OHWX+cat+dog']]) {
+        const r = creaApp([foto('a', ['OHWX', 'cat', 'SKS', 'dog'])]);
+        r.importa(); await r.attendi(); await undo(r);
+        await scrivi(r, ['sks']); await scrivi(r, ['sks', 'ohwx']); await scrivi(r, [resta]);
+        dice(`resta «${resta}»: davanti lei, l'altro tag al suo posto`, [[], ['a:' + prima]], passiDi(r));
+        await scrivi(r, []); await redo(r);
+        dice('...e tolta anche lei tutto come nel .txt', [['a:OHWX+cat+SKS+dog'], 0], [schermo(r), daSalvare(r)]);
+    }
+
+    // ITALIANO: ogni passo riprende il SUO posto: nel terzo l'utente aveva spostato il tag in fondo. La foto senza il
+    //           tag lo perde con la trigger.
+    // ENGLISH: every step takes back ITS OWN place: in the third the user had moved the tag to the end. The photo without
+    //          the tag loses it with the trigger.
+    const m = creaApp([foto('a', ['cat', 'SKS', 'dog']), foto('b', ['dog'])]);
+    m.importa(); await m.attendi();
+    m.modifica(prev => prev.map(f => f.id === 'a' ? { ...f, tags: ['cat', 'dog', 'SKS'] } : f)); await m.attendi();
+    m.modifica(prev => prev.map(f => f.id === 'a' ? { ...f, tags: ['SKS', 'cat', 'dog'] } : f)); await m.attendi();
+    await undo(m); await undo(m); await undo(m);
+    await scrivi(m, ['sks']); await scrivi(m, []);
+    const attesi = [[], ['a:cat+SKS+dog', 'b:dog'], ['a:cat+dog+SKS', 'b:dog'], ['a:SKS+cat+dog', 'b:dog']];
+    dice('tag spostato a mano in un passo dopo: ogni passo resta com\'era', attesi, passiDi(m));
+    await scrivi(m, ['sks']); await scrivi(m, []);
+    dice('...anche al secondo giro', attesi, passiDi(m));
+
+    // ITALIANO: la foto modificata mentre la trigger c'era e' una copia nuova: vale il ricordo del passo prima.
+    // ENGLISH: the photo edited while the trigger was there is a new copy: the record of the step before holds.
+    const h = creaApp([foto('a', ['cat', 'SKS', 'dog'])]);
+    h.importa(); await h.attendi(); await undo(h);
+    await scrivi(h, ['sks']); await redo(h);
+    h.modifica(prev => prev.map(f => ({ ...f, tags: [...f.tags, 'hat'] }))); await h.attendi();
+    await undo(h); await undo(h); await scrivi(h, []);
+    dice('foto modificata con la trigger nel riquadro: il tag torna al suo posto anche li\'', [[], ['a:cat+SKS+dog'], ['a:cat+SKS+dog+hat']], passiDi(h));
+
+    // ITALIANO: dopo un Salva con la trigger il .txt e' «sks, cat, dog»: rimetterlo com'era farebbe risultare da salvare
+    //           una foto salvata.
+    // ENGLISH: after a Save with the trigger the .txt is "sks, cat, dog": putting it back as it was would make a saved
+    //          photo look unsaved.
+    const s = creaApp([foto('a', ['cat', 'SKS', 'dog'])]);
+    s.importa(); await s.attendi(); await undo(s);
+    await scrivi(s, ['sks']); await redo(s);
+    s.refs.isUndoRedoAction.current = true;
+    s.modifica(prev => prev.map(f => ({ ...f, originalTags: [...f.tags] }))); await s.attendi();
+    await undo(s); await scrivi(s, []); await redo(s);
+    dice('salvata con la trigger: resta com\'e\' nel .txt di adesso', [['a:sks+cat+dog'], 0], [schermo(s), daSalvare(s)]);
+}
+
 console.log('\n--- trigger tolta a galleria vuota: tag messo a mano prima della trigger ---');
 {
     // ITALIANO: «a» aveva «ohwx» come tag normale (scritto a mano) prima che diventasse trigger: resta.
@@ -257,7 +333,6 @@ console.log('\n--- trigger tolta a galleria vuota con un\'altra grafia ---');
         [r.refs.triggerHistoryRef.current, r.stato.history.map(p => p.map(f => f.id + ':' + f.tags.join('+')))]);
 }
 
-const passiDi = (r) => r.stato.history.map(p => p.map(f => f.id + ':' + f.tags.join('+')));
 // ITALIANO: una foto la cui trigger «ohwx» l'ha messa l'import (il suo .txt non l'ha), come tagDiImport.
 // ENGLISH: a photo whose trigger "ohwx" was put by the import (its .txt does not have it), as tagDiImport does.
 const conTriggerDiImport = (id, tags) => ({ ...foto(id, tags), originalTags: tags.filter(t => t !== 'ohwx') });
@@ -276,9 +351,9 @@ console.log('\n--- trigger scritta e tolta a galleria vuota dopo un tag scritto 
     dice('premessa: galleria vuota, «ohwx» scritto a mano dal secondo passo', [[], ['a:cat'], ['a:cat+ohwx'], ['a:cat+ohwx+hat']], passiDi(r));
     r.render().handleGlobalTagsChange(['ohwx']); await r.attendi();
     r.render().handleGlobalTagsChange([]); await r.attendi();
-    dice('tolta: esce solo dal passo dove l\'aveva messa la trigger', [[], ['a:cat'], ['a:ohwx+cat'], ['a:ohwx+cat+hat']], passiDi(r));
+    dice('tolta: esce solo dal passo dove l\'aveva messa la trigger', [[], ['a:cat'], ['a:cat+ohwx'], ['a:cat+ohwx+hat']], passiDi(r));
     await redo(r); await redo(r); await redo(r);
-    dice('tre Ctrl+Shift+Z: il tag scritto a mano c\'e\' ancora, il riquadro e\' vuoto', [['a:ohwx+cat+hat'], []], [schermo(r), r.stato.globalTriggers]);
+    dice('tre Ctrl+Shift+Z: il tag scritto a mano c\'e\' ancora, il riquadro e\' vuoto', [['a:cat+ohwx+hat'], []], [schermo(r), r.stato.globalTriggers]);
 
     // ITALIANO: due giri di trigger scritta e tolta, con una modifica normale in mezzo: vale lo stesso.
     // ENGLISH: two rounds of trigger typed and removed, with an ordinary edit in between: the same holds.
@@ -294,7 +369,7 @@ console.log('\n--- trigger scritta e tolta a galleria vuota dopo un tag scritto 
     s.render().handleGlobalTagsChange(['ohwx']); await s.attendi();
     s.render().handleGlobalTagsChange([]); await s.attendi();
     dice('due giri: «ohwx» resta su «a» (a mano) dal secondo passo, esce da «b» ovunque',
-        [[], ['a:cat', 'b:dog'], ['a:ohwx+cat', 'b:dog+hat'], ['a:ohwx+cat+sun', 'b:dog+hat+sun'], []], passiDi(s));
+        [[], ['a:cat', 'b:dog'], ['a:cat+ohwx', 'b:dog+hat'], ['a:cat+ohwx+sun', 'b:dog+hat+sun'], []], passiDi(s));
 }
 
 console.log('\n--- trigger dell\'import tolta dalla foto e riscritta a mano ---');
@@ -351,7 +426,7 @@ console.log('\n--- trigger tolta a galleria vuota: maiuscole e foto importate do
     await undo(s); await undo(s);
     s.render().handleGlobalTagsChange(['ohwx']); await s.attendi();
     s.render().handleGlobalTagsChange([]); await s.attendi();
-    dice('il tag a mano con un\'altra grafia resta, quello della trigger esce', [[], ['a:cat'], ['a:ohwx+cat']], passiDi(s));
+    dice('il tag a mano con un\'altra grafia resta, quello della trigger esce', [[], ['a:cat'], ['a:cat+OHWX']], passiDi(s));
 }
 
 console.log('\n--- trigger tolta a galleria vuota con una cronologia corta e con una oltre 50 passi ---');
@@ -433,6 +508,75 @@ console.log('\n--- trigger tolta a galleria vuota con una cronologia corta e con
     r.modifica(() => []); await r.attendi();
     r.render().handleGlobalTagsChange([]); await r.attendi();
     dice('T4: esce dal passo dell\'import, resta dove era scritta a mano', [[], ['a:cat'], ['a:cat'], ['a:cat+ohwx'], ['a:ohwx+cat'], []], passiDi(r));
+}
+
+console.log('\n--- lo stesso con un\'altra trigger gia\' nel riquadro, e i tag cambiati e salvati dopo ---');
+{
+    // ITALIANO: `passi` = le modifiche ai tag dopo la trigger ohwx; poi Salva, Ctrl+Z fino alla galleria vuota, sks scritta e
+    //           tolta (o con wlop in mezzo), e tutto rifatto: la foto deve essere quella di prima, gia' salvata.
+    // ENGLISH: `passi` = the tag edits after the trigger ohwx; then Save, Ctrl+Z down to the empty gallery, sks typed and
+    //          removed (or with wlop in between), and everything redone: the photo must be the earlier one, already saved.
+    const giro = async (tags, trigger, passi, aVuoto = [['sks'], []], salva = true) => {
+        const r = creaApp([foto('a', tags)]);
+        r.importa(); await r.attendi();
+        if (trigger.length > 0) { r.render().handleGlobalTagsChange(trigger); await r.attendi(); }
+        for (const f of passi) { r.modifica(prev => prev.map(x => ({ ...x, tags: f(x.tags) }))); await r.attendi(); }
+        if (salva) { r.refs.isUndoRedoAction.current = true; r.modifica(prev => prev.map(x => ({ ...x, originalTags: [...x.tags] }))); await r.attendi(); }
+        const n = r.stato.history.length - 1, prima = passiDi(r);
+        for (let k = 0; k < n; k++) await undo(r);
+        for (const l of aVuoto) { r.render().handleGlobalTagsChange(l); await r.attendi(); }
+        for (let k = 0; k < n; k++) await redo(r);
+        const f = r.stato.images[0];
+        return [f.tags, JSON.stringify(f.tags) === JSON.stringify(f.originalTags), JSON.stringify(passiDi(r)) === JSON.stringify(prima)];
+    };
+    const TXT = ['cat', 'SKS', 'dog'];
+    dice('ohwx nel riquadro, SKS diventata sks e spostata: torna salvata e identica', [['ohwx', 'sks', 'cat', 'dog', 'hat'], true, true],
+        await giro(TXT, ['ohwx'], [() => ['ohwx', 'sks', 'cat', 'dog', 'hat']]));
+    dice('ohwx nel riquadro, SKS tolta e poi riscritta sks: idem', [['ohwx', 'cat', 'dog', 'sks'], true, true],
+        await giro(TXT, ['ohwx'], [l => l.filter(x => x !== 'SKS'), l => [...l, 'sks']]));
+    dice('ohwx nel riquadro, il tag solo spostato: idem', [['ohwx', 'cat', 'dog', 'sks'], true, true],
+        await giro(['cat', 'sks', 'dog'], ['ohwx'], [() => ['ohwx', 'cat', 'dog', 'sks']]));
+    dice('...e senza salvare: torna identica', [['ohwx', 'cat', 'dog', 'sks'], false, true],
+        await giro(TXT, ['ohwx'], [() => ['ohwx', 'cat', 'dog', 'sks']], undefined, false));
+    dice('due trigger a galleria vuota, scritte una alla volta e tolte: idem', [['ohwx', 'cat', 'dog', 'sks'], true, true],
+        await giro(TXT, ['ohwx'], [() => ['ohwx', 'cat', 'dog', 'sks']], [['sks'], ['sks', 'cat'], ['cat'], []]));
+    dice('controllo, senza ohwx: come prima', [['sks', 'cat', 'dog', 'hat'], true, true],
+        await giro(TXT, [], [() => ['sks', 'cat', 'dog', 'hat']]));
+}
+
+console.log('\n--- due trigger scritte a galleria vuota, una prima e una dopo la modifica della foto (Salva vero) ---');
+{
+    // ITALIANO: foto «cat, dog, hat» importata; `prima` scritta nel riquadro a galleria vuota; la modifica (con l'ordine di
+    //           updateImageTags: trigger davanti, poi alfabetico) e il Salva; di nuovo a galleria vuota, `dopo` scritta e
+    //           tolta; Ctrl+Shift+Z fino in fondo. Restituisce i tag, se e' salvata, e cosa scrive un altro Salva.
+    // ENGLISH: photo "cat, dog, hat" imported; `prima` typed in the box with an empty gallery; the edit (in updateImageTags'
+    //          order: triggers in front, then alphabetical) and Save; empty gallery again, `dopo` typed and removed;
+    //          Ctrl+Shift+Z to the end. Returns the tags, whether it is saved, and what another Save writes.
+    const giro = async (prima, tags, dopo, salva = true) => {
+        const scritti = [], dir = { isSameEntry: async (a) => a === dir };
+        dir.getFileHandle = async () => ({ createWritable: async () => ({ write: async (s) => { scritti.push(String(s)); }, close: async () => { } }) });
+        const r = creaApp([foto('a', ['cat', 'dog', 'hat'], dir)]);
+        const riquadro = async (l) => { r.render().handleGlobalTagsChange(l); await r.attendi(); };
+        r.importa(); await r.attendi(); await undo(r);
+        if (prima.length > 0) await riquadro(prima);
+        await redo(r);
+        r.modifica(p => p.map(x => ({ ...x, tags: [...tags] }))); await r.attendi();
+        if (salva) { await r.render().handleSaveChanges(); await r.attendi(); }
+        let n = 0;
+        for (; r.stato.images.length > 0 && n < 9; n++) await undo(r);
+        await riquadro([...prima, dopo]); await riquadro(prima);
+        for (let k = 0; k < n; k++) await redo(r);
+        const f = r.stato.images[0];
+        scritti.length = 0;
+        const salvata = JSON.stringify(f.tags) === JSON.stringify(f.originalTags);
+        if (salva) { await r.render().handleSaveChanges(); await r.attendi(); }
+        return [f.tags, salvata, scritti];
+    };
+    const CAT = ['sks', 'Cat', 'dog', 'hat'];
+    dice('cat riscritto «Cat» e salvato: resta «Cat», salvata, niente da scrivere', [CAT, true, []], await giro(['sks'], CAT, 'cat'));
+    dice('aggiunto new, poi la trigger hat: il tag resta al suo posto', [['sks', 'cat', 'dog', 'hat', 'new'], true, []], await giro(['sks'], ['sks', 'cat', 'dog', 'hat', 'new'], 'hat'));
+    dice('senza salvare: gli stessi tag, ancora da salvare', [CAT, false, []], await giro(['sks'], CAT, 'cat', false));
+    dice('controllo, senza sks scritta prima', [['Cat', 'dog', 'hat'], true, []], await giro([], ['Cat', 'dog', 'hat'], 'cat'));
 }
 
 console.log('\n--- quello che NON deve cambiare ---');

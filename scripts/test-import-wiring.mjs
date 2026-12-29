@@ -70,7 +70,8 @@ for (const n of ['backupDellImport', 'tagDaRipristinare']) {
 //             not the tags with the triggers added.
 const importa = corpo('processImportData');
 dice('premessa: App.tsx ha processImportData', true, importa.length > 0);
-dice('processImportData prende tags e originalTags da tagDiImport', true, /const \{ tags: orderedTags, originalTags \} = tagDiImport\(/.test(importa));
+dice('processImportData prende tags e originalTags da tagDiImport', true, /const \{ tags: orderedTags, originalTags: delTxt \} = tagDiImport\(/.test(importa));
+dice('...e li cambia solo per un .txt trascinato da un\'altra cartella', true, /const originalTags = txtDaAltrove \? \[\] : delTxt;/.test(importa));
 const fotoNuova = tratto(importa, 'newImages.push({', '});');
 dice('premessa: trovata la foto nuova (newImages.push)', true, fotoNuova.length > 0);
 dice('la foto nuova ha originalTags = una copia di originalTags (discoImport)', true,

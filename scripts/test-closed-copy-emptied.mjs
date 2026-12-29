@@ -10,6 +10,8 @@
    Casi vicini che non devono cambiare: una foto chiusa con lo stesso nome in un'altra cartella
    resta; una foto chiusa diversa resta; una copia chiusa riportata in galleria con Ctrl+Z (quindi
    di nuovo nell'elenco) non sparisce da sola.
+   Lo stesso per una copia che sta SOLO nei passi della cronologia: la cartella riaperta e poi annullata con
+   Ctrl+Z lascia la copia nuova fra i passi «da rifare», e Ctrl+Shift+Z la riportava senza file.
    Si eseguono i testi VERI presi da src/App.tsx (vedi trash-harness.mjs).
    Uso:  node scripts/test-closed-copy-emptied.mjs      (esce con codice 1 se qualcosa non torna)
 
@@ -25,6 +27,8 @@
    Neighbouring cases that must not change: a closed photo with the same name in another folder
    stays; a different closed photo stays; a closed copy brought back to the gallery with Ctrl+Z
    (so in the list again) does not vanish by itself.
+   The same for a copy that is ONLY in the history steps: the folder reopened and then undone with Ctrl+Z
+   leaves the new copy among the steps "to redo", and Ctrl+Shift+Z brought it back with no file.
    The REAL code taken from src/App.tsx is run (see trash-harness.mjs).
    Usage:  node scripts/test-closed-copy-emptied.mjs      (exits with code 1 if anything is off) */
 
@@ -127,6 +131,39 @@ console.log('\n--- cancellazione definitiva (anteprima nel browser, senza percor
     dice('premessa: a.png cancellata per sempre dalla cartella', ['a.png'], cartella.rimossi.filter(n => n.endsWith('.png')));
     dice('la copia chiusa della stessa cartella se ne va, quella di un\'altra cartella resta', ['X_altrove'], chiuse(app));
     dice('...e nessun Ctrl+Z la rimette in galleria', false, (await tantiCtrlZ(app)).some(v => v.includes('A_vecchia')));
+}
+
+for (const modo of ['Svuota Cestino', 'la X nel cestino', 'cancellazione definitiva']) {
+    // ITALIANO: a.png nel cestino, «Ripristina», chiusa con la X, cartella riaperta (A_nuova), tre Ctrl+Z: a.png e' di
+    //           nuovo nel cestino con la scheda vecchia, e A_nuova sta solo nei passi «da rifare».
+    // ENGLISH: a.png trashed, "Restore", closed with the X, folder reopened (A_nuova), three Ctrl+Z: a.png is in the
+    //          trash again with the old card, and A_nuova is only in the steps "to redo".
+    console.log(`\n--- la copia nuova solo nei passi «da rifare»: ${modo} ---`);
+    const perSempre = modo === 'cancellazione definitiva';
+    const cartella = perSempre ? cartellaFinta() : null;
+    const dove = perSempre ? { cartella: '', dirHandle: cartella } : {};
+    const altrove = perSempre ? { cartella: '', dirHandle: cartellaFinta() } : { cartella: ALTRA };
+    const vecchia = foto('A_vecchia', 'a.png', dove);
+    const app = creaApp([vecchia, foto('B', 'b.png', dove)], perSempre ? {} : { api: apiFinta() });
+    await app.attendi();
+    app.cestina('A_vecchia'); await app.attendi();
+    app.render().handleRestoreAll(); await app.attendi();
+    await chiudi(app, vecchia);
+    app.modifica(prev => [...prev, foto('A_nuova', 'a.png', dove), foto('X_altrove', 'a.png', altrove)]); await app.attendi();
+    await tantiCtrlZ(app, 3);
+    dice('premessa: la scheda vecchia e\' di nuovo nel cestino', ['A_vecchia(cestino)', 'B'], app.vista());
+    if (modo === 'la X nel cestino') await app.render().handleDeletePermanently('A_vecchia'); else await app.render().handleEmptyTrash();
+    await app.attendi(10);
+    if (perSempre) { await app.stato.confirmDialog.onConfirm(); await app.attendi(10); }
+    dice('premessa: a.png e\' uscita dal disco', ['B'], app.vista());
+    const rifatte = [];
+    for (let i = 0; i < 4; i++) { app.render().handleRedo(); await app.attendi(10); rifatte.push(app.vista().join(',')); }
+    dice('nessun Ctrl+Shift+Z riporta la copia nuova, che non ha piu\' il file', false, rifatte.some(v => v.includes('A_nuova')));
+    dice('...mentre l\'omonima di un\'altra cartella torna ancora', true, rifatte.some(v => v.includes('X_altrove')));
+    if (modo === 'Svuota Cestino') {
+        await app.render().annullaSvuotamento(); await app.attendi(10);
+        dice('"Annulla lo svuotamento" lascia una sola scheda di a.png', ['A_vecchia(cestino)'], app.vista().filter(v => v.startsWith('A_')));
+    }
 }
 
 console.log('\n--- quello che NON deve cambiare ---');

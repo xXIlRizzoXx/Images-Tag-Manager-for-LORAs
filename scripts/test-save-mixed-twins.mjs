@@ -160,8 +160,8 @@ const allinea = async (d, images, scritte) => {
     let stato = images;
     // ITALIANO: portaSegno porta il segno dei tag delle trigger nella gemella allineata: qui non serve, passa la copia.
     // ENGLISH: portaSegno carries the trigger-tag mark into the synced twin: not needed here, it passes the copy through.
-    const g = new Function('imagesRef', 'window', 'sidecarTagFileName', 'isUndoRedoAction', 'setImages', 'setHistory', 'tagDopoEditor', 'globalTriggersRef', 'portaSegno', 'tagDelleTriggerRef', jsGemelli + '\nreturn gemelliDelTxt;')(
-        { current: images }, { electronAPI: d.api }, P.sidecarTagFileName, { current: false }, (f) => { stato = f(stato); }, () => { }, S.tagDopoEditor, { current: [] }, (da, copia) => copia, { current: new WeakMap() });
+    const g = new Function('imagesRef', 'window', 'sidecarTagFileName', 'isUndoRedoAction', 'setImages', 'setHistory', 'tagDopoEditor', 'globalTriggersRef', 'portaSegno', 'tagDelleTriggerRef', 'fuoriGalleria', 'seguiFuoriGalleria', 'const importInCorsoRef = { current: [] }, cronologiaRef = { current: { passi: [], indice: -1 } }, triggerHistoryRef = { current: [] }, usciteConLaTrigger = () => new Map();\n' + jsGemelli + '\nreturn gemelliDelTxt;')(
+        { current: images }, { electronAPI: d.api }, P.sidecarTagFileName, { current: false }, (f) => { stato = f(stato); }, () => { }, S.tagDopoEditor, { current: [] }, (da, copia) => copia, { current: new WeakMap() }, () => [], () => { });
     (await g(scritte))();
     return stato;
 };
@@ -187,8 +187,9 @@ console.log('\n--- l\'editor dei file di tag salva a.txt: si allineano le foto d
     const h = d.cartella(D);
     d.file.set((D + 'a.txt').toLowerCase(), 'cat, blue,');
     let stato = [sciolta('A', 'a.png', D, ['cat']), conCartella('J', 'a.jpg', h, ['cat'])];
-    const f = new Function('images', 'setImages', 'globalTriggers', 'tagDopoEditor', 'window', 'parseSidecarText', 'txtNonLettoInVigore', jsEditor + '\nreturn handleTagEditorSaved;')(
-        stato, (agg) => { stato = typeof agg === 'function' ? agg(stato) : agg; }, [], S.tagDopoEditor, { electronAPI: d.api }, S.parseSidecarText, S.txtNonLettoInVigore);
+    // ITALIANO: `imagesRef` = la galleria di adesso; nessun import in corso.  ENGLISH: `imagesRef` = the current gallery; no import running.
+    const f = new Function('images', 'setImages', 'globalTriggers', 'tagDopoEditor', 'window', 'parseSidecarText', 'txtNonLettoInVigore', 'fuoriGalleria', 'seguiFuoriGalleria', 'const imagesRef = { current: images }, importInCorsoRef = { current: [] };\n' + jsEditor + '\nreturn handleTagEditorSaved;')(
+        stato, (agg) => { stato = typeof agg === 'function' ? agg(stato) : agg; }, [], S.tagDopoEditor, { electronAPI: d.api }, S.parseSidecarText, S.txtNonLettoInVigore, () => [], () => { });
     await f('a.txt', ['cat', 'blue'], await h.getFileHandle('a.txt'));
     dice('a.jpg (cartella) e a.png (senza cartella) prendono tutte e due il file dell\'editor',
         [['cat', 'blue'], ['cat', 'blue']], [stato.find(i => i.id === 'J').tags, stato.find(i => i.id === 'A').tags]);

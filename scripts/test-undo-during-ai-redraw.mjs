@@ -63,7 +63,7 @@ const testi = [
     tra(AIUTO, '\n    }, [handleUndo, handleRedo,').slice(AIUTO.length) + ']);',
 ];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
-const corpo = new Function('__s', 'with (__s) {\n' + codice + '\nreturn { isUndoRedoAction };\n}');
+const corpo = new Function('__s', 'with (__s) {\n' + codice + '\nconst importInCorsoRef = { current: [] };\nreturn { isUndoRedoAction };\n}');
 const dorme = (ms) => new Promise(ok => setTimeout(ok, ms));
 
 // ITALIANO: il programma con due foto importate (a, b) e il tag «MANO» messo a mano su a: 3 passi.
@@ -79,7 +79,7 @@ const programma = async () => {
         for (const [nome, v] of [['images', []], ['history', []], ['historyIndex', -1], ['globalTriggers', []], ['customProjectTags', []], ['confirmDialog', chiusa]]) {
             [s[nome], s['set' + nome[0].toUpperCase() + nome.slice(1)]] = React.useState(v);
         }
-        for (const [nome, v] of [['imagesRef', []], ['triggerHistoryRef', []], ['customTagsHistoryRef', []], ['customProjectTagsRef', []], ['elencoRegistratoRef', []], ['globalTriggersRef', []],
+        for (const [nome, v] of [['imagesRef', []], ['triggerHistoryRef', []], ['triggerEntrateRef', []], ['customTagsHistoryRef', []], ['customProjectTagsRef', []], ['elencoRegistratoRef', []], ['globalTriggersRef', []],
             ['tagDelleTriggerRef', new WeakMap()], ['txtAllImportRef', new Map()], ['passoElencoChiestoRef', false], ['discoNotoRef', new Map()]]) s[nome] = React.useRef(v);
         const [t] = React.useState({});
         if (p.lento) { const fine = Date.now() + p.lento; while (Date.now() < fine); }

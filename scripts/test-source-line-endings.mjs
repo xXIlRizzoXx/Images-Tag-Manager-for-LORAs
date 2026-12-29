@@ -6,7 +6,9 @@
    Qui si lanciano le prove VERE che cercano testi di piu' righe in App.tsx, una volta con i sorgenti
    letti come LF e una volta come CRLF: devono passare tutte e due le volte. I file su disco non si
    toccano: un piccolo modulo caricato prima della prova (--import) cambia solo il testo che
-   fs.readFileSync restituisce per i file .ts/.tsx dentro src/.
+   fs.readFileSync restituisce per i file .ts/.tsx dentro src/ e per electron/claude-bridge.cjs.
+   Lo stesso vale al contrario per la prova del ponte di Claude: test-claude-extension
+   confrontava il ponte del .mcpb, sempre LF, con il file cosi' com'e', e falliva dove e' CRLF.
    Uso:  node scripts/test-source-line-endings.mjs      (esce con codice 1 se qualcosa non torna)
 
    ENGLISH: TEST THAT THE TESTS READING THE TEXT OF src/App.tsx PASS WITH BOTH LINE ENDINGS
@@ -17,7 +19,9 @@
    so "electron:build"). Here the REAL tests that search multi-line texts in App.tsx run once with
    the sources read as LF and once as CRLF: they must pass both times. Files on disk are not touched:
    a small module loaded before the test (--import) only changes the text fs.readFileSync returns
-   for the .ts/.tsx files inside src/.
+   for the .ts/.tsx files inside src/ and for electron/claude-bridge.cjs. The same goes the other way
+   round for the test of the Claude bridge: test-claude-extension compared the bridge in the
+   .mcpb, always LF, with the file as it is, and failed where it is CRLF.
    Usage:  node scripts/test-source-line-endings.mjs      (exits with code 1 if anything is off) */
 
 import { spawnSync } from 'node:child_process';
@@ -37,7 +41,7 @@ const modo = process.env.ITM_PROVA_FINE_RIGA;
 const originale = fs.readFileSync;
 fs.readFileSync = function (file, ...resto) {
     const r = originale.call(this, file, ...resto);
-    if (typeof r !== 'string' || typeof file !== 'string' || !/(^|[\\\\/])src[\\\\/].*\\.tsx?$/.test(file)) return r;
+    if (typeof r !== 'string' || typeof file !== 'string' || !/(^|[\\\\/])(src[\\\\/].*\\.tsx?|electron[\\\\/]claude-bridge\\.cjs)$/.test(file)) return r;
     const lf = r.replace(/\\r\\n/g, '\\n');
     return modo === 'crlf' ? lf.replace(/\\n/g, '\\r\\n') : lf;
 };
@@ -50,14 +54,19 @@ const lancia = (modo, arg) => spawnSync(process.execPath, [argPrecarica, ...arg]
 // ITALIANO: prima si controlla che il trucco funzioni davvero, altrimenti la prova non proverebbe niente.
 // ENGLISH: first check that the trick really works, otherwise the test would prove nothing.
 for (const modo of ['lf', 'crlf']) {
-    const r = lancia(modo, ['-e', "const t = require('fs').readFileSync(require('path').join('src', 'App.tsx'), 'utf8'); console.log(JSON.stringify([t.includes('\\r\\n'), /[^\\r]\\n/.test(t)]));"]);
-    dice(`${modo}: App.tsx viene letto con le fine riga volute`, modo === 'lf' ? [false, true] : [true, false],
-        r.status === 0 ? JSON.parse(r.stdout.trim()) : r.stderr);
+    for (const file of ['src/App.tsx', 'electron/claude-bridge.cjs']) {
+        const r = lancia(modo, ['-e', `const t = require('fs').readFileSync('${file}', 'utf8'); console.log(JSON.stringify([t.includes('\\r\\n'), /[^\\r]\\n/.test(t)]));`]);
+        dice(`${modo}: ${file} viene letto con le fine riga volute`, modo === 'lf' ? [false, true] : [true, false],
+            r.status === 0 ? JSON.parse(r.stdout.trim()) : r.stderr);
+    }
 }
 
 // ITALIANO: la prova del difetto e le sue vicine che cercano gia' testi di piu' righe con le due forme.
+//           L'ultima confronta il testo del ponte.
 // ENGLISH: the test of the defect and its neighbours that already search multi-line texts in both forms.
-const prove = ['test-history-strictmode.mjs', 'test-drag-page-image.mjs', 'test-drop-overlay-esc.mjs', 'test-drop-folder.mjs'];
+//          The last one compares the bridge's text.
+const prove = ['test-history-strictmode.mjs', 'test-drag-page-image.mjs', 'test-drop-overlay-esc.mjs', 'test-drop-folder.mjs',
+    'test-claude-extension.mjs'];
 for (const modo of ['lf', 'crlf']) {
     for (const nome of prove) {
         const r = lancia(modo, [path.join(radice, 'scripts', nome)]);

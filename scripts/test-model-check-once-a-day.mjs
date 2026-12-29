@@ -107,7 +107,7 @@ console.log('\n--- "ultimo controllo" nel futuro (orologio del PC avanti, poi co
 
 console.log('\n--- src/App.tsx: "Controlla ora" e la riparazione non passano dal limite del giorno ---');
 {
-    const iRipara = sorgente.indexOf('if (riparaModello > 0) controllaModello(true, true);');
+    const iRipara = sorgente.indexOf('if (riparaModello && riparaModello.modello === aiModel) controllaModello(true, true);');
     dice('la riparazione chiama controllaModello direttamente', true, iRipara > 0);
     dice('"Controlla ora" chiama controllaModello direttamente', true, /onClick=\{\(\) => controllaModello\(false, true\)\}/.test(sorgente));
 }

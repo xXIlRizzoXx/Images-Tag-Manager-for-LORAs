@@ -41,8 +41,8 @@ const C = await import('data:text/javascript;base64,' + Buffer.from(caso.outputF
 
 const lightbox = fs.readFileSync(path.join(radice, 'src/components/Lightbox.tsx'), 'utf8');
 const app = fs.readFileSync(path.join(radice, 'src/App.tsx'), 'utf8');
-// ITALIANO: una riga sola (le due funzioni brevi stanno su una riga).
-// ENGLISH: a single line (the two short functions sit on one line).
+// ITALIANO: una riga sola (handleRemoveAll sta su una riga).
+// ENGLISH: a single line (handleRemoveAll sits on one line).
 const riga = async (sorgente, intestazione, file) => {
     const inizio = sorgente.indexOf(intestazione);
     if (inizio < 0) { console.log('NO  non trovato in ' + file + ': ' + intestazione.trim()); process.exit(1); }
@@ -60,7 +60,7 @@ const blocco = async (sorgente, intestazione, file) => {
     return (await esbuild.transform(sorgente.slice(inizio, fine.index + fine[0].length), { loader: 'ts' })).code;
 };
 
-const codiceLightbox = (await riga(lightbox, '    const handleAddAll = ', 'Lightbox.tsx')) + '\n' +
+const codiceLightbox = (await blocco(lightbox, '    const handleAddAll = ', 'Lightbox.tsx')) + '\n' +
     (await riga(lightbox, '    const handleRemoveAll = ', 'Lightbox.tsx')) + '\n' +
     (await blocco(lightbox, '    const toggleTag = (tag: string) => {', 'Lightbox.tsx'));
 const codiceApp = (await blocco(app, '    const updateImageTags = useCallback(', 'App.tsx')) + '\n' +
@@ -78,10 +78,10 @@ const apri = (tags, globalTriggers, allTags = []) => {
     const visore = () => {
         const image = images[0];
         return new Function('updateTags', 'image', 'currentTags', 'allTags', 'globalTriggers', 'soundManager',
-            'hasTagIgnoringCase', 'uniqueTagsIgnoringCase',
+            'hasTagIgnoringCase', 'uniqueTagsIgnoringCase', 'countNewTagsIgnoringCase', 'showNotification', 't',
             codiceLightbox + '\nreturn { handleAddAll, handleRemoveAll, toggleTag };')(
             a.updateImageTags, image, image.tags || [], allTags, globalTriggers, { pop() { }, chime() { }, click() { } },
-            C.hasTagIgnoringCase, C.uniqueTagsIgnoringCase);
+            C.hasTagIgnoringCase, C.uniqueTagsIgnoringCase, C.countNewTagsIgnoringCase, () => { }, {});
     };
     return { visore, tags: () => images[0].tags, txt: () => a.getOrderedTagString(images[0].tags), scrivi: (t) => a.updateImageTags('a', t) };
 };

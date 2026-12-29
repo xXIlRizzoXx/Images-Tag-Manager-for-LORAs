@@ -2,7 +2,8 @@
    L'editor apre sia un elenco semplice ["1girl","solo"] sia un oggetto con "tags", ma Salva riscriveva
    ogni .json nella forma del programma ({app, type, version, globalTriggers, tags}): l'elenco non era
    piu' un elenco (un altro programma che lo leggeva non lo leggeva piu') e i campi di un altro
-   programma ("notes", "weights") sparivano, con l'avviso verde «File salvato». Ora Salva sullo stesso
+   programma ("notes", "weights") sparivano, con l'avviso verde «File salvato». Anche un numero molto lungo
+   (il seme di ComfyUI, fino a 20 cifre) tornava arrotondato. Ora Salva sullo stesso
    file tiene la forma letta: un elenco resta un elenco, un oggetto tiene i suoi campi e cambia solo
    "tags" (e "globalTriggers" se c'era). «Nuovo» e «Salva come» con un altro nome scrivono la forma
    del programma, come prima. Si eseguono i testi VERI di parseTagFile, parseTagTriggers,
@@ -14,7 +15,8 @@
    The editor opens both a plain list ["1girl","solo"] and an object with "tags", but Save rewrote
    every .json in the program's shape ({app, type, version, globalTriggers, tags}): the list was no
    longer a list (another program reading it could not read it any more) and another program's
-   fields ("notes", "weights") vanished, with the green "File saved" notice. Now Save on the same
+   fields ("notes", "weights") vanished, with the green "File saved" notice. A very long number too
+   (ComfyUI's seed, up to 20 digits) came back rounded. Now Save on the same
    file keeps the shape it read: a list stays a list, an object keeps its fields and only "tags" (and
    "globalTriggers" when present) change. "New" and "Save as" under another name write the program's
    shape, as before. The REAL texts of parseTagFile, parseTagTriggers, parseTagShape,
@@ -51,16 +53,26 @@ const testo = [
     // ITALIANO: sul codice di prima non c'e': la prova mostra lo stesso il comportamento sbagliato.
     // ENGLISH: absent in the old code: the test still shows the wrong behaviour.
     ritaglia('export const parseTagShape = (', fuori, 'const parseTagShape = () => null;'),
+    ritaglia('export const restoDelJson = (', fuori),
     ritaglia('export const serializeTagFile = (', fuori),
     ritaglia('    const inAttesa = (): string[] => ', /;\r?\n/g),
     ritaglia('    const caricaTesto = (', dentro),
     ritaglia('    const salva = async (forzaNuovoFile = false): Promise<boolean> => {', dentro),
 ].join('\n');
 const codice = (await esbuild.transform(testo, { loader: 'ts' })).code;
-const fabbrica = new Function('inputValue', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef',
+// ITALIANO: scrive il file scelto con la finestra "Salva" (il modulo vero).
+// ENGLISH: writes the file picked with the "Save" dialog (the real module).
+const { scriviFileScelto } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
+    entryPoints: [path.join(radice, 'src/utils/scriviFileScelto.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+})).outputFiles[0].text).toString('base64'));
+const { unSelettoreAllaVolta } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
+    entryPoints: [path.join(radice, 'src/utils/selettoreFile.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+})).outputFiles[0].text).toString('base64'));
+const fabbricaVera = new Function('foglioRef', 'testoCasellaRef', 'dirtyRef', 'salvaComeRef', 'chiusureRef', 'scriviFileScelto', 'unSelettoreAllaVolta', 'inputValue', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef',
     'setDirty', 'setFileName', 'setTags', 'setInputValue', 'onImportTagsToProject', 'soundManager', 'showNotification', 't', 'onFileSaved',
     'window', 'document', 'URL', 'Blob', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase',
-    codice + '\nreturn { caricaTesto, inAttesa, salva, serializeTagFile };');
+    codice + '\nconst segnaScrittura = () => () => { }; const aperturaRef = { current: 0 };\nconst restoJsonRef = { current: \'\' };\nreturn { caricaTesto, inAttesa, salva, serializeTagFile };');
+const fabbrica = (...a) => fabbricaVera({ current: 0 }, { current: '' }, { current: true }, { current: null }, { current: 0 }, scriviFileScelto, unSelettoreAllaVolta, ...a);
 
 // ITALIANO: l'editor finto: apre `contenuto` con il nome `nome` (come Apri con il selettore), poi
 //           `aggiungi` aggiunge un tag e `salva` riscrive; `scritture` = cosa finisce nel file.
@@ -110,6 +122,21 @@ console.log('\n--- l\'oggetto di un altro programma ---');
     await e.render().salva();
     dice('oggetto con globalTriggers: trigger e campi propri restano al loro posto',
         { name: 'set', globalTriggers: ['ohwx'], tags: ['a', 'b'], extra: [1, 2] }, e.ultimo());
+}
+
+console.log('\n--- i numeri che JavaScript arrotonda ---');
+{
+    // ITALIANO: si guarda il TESTO scritto: rileggerlo con JSON.parse arrotonderebbe di nuovo.
+    // ENGLISH: the written TEXT is looked at: reading it back with JSON.parse would round it again.
+    const numeri = ['14627853902736451829', '-9007199254740993', '1e400', '0.12345678901234567891', '7.5', '123456789'];
+    const e = editor(`{"seed": ${numeri[0]}, "altro": {"id": ${numeri[1]}, "lista": [${numeri[2]}, ${numeri[3]}]}, "cfg": ${numeri[4]}, "corto": ${numeri[5]}, "testo": "14627853902736451829", "globalTriggers": ["ohwx"], "tags": ["1girl", 7]}`, 'semi.json');
+    const scritti = () => JSON.stringify(e.scritture.at(-1).match(/(?<=: |\n\s*)-?\d[^,\s]*/g));
+    e.aggiungi('solo');
+    dice('premessa: il salvataggio riesce', true, await e.render().salva());
+    dice('i numeri degli altri campi restano com\'erano, anche dentro oggetti ed elenchi', JSON.stringify(numeri), scritti());
+    dice('...i tag, le trigger e i testi come prima', [['1girl', '7', 'solo'], ['ohwx'], '14627853902736451829'], [e.ultimo().tags, e.ultimo().globalTriggers, e.ultimo().testo]);
+    e.aggiungi('smile'); await e.render().salva();
+    dice('...anche al secondo Salva', JSON.stringify(numeri), scritti());
 }
 
 console.log('\n--- quello che non deve cambiare ---');

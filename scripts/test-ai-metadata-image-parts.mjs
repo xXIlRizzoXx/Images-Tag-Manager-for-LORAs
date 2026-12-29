@@ -114,7 +114,7 @@ const IMMAGINE = B(DQT, SOF, DHT, SOS, DATI, EOI);
     confronta('resta l\'APP14 Adobe con i suoi 12 byte (servono a decodificare i colori)', r.dati, B([0xFF, 0xD8], JFIF_NORMALE, ADOBE, IMMAGINE));
 }
 {
-    const DNL = 'DNL-SEGMENT gps=45.0000,9.0000';
+    const DNL = 'DNL-SEGMENT gps=12.3456,65.4321';
     const r = pulisci(B([0xFF, 0xD8], JFIF_NORMALE, DQT, SOF, DHT, SOS, DATI, seg(0xDC, B(DNL)), EOI));
     senza('segmento DNL (ignorato da chi disegna): non parte', r.dati, [DNL]);
     confronta('senza DNL il resto identico', r.dati, B([0xFF, 0xD8], JFIF_NORMALE, IMMAGINE));

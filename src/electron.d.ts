@@ -56,10 +56,13 @@ export interface ElectronAPI {
     writeCrashBackup: (valore: string | null) => Promise<boolean>;
     secureStorage: ElectronSecureStorage;
     getPathForFile: (file: File) => string;
+    // ITALIANO: vero se almeno una delle foto sta nella cartella temporanea di Windows.
+    // ENGLISH: true if at least one of the photos sits in the Windows temporary folder.
+    isInTempFolder: (paths: string[]) => Promise<boolean>;
     readSidecarTags: (paths: string[]) => Promise<Array<{ name: string; content?: string; dir?: string; skipped?: boolean }>>;
     writeSidecarTags: (items: Array<{ imagePath: string; content: string }>) => Promise<WriteSidecarResult>;
     trashFiles: (paths: string[]) => Promise<TrashResult>;
-    restoreTrashed: (paths: string[], finoA?: number) => Promise<{ ok: boolean; restored: number; results: { percorso: string; esito: string }[] }>;
+    restoreTrashed: (paths: string[], finoA?: number, daQuando?: number) => Promise<{ ok: boolean; restored: number; results: { percorso: string; esito: string }[] }>;
     beginFolderPick: () => Promise<boolean>;
     // ITALIANO: le prove di cosa la pagina ha appena letto. Il processo principale risponde con un
     //           percorso solo se una cartella contiene davvero quei file. Un elenco vuoto chiude la
@@ -68,9 +71,9 @@ export interface ElectronAPI {
     //          folder really holds those files. An empty list closes the recording window without
     //          asking for anything (pick aborted).
     takePickedFolderPath: (proofs: Array<{ rel: string; name: string; size: number; mtime: number }>) => Promise<string>;
-    /** ITALIANO: la cartella scelta o trascinata e' protetta e resta chiusa; restituisce la funzione che smette di ascoltare.
-     *  ENGLISH: the picked or dropped folder is protected and stays closed; returns the unsubscribe function. */
-    onFolderRestricted: (cb: () => void) => () => void;
+    /** ITALIANO: la cartella scelta o trascinata e' protetta e resta chiusa; restituisce la funzione che smette di ascoltare. `eCartella` e' falso quando il rifiuto riguarda un file.
+     *  ENGLISH: the picked or dropped folder is protected and stays closed; returns the unsubscribe function. `eCartella` is false when the refusal is about a file. */
+    onFolderRestricted: (cb: (eCartella?: boolean) => void) => () => void;
     openExternal: (url: string) => Promise<boolean>;
 
     /** ITALIANO: null = niente di nuovo, nessuna rete, o controllo non acconsentito.

@@ -87,5 +87,8 @@ export const scriviBackupSubito = (storage: Storage, images: any[], chiuse: Iter
 //          write nothing, and their fingerprint (photos closed with the X included) drops their old
 //          sources. Only Reset removes everything.
 export const backupDopoChiusura = (storage: Storage, images: any[], chiuse: Iterable<FotoChiusa>): void => {
-    scriviBackupSubito(storage, images.map(img => ({ ...img, tags: img.originalTags })), chiuse, '');
+    // ITALIANO: senza le voci in sospeso (voceSospesa in tagBackup.ts): escono con la loro cartella, come le altre.
+    // ENGLISH: without the pending entries (voceSospesa in tagBackup.ts): they leave with their folder, like the others.
+    const senzaSospese = [...chiuse].map(c => ({ ...c, foto: c.foto ? { ...(c.foto as any), voceSospesa: undefined } : c.foto }));
+    scriviBackupSubito(storage, images.map(img => ({ ...img, tags: img.originalTags, voceSospesa: undefined })), senzaSospese, '');
 };

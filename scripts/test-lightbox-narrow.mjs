@@ -84,7 +84,7 @@ const tetto = soloVisualizzatore.find(c => /^max-lg:max-w-\[calc\(100%_-_[\d.]+r
 const margine = Number((/_-_([\d.]+)rem/.exec(tetto) || [])[1]);
 dice('...e non arriva al bordo sinistro: resta posto per la X della foto (almeno 3 rem)', true, margine - attesa >= 3);
 dice('...e il contenuto del pannello si stringe con lui (la sua X resta visibile)', true,
-    /isLightbox \? 'max-lg:max-w-full'/.test(pannello.slice(pannello.indexOf('style={{ width: `${panelWidth}px` }}') - 10, pannello.indexOf('style={{ width: `${panelWidth}px` }}') + 200)));
+    /isLightbox \? 'max-lg:max-w-full[ ']/.test(pannello.slice(pannello.indexOf('style={{ width: `${panelWidth}px` }}') - 10, pannello.indexOf('style={{ width: `${panelWidth}px` }}') + 200)));
 // ITALIANO: la foto, con il pannello aperto, a 683 px (meta' di 1366): prima 651 - 16 - 256 - 16 - 320 = 43 px.
 // ENGLISH: the photo, with the panel open, at 683 px (half of 1366): before 651 - 16 - 256 - 16 - 320 = 43 px.
 const fotoA683 = 683 - 32 - attesa * 16 - (soloVisualizzatore.includes('max-lg:absolute') ? 0 : 16 + 320);
@@ -92,6 +92,35 @@ dice('a 683 px con il pannello aperto la foto tiene almeno 300 px', true, fotoA6
 // ITALIANO: in galleria (isLightbox falso) il pannello resta una colonna come prima.
 // ENGLISH: in the gallery (isLightbox false) the panel stays a column as before.
 dice('in galleria nessuna classe max-lg: (resta una colonna)', [], [...rigaRadice.matchAll(/: '([^']*)'/g)].map(m => m[1]).join(' ').split(/\s+/).filter(c => c.startsWith('max-lg:')));
+
+// ITALIANO: da 1024 px in su il pannello e' una colonna fissa, e la larghezza trascinata (fino a 900 px) si
+//           ricorda. La finestra piu' piccola lascia alla pagina circa 1024 px: con il pannello a 600 alla foto
+//           restavano 8 px, a 900 zero, e il pannello usciva di 268 px dal bordo destro con la sua X. Il conto usa
+//           le classi vere: margine della pagina, colonna dei tag, spazi e tetto del pannello.
+// ENGLISH: from 1024 px up the panel is a fixed column, and the dragged width (up to 900 px) is remembered. The
+//          smallest window leaves the page about 1024 px: with the panel at 600 the photo got 8 px, at 900
+//          zero, and the panel left the right edge by 268 px with its X. The sum uses the real classes: page
+//          padding, tag column, gaps and the panel's cap.
+console.log('\n--- i tag suggeriti allargati, da 1024 px in su ---');
+const iDentro = pannello.indexOf('<div style={{ width: `${panelWidth}px` }}');
+const rigaDentro = pannello.slice(iDentro, pannello.indexOf('\n', iDentro));
+const soloDentro = [...rigaDentro.matchAll(/isLightbox \? '([^']*)'/g)].map(m => m[1]).join(' ').split(/\s+/).filter(Boolean);
+const tettoLargo = (lista) => { const m = lista.map(c => /^lg:max-w-\[calc\(100vw_-_([\d.]+)rem\)\]$/.exec(c)).find(Boolean); return m ? Number(m[1]) * 16 : -Infinity; };
+const numero = (nome) => Number((new RegExp('const ' + nome + ' = (\\d+);').exec(pannello) || [])[1]);
+const rigaPagina = sorgente.slice(sorgente.lastIndexOf('<div className={`fixed inset-0', sorgente.indexOf(rigaContenitore)), sorgente.indexOf(rigaContenitore));
+const margini = 2 * 16 * unita(/^md:p-(\d+)$/, rigaPagina.split(/[\s`]+/));
+const occupati = margini + 16 * unita(/^lg:w-(\d+)$/, classi) + 2 * 16 * unita(/^lg:gap-(\d+)$/, classiContenitore);
+dice('spazi fissi letti dalle classi: 48 di margine, 320 di colonna, 48 fra le colonne', 416, occupati);
+const conto = (pagina, larghezza) => { const p = Math.min(larghezza, pagina - tettoLargo(soloVisualizzatore)); return { foto: Math.max(0, pagina - occupati - p), fuori: Math.max(0, occupati + p - pagina), pannello: p }; };
+const minima = conto(1024, numero('DEFAULT_WIDTH')).foto;
+dice('con il pannello di partenza (320) e la finestra piu\' piccola niente cambia: foto 288 px', [288, 320], [minima, conto(1024, 320).pannello]);
+for (const pagina of [1024, 1100, 1264, 1366, 1904]) for (const larghezza of [600, numero('MAX_WIDTH')]) {
+    const c = conto(pagina, larghezza);
+    dice(`pagina ${pagina}, pannello portato a ${larghezza}: la foto tiene almeno 288 px e il pannello non esce dal suo spazio`, [true, 0], [c.foto >= 288, c.fuori]);
+}
+dice('su uno schermo intero la larghezza scelta resta (1904: 900 px)', 900, conto(1904, 900).pannello);
+dice('il contenuto del pannello ha lo stesso tetto (la sua X resta visibile)', true, tettoLargo(soloDentro) > 0 && tettoLargo(soloDentro) === tettoLargo(soloVisualizzatore));
+dice('in galleria nessun tetto lg:', [], (rigaRadice + rigaDentro).replace(/isLightbox \? '[^']*'/g, '').match(/lg:max-w-\S+/g) || []);
 
 console.log('\n--- quello che NON deve cambiare: dentro la colonna ci sono ancora ---');
 dice('"Genera tag con AI" (handleAITagClick)', true, corpo.includes('onClick={handleAITagClick}'));

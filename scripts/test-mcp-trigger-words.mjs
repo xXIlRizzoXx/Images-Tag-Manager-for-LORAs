@@ -51,7 +51,7 @@ const pezzo = (testa) => {
 const codiceGestore = (await esbuild.transform(pezzo('    mcpAvvisoRef.current = () => {') + pezzo('    mcpGestoreRef.current = async (r: McpRichiesta) => {'), { loader: 'ts' })).code;
 const NOMI = ['mcpGestoreRef', 'eseguiStrumentoMcp', 'imagesRef', 'globalTriggersRef', 'setImages', 'fotoPerMcp', 'fileDiAdesso', 'console',
     'window', 'showNotification', 't', 'setToast', 'fotoDaSalvare', 'mcpCambiateRef', 'mcpFineRef', 'mcpAvvisoRef', 'handleGlobalTagsChange',
-    'mcpTurnoTriggerRef', 'aspettaDisegno'];
+    'mcpTurnoTriggerRef', 'aspettaDisegno', 'aggiungiModificaAi', 'modificaAiRimasta'];
 const muto = { log() { }, warn() { }, error() { } };
 
 // ITALIANO: collega il gestore MCP vero all'app finta del banco. Come in App.tsx il gestore nasce a ogni
@@ -77,6 +77,7 @@ const conMcp = (r) => {
             mcpFineRef: { current: { inizio: () => 0, fine: (c) => m.fine.push(c), ferma: () => { } } },
             mcpAvvisoRef: avviso, handleGlobalTagsChange: funzioni.handleGlobalTagsChange,
             mcpTurnoTriggerRef: turnoTrigger, aspettaDisegno: funzioni.aspettaDisegno,
+            aggiungiModificaAi: B.aggiungiModificaAi, modificaAiRimasta: B.modificaAiRimasta,
         };
         new Function(...NOMI, codiceGestore)(...NOMI.map(n => dip[n]));
         return rif.current;
@@ -88,6 +89,8 @@ const conMcp = (r) => {
         await r.attendi();
         return m.risposte.at(-1);
     };
+    // ITALIANO: l'avviso di fine lavoro, con il messaggio di prima gia' sparito.  ENGLISH: the end-of-work notice, the earlier message already gone.
+    m.fineLavoro = () => { m.toast = null; avviso.current(); return m.toast && m.toast.message; };
     // ITALIANO: piu' chiamate nello stesso turno, tutte con il gestore dello stesso render.
     // ENGLISH: several calls in the same turn, all with the same render's handler.
     m.inFila = async (chiamate) => {
@@ -223,6 +226,54 @@ console.log('\n--- add_trigger_words con le foto aperte: come scriverla nel riqu
     dice('Ctrl+Z: un passo solo toglie la trigger dal riquadro e dalle foto', [[], ['a:cat', 'b:dog']], [r.stato.globalTriggers, schermo(r)]);
     await redo(r);
     dice('Ctrl+Shift+Z: la rimette', [['ohwx'], ['a:ohwx+cat', 'b:ohwx+dog']], [r.stato.globalTriggers, schermo(r)]);
+}
+
+// ITALIANO: la parola c'e' gia' ma non davanti: cambia solo l'ordine dei tag. L'avviso guardava i tag messi e tolti,
+//           e quelle foto, da salvare, non le contava.
+// ENGLISH: the word is there already but not first: only the tags' order changes. The notice looked at the tags put
+//          in and taken out, and did not count those photos, though unsaved.
+console.log('\n--- l\'avviso quando la trigger c\'e\' gia\' ma non davanti ---');
+{
+    const avvisoDi = (n) => (n === 1 ? t.mcpEditedNoticeOne : t.mcpEditedNotice.replace('{n}', String(n)));
+    const con = async (...tag) => { const r = creaApp(tag.map((x, i) => foto('ab'[i], x))); r.importa(); await r.attendi(); return [r, conMcp(r)]; };
+    const salva = async (r) => { r.modifica(prev => prev.map(f => ({ ...f, originalTags: [...f.tags] }))); await r.attendi(); };
+    const ritocca = async (r, id, f) => { r.modifica(prev => prev.map(x => (x.id === id ? { ...x, tags: f(x.tags) } : x))); await r.attendi(); };
+
+    const [r, m] = await con(['cat', 'ohwx'], ['dog', 'ohwx']);
+    const risposta = await m.chiama('add_trigger_words', { words: ['ohwx'] });
+    dice('tutte ce l\'hanno in fondo: 2 cambiate, l\'avviso dice 2', [2, ['a:ohwx+cat', 'b:ohwx+dog'], avvisoDi(2)], [risposta.risultato.photos_changed, schermo(r), m.toast && m.toast.message]);
+    dice('...e anche a fine lavoro', avvisoDi(2), m.fineLavoro());
+    await undo(r);
+    dice('...dopo Ctrl+Z nessun avviso', null, m.fineLavoro());
+    await redo(r);
+    dice('...dopo Ctrl+Shift+Z di nuovo 2', avvisoDi(2), m.fineLavoro());
+    await undo(r);
+    await ritocca(r, 'a', x => [...x, 'forest']);
+    dice('...Ctrl+Z e un tag a mano: l\'AI non c\'entra, nessun avviso', null, m.fineLavoro());
+
+    const [r2, m2] = await con(['cat', 'ohwx'], ['dog']);
+    await m2.chiama('add_trigger_words', { words: ['ohwx'] });
+    dice('una ce l\'ha e una no: 2, non 1', avvisoDi(2), m2.fineLavoro());
+    await ritocca(r2, 'a', x => [...x, 'forest']);
+    dice('...un ritocco a mano non toglie la foto dal conto', avvisoDi(2), m2.fineLavoro());
+    await salva(r2);
+    await ritocca(r2, 'a', x => [...x, 'tree']);
+    dice('...dopo Salva e un ritocco a mano nessun avviso', null, m2.fineLavoro());
+
+    const [r3, m3] = await con(['cat'], ['dog']);
+    await m3.chiama('add_tags', { ids: ['a', 'b'], tags: ['ohwx'] });
+    await salva(r3);
+    dice('add_tags e Salva: niente da dire', null, m3.fineLavoro());
+    await m3.chiama('add_trigger_words', { words: ['ohwx'] });
+    dice('...poi add_trigger_words con la stessa parola: 2', avvisoDi(2), m3.fineLavoro());
+
+    const [r4, m4] = await con(['sks', 'cat', 'ohwx'], ['sks', 'dog', 'ohwx']);
+    r4.render().handleGlobalTagsChange(['sks']); await r4.attendi();
+    await m4.chiama('add_trigger_words', { words: ['ohwx'] });
+    dice('una trigger gia\' davanti, si sposta solo la seconda: 2', [['a:sks+ohwx+cat', 'b:sks+ohwx+dog'], avvisoDi(2)], [schermo(r4), m4.fineLavoro()]);
+    r4.render().handleGlobalTagsChange(['ohwx']); await r4.attendi();
+    await ritocca(r4, 'a', x => x.filter(y => y !== 'cat'));
+    dice('...tolta la prima a mano: la b si conta ancora, la a (rimasta con la sola trigger) no', [['a:ohwx', 'b:ohwx+dog'], avvisoDi(1)], [schermo(r4), m4.fineLavoro()]);
 }
 
 console.log('\n--- remove_trigger_words con le foto aperte: come toglierla dal riquadro ---');
@@ -706,6 +757,28 @@ console.log('\n--- descrizioni e guida pubblica ---');
     dice('T4: le note a galleria vuota dicono «No photo is loaded» e «no photo loaded at all»',
         Object.fromEntries(senzaFoto.map(n => [n, [true, true]])),
         Object.fromEntries(senzaFoto.map(n => [n, [/^No photo is loaded:/.test(note[n] || ''), /no photo loaded at all[^.]*Ctrl\+Z does not/i.test(note[n] || '')]])));
+}
+
+// ITALIANO: una foto nel cestino quando l'AI cambia le trigger cambia anche lei: ripristinata e' da salvare, ma l'avviso
+//           non la contava. Finche' e' nel cestino non si conta, e la risposta all'AI resta la stessa.
+// ENGLISH: a photo in the trash when the AI changes the triggers changes too: once restored it is to be saved, but the
+//          notice did not count it. While in the trash it is not counted, and the answer to the AI stays the same.
+console.log('\n--- foto nel cestino mentre l\'AI cambia le trigger, poi ripristinata ---');
+for (const strumento of ['add_trigger_words', 'remove_trigger_words']) {
+    const r = await due(), m = conMcp(r), togli = strumento === 'remove_trigger_words';
+    const cestina = async (id, si) => { r.modifica(p => p.map(f => (f.id === id ? { ...f, isTrashed: si } : f))); await r.attendi(); };
+    if (togli) {
+        r.render().handleGlobalTagsChange(['ohwx'], []); await r.attendi();
+        r.modifica(p => p.map(f => ({ ...f, originalTags: [...f.tags] }))); await r.attendi();
+    }
+    await cestina('b', true);
+    const { risultato } = await m.chiama(strumento, { words: ['ohwx'] });
+    dice(`${strumento}: una foto aperta e una nel cestino`, [1, 1], [risultato.photos_changed, risultato.trashed_photos_changed]);
+    dice('...con b nel cestino l\'avviso ne conta una', t.mcpEditedNoticeOne, m.fineLavoro());
+    await cestina('b', false);
+    dice('...ripristinata b, l\'avviso ne conta due', t.mcpEditedNotice.replace('{n}', '2'), m.fineLavoro());
+    await cestina('a', true);
+    dice('...con a nel cestino resta b, da sola', t.mcpEditedNoticeOne, m.fineLavoro());
 }
 
 process.exit(esito());

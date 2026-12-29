@@ -99,7 +99,7 @@ const esitoDi = new Map();
 for (const { chiave, fn } of metodi) {
     const prima = canaliChiamati.length;
     let avuto;
-    try { avuto = fn('a', 'b'); } catch (e) { avuto = { errore: String(e && e.message) }; }
+    try { avuto = fn('a', 'b', 'c'); } catch (e) { avuto = { errore: String(e && e.message) }; }
     esitoDi.set(chiave, { canali: canaliChiamati.slice(prima), argomenti: argomentiChiamati.slice(prima), avuto });
 }
 
@@ -128,12 +128,12 @@ for (const [chiave, { canali, avuto }] of esitoDi) {
 // ITALIANO: il confronto fra insiemi di canali qui sopra non vede due metodi coi canali scambiati
 //           (Svuota cestino che chiama il ripristino) ne' un argomento perso (Salva che manda
 //           undefined). Per questo ogni metodo ha il SUO canale e gli argomenti che deve passare.
-//           I metodi sono chiamati con ('a', 'b'): String('a') resta 'a'. Un metodo nuovo va
+//           I metodi sono chiamati con ('a', 'b', 'c'): String('a') resta 'a'. Un metodo nuovo va
 //           aggiunto a questa tabella, altrimenti la prova diventa rossa (voluto).
 // ENGLISH: the channel-set comparison above cannot see two methods with swapped channels (Empty
 //          Trash calling the restore) nor a dropped argument (Save sending undefined). So every
 //          method has ITS channel and the arguments it must forward. Methods are called with
-//          ('a', 'b'): String('a') stays 'a'. A new method must be added to this table, otherwise
+//          ('a', 'b', 'c'): String('a') stays 'a'. A new method must be added to this table, otherwise
 //          the test turns red (on purpose).
 const ATTESI = {
     getAppVersion: ['app:get-version', []],
@@ -144,10 +144,11 @@ const ATTESI = {
     'secureStorage.get': ['secure-storage:get', ['a']],
     'secureStorage.set': ['secure-storage:set', ['a', 'b']],
     'secureStorage.delete': ['secure-storage:delete', ['a']],
+    isInTempFolder: ['images:in-temp-folder', ['a']],
     readSidecarTags: ['images:read-sidecar-tags', ['a']],
     writeSidecarTags: ['images:write-sidecar-tags', ['a']],
     trashFiles: ['shell:trash-files', ['a']],
-    restoreTrashed: ['shell:restore-trashed', ['a', 'b']],
+    restoreTrashed: ['shell:restore-trashed', ['a', 'b', 'c']],
     beginFolderPick: ['folder:begin-pick', []],
     takePickedFolderPath: ['folder:take-picked-dir', ['a']],
     openExternal: ['shell:open-external', ['a']],
@@ -210,15 +211,15 @@ dice('mcp ha esattamente le chiavi di ElectronMcp', membri('ElectronMcp'), Objec
     dice('...e la funzione restituita toglie lo stesso ascolto', true, tolti.length === 1 && tolti[0].canale === 'mcp:status' && tolti[0].fn === (ascolti[0] && ascolti[0].fn));
 }
 
-// ITALIANO: una cartella protetta resta chiusa: main.cjs lo dice su 'folder:restricted', senza dati.
-// ENGLISH: a protected folder stays closed: main.cjs says so on 'folder:restricted', with no data.
+// ITALIANO: una cartella protetta resta chiusa: main.cjs lo dice su 'folder:restricted', con vero o falso (cartella o file).
+// ENGLISH: a protected folder stays closed: main.cjs says so on 'folder:restricted', with true or false (folder or file).
 {
-    let chiamate = 0;
+    const chiamate = [];
     ascolti.length = 0; tolti.length = 0;
-    const smetti = api.onFolderRestricted(() => { chiamate++; });
+    const smetti = api.onFolderRestricted((...arg) => { chiamate.push(arg); });
     dice('onFolderRestricted ascolta il canale folder:restricted', ['folder:restricted'], ascolti.map((a) => a.canale));
-    ascolti[0] && ascolti[0].fn({ sender: 'evento' });
-    dice('...e la pagina viene chiamata una volta', 1, chiamate);
+    for (const dato of [[true], [false], []]) ascolti[0] && ascolti[0].fn({ sender: 'evento' }, ...dato);
+    dice('...e alla pagina arriva solo cartella o file (senza dato: cartella), non l\'evento', [[true], [false], [true]], chiamate);
     smetti();
     dice('...e la funzione restituita toglie lo stesso ascolto', true, tolti.length === 1 && tolti[0].canale === 'folder:restricted' && tolti[0].fn === (ascolti[0] && ascolti[0].fn));
 }

@@ -41,8 +41,16 @@ if (inizio < 0 || !fine) {
     process.exit(1);
 }
 const js = (await esbuild.transform(sorgente.slice(inizio, fine.index + fine[0].length), { loader: 'ts' })).code;
-const fabbrica = new Function('globalTriggers', 'allUniqueTags', 't', 'showNotification', 'soundManager', 'downloadTextFile', 'console', 'window',
+// ITALIANO: scrive il file scelto con la finestra "Salva", una alla volta (i moduli veri).
+// ENGLISH: writes the file picked with the "Save" dialog, one at a time (the real modules).
+const modulo = async (rel) => import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
+    entryPoints: [path.join(radice, rel)], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+})).outputFiles[0].text).toString('base64'));
+const { scriviFileScelto } = await modulo('src/utils/scriviFileScelto.ts');
+const { unSelettoreAllaVolta } = await modulo('src/utils/selettoreFile.ts');
+const fabbricaVera = new Function('unSelettoreAllaVolta', 'scriviFileScelto', 'globalTriggers', 'allUniqueTags', 't', 'showNotification', 'soundManager', 'downloadTextFile', 'console', 'window',
     js + '\nreturn handleExportProjectTags;');
+const fabbrica = (...a) => fabbricaVera(unSelettoreAllaVolta, scriviFileScelto, ...a);
 
 // ITALIANO: `guasto` = il nome dell'errore che la scrittura restituisce (null = va tutto bene).
 // ENGLISH: `guasto` = the name of the error the write gives back (null = all fine).

@@ -137,9 +137,10 @@ console.log('\n--- l\'editor dei file di tag legge con la stessa regola ---');
 {
     const ed = fs.readFileSync(path.join(radice, 'src/components/TagFileEditor.tsx'), 'utf8');
     dice('nessuna lettura con file.text() (che decodifica sempre in UTF-8)', 0, (ed.match(/\bfile\.text\(\)/g) || []).length);
-    // ITALIANO: apertura, apertura senza selettore, rilettura alla riapertura e controllo prima di Salva (fileTagCambiato).
-    // ENGLISH: open, open without the picker, re-read on reopening and check before Save (fileTagCambiato).
-    dice('...le quattro letture passano da leggiTestoSidecar', 4, (ed.match(/await leggiTestoSidecar\(file\)/g) || []).length);
+    // ITALIANO: leggiFile (apertura con e senza selettore, rilettura alla riapertura) e il controllo prima di Salva (fileTagCambiato).
+    // ENGLISH: leggiFile (open with and without the picker, re-read on reopening) and the check before Save (fileTagCambiato).
+    dice('...leggiFile e il controllo prima di Salva passano da leggiTestoSidecar', 2, (ed.match(/await leggiTestoSidecar\(file\)/g) || []).length);
+    dice('...e le due letture dell\'editor passano da leggiFile', 2, (ed.match(/await leggiFile\(/g) || []).length);
 }
 
 process.exit(esito());

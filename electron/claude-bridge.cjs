@@ -19,7 +19,6 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
-const readline = require('node:readline');
 
 const INDIRIZZO = new URL(process.env.ITM_URL || 'http://127.0.0.1:37620/images-tag-manager');
 // ITALIANO: chi incolla il codice puo' portarsi dietro "Bearer " dalla configurazione a mano.
@@ -213,12 +212,56 @@ const gestisci = async (messaggio) => {
     scrivi(risposta);
 };
 
-readline.createInterface({ input: process.stdin }).on('line', (riga) => {
+// ITALIANO: l'AI puo' mandare piu' chiamate insieme, e ognuna viaggia su una linea sua: set_tags e add_tags
+//           sulla stessa foto arrivavano al programma anche al contrario, e il tag aggiunto si perdeva. Una
+//           modifica parte quindi quando la precedente e' finita, bene o male; una lettura aspetta le modifiche
+//           arrivate prima di lei, ma non ne ferma altre. Uno strumento che questo elenco non conosce (programma
+//           piu' nuovo) vale come modifica. Il resto (presentazione, ping, elenco, stato) non aspetta.
+//           Una chiamata annullata mentre e' in fila non parte piu'.
+// ENGLISH: the AI can send several calls at once, and each travels on a line of its own: set_tags and add_tags
+//          on the same photo also reached the program the other way round, and the added tag was lost. So a
+//          change leaves when the previous one is over, well or badly; a read waits for the changes that came
+//          before it, but holds no other. A tool this list does not know (newer program) counts as a change.
+//          The rest (introduction, ping, list, status) does not wait.
+//          A call cancelled while in the queue never leaves.
+const LETTURE = new Set(STRUMENTI.filter((s) => s.annotations && s.annotations.readOnlyHint).map((s) => s.name));
+const inFila = new Set();
+let ultimaModifica = Promise.resolve();
+const smista = async (messaggio) => {
+    const { method, params } = messaggio;
+    if (method === 'notifications/cancelled' && params) {
+        for (const m of inFila) if (m.id === params.requestId) inFila.delete(m);
+    }
+    const nome = params && params.name;
+    if (method !== 'tools/call' || nome === STRUMENTO_STATO) return gestisci(messaggio);
+    inFila.add(messaggio);
+    // ITALIANO: il posto in fila si prende qui, prima di ogni attesa: e' l'ordine delle righe lette.
+    // ENGLISH: the place in the queue is taken here, before any wait: it is the order of the lines read.
+    const turno = ultimaModifica.then(() => (inFila.delete(messaggio) ? gestisci(messaggio) : undefined));
+    if (!LETTURE.has(nome)) ultimaModifica = turno.catch(() => { });
+    return turno;
+};
+
+const leggiRiga = (riga) => {
     if (!riga.trim()) return;
     let messaggio;
     try { messaggio = JSON.parse(riga); } catch (_) {
         scrivi({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
         return;
     }
-    gestisci(messaggio).catch((e) => console.error('[bridge]', e));
-}).on('close', () => process.exit(0));
+    smista(messaggio).catch((e) => console.error('[bridge]', e));
+};
+// ITALIANO: un messaggio finisce solo con \n. Non usare node:readline: va a capo anche su U+2028 e U+2029,
+//           che JSON.stringify lascia nei testi (una didascalia copiata dal web), e la richiesta spezzata non
+//           riceveva risposta. setEncoding tiene interi i caratteri tagliati fra due pezzi.
+// ENGLISH: a message ends with \n only. Do not use node:readline: it also breaks on U+2028 and U+2029, which
+//          JSON.stringify leaves in texts (a caption copied from the web), and the split request got no
+//          answer. setEncoding keeps whole the characters cut between two chunks.
+let resto = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (pezzo) => {
+    const righe = (resto + pezzo).split('\n');
+    resto = righe.pop();
+    righe.forEach(leggiRiga);
+});
+for (const fine of ['end', 'close']) process.stdin.on(fine, () => process.exit(0));

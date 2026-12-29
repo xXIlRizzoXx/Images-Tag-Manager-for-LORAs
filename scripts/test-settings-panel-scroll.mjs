@@ -59,5 +59,22 @@ dice('il menu delle lingue si trova', true, menuLingue.length > 0);
 dice('...nascosto con hidden, non con invisible', true, /\bhidden\b/.test(menuLingue) && /\bgroup-hover:block\b/.test(menuLingue) && !/\binvisible\b/.test(menuLingue));
 dice('...si apre verso l\'alto, attaccato alla riga', true, /\bbottom-full\b/.test(menuLingue) && !/\bm[bt]-\d/.test(menuLingue));
 
+// ITALIANO: l'intestazione fa livello a se' (z-index su un figlio di un contenitore flex): lo z-50 delle tendine
+//           Impostazioni e MCP vale solo li' dentro. Con z-20 il pannello in blocco (z-[150], suo fratello) le copriva
+//           appena c'era una foto selezionata: lingua e comandi MCP non si raggiungevano. Sopra il pannello, ma
+//           sotto le finestre a tutto schermo (da 200 in su).
+// ENGLISH: the header is a layer of its own (z-index on a child of a flex container): the z-50 of the Settings and
+//          MCP drop-downs only counts inside it. With z-20 the bulk panel (z-[150], its sibling) covered them as
+//          soon as a photo was selected: language and MCP commands could not be reached. Above the panel, but
+//          below the full-screen windows (200 and up).
+const livello = (classi) => { const m = /(?:^|\s)z-(?:\[(\d+)\]|(\d+))(?=\s|$)/.exec(classi); return m ? Number(m[1] || m[2]) : NaN; };
+const primaDelleTendine = app.slice(0, app.indexOf('data-mcp-finestra className='));
+const intestazione = [...primaDelleTendine.matchAll(/<div className=\{`(border-b [^\n]*? shrink-0 z-[^`]*)`\}/g)].pop()?.[1] || '';
+const inBlocco = [...app.matchAll(/<div className=\{`(absolute [^\n]*?max-h-\[46vh\][^\n]*?)`\}>/g)];
+const zIntestazione = livello(intestazione), zInBlocco = livello(inBlocco[0]?.[1] || '');
+dice('intestazione e pannello in blocco si trovano, con il loro livello', [true, 1, true], [zIntestazione > 0, inBlocco.length, zInBlocco > 0]);
+dice(`l'intestazione (${zIntestazione}) sta sopra il pannello in blocco (${zInBlocco})`, true, zIntestazione > zInBlocco);
+dice('...e sotto le finestre a tutto schermo (200)', true, zIntestazione < 200);
+
 console.log(`\n${guai === 0 ? 'TUTTO A POSTO' : 'PROBLEMI: ' + guai} (${fatti} controlli)`);
 process.exit(guai === 0 ? 0 : 1);

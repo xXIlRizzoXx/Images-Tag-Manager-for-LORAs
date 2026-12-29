@@ -49,7 +49,7 @@ try {
     console.log('\n--- l\'avviso «Copiato negli appunti.» non resta coperto ---');
     const app = leggi('src/App.tsx');
     const ui = leggi('src/components/ui.tsx');
-    const zToast = Number((ui.match(/export const Toast[\s\S]*?className=\{`fixed bottom-8 right-8[^`]*z-\[(\d+)\]/) || [])[1]);
+    const zToast = Number((ui.match(/export const Toast[\s\S]*?className=\{`fixed [^`]*bottom-8 right-8[^`]*z-\[(\d+)\]/) || [])[1]);
     const zAiuto = Number((app.match(/ref=\{aiutoRef\}[\s\S]{0,400}?fixed inset-0 z-\[(\d+)\]/) || [])[1]);
     const posToast = app.indexOf('{toast.show && <Toast');
     const posContenitore = app.indexOf('<div className="relative z-10 w-full p-4 md:p-6 mx-auto h-full">');

@@ -57,7 +57,8 @@ const carica = async (rel) => {
     });
     return import('data:text/javascript;base64,' + Buffer.from(uscita.outputFiles[0].text).toString('base64'));
 };
-export const t = (await carica('src/constants.ts')).translations.en;
+export const lingue = (await carica('src/constants.ts')).translations;
+export const t = lingue.en;
 const P = await carica('src/utils/pathUtils.ts');
 const H = await carica('src/utils/historyUtils.ts');
 const S = await carica('src/utils/sidecarTags.ts');
@@ -146,7 +147,12 @@ export const haConfermaSovrascrittura = Boolean(conferma);
 // ENGLISH: the three buttons of the three-choice dialog ("Save and close", "Close without saving", "Cancel").
 const treScelte = ['    const handleSaveAndCloseProject = async ', '    const handleDiscardAndClose = () => {', '    const handleCancelClose = () => {'].map(r => ritaglia(r));
 export const haTreScelte = treScelte.every(Boolean);
-const testi = [...Object.values(PEZZI), gemelli, conferma, ...(haTreScelte ? treScelte : []), 'const effettoCronologia = ' + testoCronologia + ';'];
+// ITALIANO: le foto che stanno solo nei passi della cronologia (fuoriGalleria) e come seguono un .txt scritto
+//           (seguiFuoriGalleria): il codice di prima non le aveva, e allora non ci sono.
+// ENGLISH: the photos that are only in the history steps (fuoriGalleria) and how they follow a .txt written
+//          (seguiFuoriGalleria): the previous code did not have them, and then they are not there.
+const fuoriGalleria = [ritaglia('    const fuoriGalleria = ', /\r?\n    \};\r?\n/g), ritaglia('    const seguiFuoriGalleria = ')];
+const testi = [...Object.values(PEZZI), ...fuoriGalleria, gemelli, conferma, ...(haTreScelte ? treScelte : []), 'const effettoCronologia = ' + testoCronologia + ';'];
 if (visualizzatore) testi.push('const effettoVisualizzatore = ' + visualizzatore + ';');
 testi.push('const effettoDisco = ' + (disco || '() => { }') + ';');
 testi.push('const effettoTxtImport = ' + (txtImport || '() => { }') + ';');
@@ -187,6 +193,10 @@ export const disegnoNelLayout = iDisegnoLayout > iDisegnoPassivo;
 const disegnoEffetto = iGiroDisegno < 0 ? '' : sorgente.slice(Math.max(iDisegnoLayout, iDisegnoPassivo)
     + (disegnoNelLayout ? '    useLayoutEffect(' : '    useEffect(').length, iGiroDisegno);
 if (attesaDisegno) testi.push(attesaDisegno);
+// ITALIANO: il segno di un salvataggio singolo in corso (visualizzatore, editor dei file di tag). Il codice di prima non lo aveva.
+// ENGLISH: the mark of a single save in progress (viewer, tag file editor). The previous code did not have it.
+const scritturaSingola = ['scritturaInCorso', 'iniziaScritturaSingola', 'salvataggioSingoloInCorso'].map(n => [n, ritaglia(`    const ${n} = `)]).filter(([, testo]) => testo);
+testi.push(...scritturaSingola.map(([, testo]) => testo));
 testi.push('const effettoDisegno = ' + (disegnoEffetto || '() => { }') + ';');
 // ITALIANO: gli effetti passivi (useEffect) del banco, nell'ordine in cui stanno in App.tsx (la riga delle loro
 //           dipendenze): React li fa girare in quest'ordine, ognuno solo se una sua dipendenza e' cambiata.
@@ -234,6 +244,9 @@ const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedF
     // ENGLISH: to remove a trigger with an empty gallery only where it was there as a trigger: the tags of the
     //          .txt read at import, the tags put by the triggers (see segnaTagDelleTrigger in historyUtils).
     'segnaTagDelleTrigger', 'txtAllImportRef', 'tagDelleTriggerRef',
+    // ITALIANO: e i tag di prima di una trigger scritta a galleria vuota (il codice di prima non li aveva).
+    // ENGLISH: and the tags from before a trigger typed with an empty gallery (the previous code did not have them).
+    'tagPrimaDellaTriggerRef',
     // ITALIANO: e quella che segna le foto di un passo nuovo quando entra nella cronologia.
     // ENGLISH: and the one that marks the photos of a new step as it comes into the history.
     'segnaPassoNuovo',
@@ -245,10 +258,20 @@ const NOMI = ['images', 'history', 'historyIndex', 'selectedImageId', 'selectedF
     'attesaDisegnoRef', 'setGiroDisegno',
     // ITALIANO: il passo chiesto dall'effetto dell'elenco e non ancora registrato (il codice di prima non lo aveva).
     // ENGLISH: the step asked by the list effect and not recorded yet (the previous code did not have it).
-    'passoElencoChiestoRef'];
+    'passoElencoChiestoRef',
+    // ITALIANO: per le foto fuori dalla galleria: i passi all'ultimo disegno e le due regole di historyUtils.
+    //           parseSidecarText serve all'editor dei file di tag per le foto senza cartella.
+    // ENGLISH: for the photos out of the gallery: the steps at the last redraw and the two rules of historyUtils.
+    //          parseSidecarText serves the tag file editor for the photos with no folder.
+    'cronologiaRef', 'usciteConLaTrigger', 'fotoNeiPassi', 'seguiTxtNeiPassi', 'parseSidecarText',
+    // ITALIANO: i .txt che un salvataggio singolo sta scrivendo.  ENGLISH: the .txt files a single save is writing.
+    'scrittureSingoleRef',
+    // ITALIANO: le trigger entrate nel riquadro fino a ogni passo (vedi App.tsx).
+    // ENGLISH: the triggers that entered the box up to every step (see App.tsx).
+    'triggerEntrateRef'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
-const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...Object.keys(PEZZI), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport', 'effettoSelezione', 'effettoElenco', 'effettoDomanda',
-    'effettoDisegno', ...(attesaDisegno ? ['aspettaDisegno'] : []), ...(visualizzatore ? ['effettoVisualizzatore'] : []), ...(conferma ? ['confermaSovrascrittura'] : []),
+const fabbrica = new Function(...NOMI, codice + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } }, importInCorsoRef = { current: [] };\nreturn { ' + [...Object.keys(PEZZI), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport', 'effettoSelezione', 'effettoElenco', 'effettoDomanda',
+    'effettoDisegno', ...scritturaSingola.map(([n]) => n), ...(attesaDisegno ? ['aspettaDisegno'] : []), ...(visualizzatore ? ['effettoVisualizzatore'] : []), ...(conferma ? ['confermaSovrascrittura'] : []),
     ...(haTreScelte ? ['handleSaveAndCloseProject', 'handleDiscardAndClose', 'handleCancelClose'] : [])].join(', ') + ' };');
 
 // ITALIANO: la ricarica di una foto ritoccata fuori (l'effetto su [selectedImageId, t] di App.tsx): il
@@ -305,12 +328,13 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
     //          and closing the window was requested (chiudiFinestraSeRichiesto).
     const r = { stato, notifiche: [], tagSuFotoAperta: [], eventi: [], progettiChiusi: 0, finestreChiuse: 0 };
     const refs = { imagesRef: { current: [] }, isUndoRedoAction: { current: false }, discoNotoRef: { current: new Map() },
-        globalTriggersRef: { current: trigger }, triggerHistoryRef: { current: [] },
+        globalTriggersRef: { current: trigger }, triggerHistoryRef: { current: [] }, triggerEntrateRef: { current: [] },
         customProjectTagsRef: { current: elenco }, customTagsHistoryRef: { current: [] }, elencoRegistratoRef: { current: elenco },
         domandaSovrascritturaRef: { current: null }, confirmDialogRef: { current: stato.confirmDialog }, chiusuraInScritturaRef: { current: false },
         isSavingRef: { current: false }, chiusuraFinestraRef: { current: false },
-        txtAllImportRef: { current: new Map() }, tagDelleTriggerRef: { current: new WeakMap() }, attesaDisegnoRef: { current: [] },
-        passoElencoChiestoRef: { current: false } };
+        txtAllImportRef: { current: new Map() }, tagDelleTriggerRef: { current: new WeakMap() }, tagPrimaDellaTriggerRef: { current: new WeakMap() }, attesaDisegnoRef: { current: [] },
+        scrittureSingoleRef: { current: [] }, salvataggioInCartellaRef: { current: { attivo: false, chiudi: null } },
+        passoElencoChiestoRef: { current: false }, cronologiaRef: { current: { passi: [], indice: -1 } } };
     r.refs = refs;
     const coda = [];
     let programmato = false;
@@ -369,7 +393,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
     // ENGLISH: as in App.tsx, on every render globalTriggersRef (and customProjectTagsRef, confirmDialogRef) takes the
     //          state's value: the same ref, seen also by a function of an earlier render still waiting.
     const render = () => (refs.globalTriggersRef.current = stato.globalTriggers, refs.customProjectTagsRef.current = stato.customProjectTags,
-        refs.confirmDialogRef.current = stato.confirmDialog, fabbrica(
+        refs.confirmDialogRef.current = stato.confirmDialog, refs.cronologiaRef.current = { passi: stato.history, indice: stato.historyIndex }, fabbrica(
         stato.images, stato.history, stato.historyIndex, stato.selectedImageId, stato.selectedForBulk, stato.stagedBulkTags, stato.globalTriggers,
         imposta('images'), imposta('history'), imposta('historyIndex'), () => { }, imposta('selectedImageId'), imposta('stagedBulkTags'),
         imposta('saveCloseDialog'), imposta('confirmDialog'), (v) => r.eventi.push(['salvando', v]), (v) => r.eventi.push(['barra', v]),
@@ -378,7 +402,7 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         () => { r.progettiChiusi++; }, t, { pop() { }, chime() { }, click() { } }, refs.imagesRef, refs.isUndoRedoAction,
         P.sidecarTagFileName, P.buildTagFileName, H.purgeIdsFromHistory, H.withLiveOriginalTags, H.nearestDifferentStep, refs.discoNotoRef, S.tagDopoEditor,
         imposta('selectedForBulk'), imposta('globalTriggers'), refs.globalTriggersRef, refs.triggerHistoryRef, C.uniqueTagsIgnoringCase,
-        (f) => f, finestra, { createElement: () => ({ click() { } }), body: { appendChild() { }, removeChild() { } } }, url, Blob, quieto, G.fotoDaSalvare, S.txtNonLettoInVigore, { current: '' }, { current: {} },
+        (f) => f, finestra, { createElement: () => ({ click() { } }), body: { appendChild() { }, removeChild() { } } }, url, Blob, quieto, G.fotoDaSalvare, S.txtNonLettoInVigore, { current: '' }, refs.salvataggioInCartellaRef,
         S.testoTxtSulDisco, S.txtCambiatoSulDisco, 1024 * 1024,
         imposta('customProjectTags'), stato.customProjectTags, refs.customProjectTagsRef, refs.customTagsHistoryRef, refs.elencoRegistratoRef,
         refs.domandaSovrascritturaRef, stato.confirmDialog, refs.confirmDialogRef, refs.chiusuraInScritturaRef,
@@ -386,8 +410,9 @@ export const creaApp = (immagini, { trigger = [], finestra = {}, elenco = [] } =
         // ENGLISH: like chiudiFinestraSeRichiesto: the window closes only if the question came from the X.
         refs.isSavingRef, () => { if (!refs.chiusuraFinestraRef.current) return; refs.chiusuraFinestraRef.current = false; r.finestreChiuse++; },
         refs.chiusuraFinestraRef, C.hasTagIgnoringCase,
-        H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef, H.segnaPassoNuovo, H.portaSegno,
-        refs.attesaDisegnoRef, imposta('giroDisegno'), refs.passoElencoChiestoRef));
+        H.segnaTagDelleTrigger, refs.txtAllImportRef, refs.tagDelleTriggerRef, refs.tagPrimaDellaTriggerRef, H.segnaPassoNuovo, H.portaSegno,
+        refs.attesaDisegnoRef, imposta('giroDisegno'), refs.passoElencoChiestoRef,
+        refs.cronologiaRef, H.usciteConLaTrigger || (() => new Map()), H.fotoNeiPassi, H.seguiTxtNeiPassi, S.parseSidecarText, refs.scrittureSingoleRef, refs.triggerEntrateRef));
     // ITALIANO: il montaggio (galleria vuota), poi l'import.
     // ENGLISH: the mount (empty gallery), then the import.
     render().effettoCronologia();

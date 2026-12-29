@@ -129,7 +129,7 @@ try {
     dice('manifest: il codice e\' un campo segreto e obbligatorio', ['string', true, true],
         [manifest.user_config.token.type, manifest.user_config.token.sensitive, manifest.user_config.token.required]);
     const ponteNelFile = await zip.file('server/index.js').async('string');
-    dice('il ponte nel file e\' quello del repository', fs.readFileSync(PONTE, 'utf8'), ponteNelFile);
+    dice('il ponte nel file e\' quello del repository', leggi('electron/claude-bridge.cjs'), ponteNelFile);
     dice('nel file non c\'e\' nessun codice o "Bearer" scritto', false, /Bearer [A-Za-z0-9]{8,}|codice:|"token":\s*"[A-Za-z0-9]{8,}/.test(JSON.stringify(manifest) + ponteNelFile.replace(/Bearer \$\{CODICE\}/, '')));
 
     console.log('\n--- il ponte col server vero e il codice giusto ---');

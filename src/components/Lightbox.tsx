@@ -23,12 +23,12 @@ import { translateTag } from '../utils/tagTranslation';
 import { TagSuggestionsPanel } from './TagSuggestionsPanel';
 import { buildTagFileName, dividiNomeFile, sidecarTagFileName } from '../utils/pathUtils';
 import { copiaNegliAppunti, creaRiscontroCopia, statoPulsanteCopia, testoMotivoCopia, type RiscontroCopia } from '../utils/riscontroCopia';
-import { hasTagIgnoringCase, splitTagInput, countNewTagsIgnoringCase } from '../utils/tagCase';
+import { hasTagIgnoringCase, splitTagInput, countNewTagsIgnoringCase, incollaElencoTag, rilasciaElencoTag, perCercare } from '../utils/tagCase';
 import { qualityWarningText } from '../utils/imageQuality';
-import { useChiusuraSfondo } from '../utils/backdropClose';
+import { useChiusuraSfondo, fermaClicDiSeguito } from '../utils/backdropClose';
 import type { Strings } from '../constants';
 
-export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPrev, hasNext, hasPrev, slideDirection, showNotification, updateOriginalTags, dirHandle, isDarkMode, onMoveToTrash, imageIndex = -1, imageCount = 0, lang, globalTriggers = [], aiEnabled = false, aiBusy = false, onAITagSingle, addProjectTag, copiedTags = null, onCopyTags, tastiBloccati = false, confermaSovrascrittura }: { t: Strings; [chiave: string]: any }) => {
+export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPrev, hasNext, hasPrev, slideDirection, showNotification, updateOriginalTags, dirHandle, isDarkMode, onMoveToTrash, imageIndex = -1, imageCount = 0, lang, globalTriggers = [], aiEnabled = false, aiBusy = false, onAITagSingle, addProjectTag, copiedTags = null, onCopyTags, tastiBloccati = false, confermaSovrascrittura, scritturaInCorso, iniziaScrittura }: { t: Strings; [chiave: string]: any }) => {
     const [zoomLevel, setZoomLevel] = useState(0);
     const [filterText, setFilterText] = useState('');
     const [zoomOrigin, setZoomOrigin] = useState('center');
@@ -39,6 +39,14 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
     // ENGLISH: the HD address the app could not display (TIFF, HEIC, damaged file). Without it the
     //          "Loading HD..." spinner stayed forever: "error" arrives, not "load".
     const [hdErroreUrl, setHdErroreUrl] = useState<string | null>(null);
+    // ITALIANO: l'errore viene dal file, che non si legge piu' dal disco (foto senza cartella ritoccata in un
+    //           altro programma, cancellata, disco staccato): la frase "formato non supportato o file
+    //           danneggiato" era falsa e senza rimedio. Vale per hdErroreUrl, si imposta insieme a lui.
+    // ENGLISH: the error comes from the file, which can no longer be read from the disk (photo with no folder
+    //          retouched in another program, deleted, drive unplugged): the "unsupported format or damaged
+    //          file" sentence was false and gave no remedy. It goes with hdErroreUrl, set together with it.
+    const [hdNonSiLegge, setHdNonSiLegge] = useState(false);
+    const hdUrlRef = useRef('');
     const [showOnlyAdded, setShowOnlyAdded] = useState(false);
     const [isTagSuggestionsOpen, setIsTagSuggestionsOpen] = useState(false);
 
@@ -75,18 +83,48 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
         let currentUrl: string | null = null;
         if (image && image.file) {
             setIsHighResLoaded(false);
-            setZoomLevel(0);
+            // ITALIANO: anche la posizione: prima restava quella dell'ultimo punto del mouse, e la foto dopo si apriva di lato.
+            // ENGLISH: the position too: it used to stay at the last mouse point, and the next photo opened off to one side.
+            setZoomLevel(0); setZoomOrigin('center');
             currentUrl = URL.createObjectURL(image.file);
             setHighResUrl(currentUrl);
         } else setHighResUrl(null);
-        return () => { if (currentUrl) URL.revokeObjectURL(currentUrl); };
+        hdUrlRef.current = currentUrl || '';
+        return () => { hdUrlRef.current = ''; if (currentUrl) URL.revokeObjectURL(currentUrl); };
     }, [image?.id, image?.file]);
+
+    // ITALIANO: l'immagine HD ha dato errore: un byte del file dice se e' il file a non leggersi piu' o la foto
+    //           a non potersi mostrare. Se intanto si e' passati a un'altra foto la risposta non conta.
+    // ENGLISH: the HD image failed: one byte of the file tells whether the file can no longer be read or the
+    //          photo cannot be displayed. If another photo was opened meanwhile the answer does not count.
+    const erroreHd = async (url: string, file: File) => {
+        let siLegge = true;
+        try { await file.slice(0, 1).arrayBuffer(); } catch (_) { siLegge = false; }
+        if (hdUrlRef.current !== url) return;
+        setHdNonSiLegge(!siLegge);
+        setHdErroreUrl(url);
+    };
 
     // ITALIANO: lo sfondo chiude solo se la pressione e' partita dallo sfondo (selezionare il testo
     //           della casella e rilasciare fuori non chiude piu' il visualizzatore).
     // ENGLISH: the backdrop closes only if the press started on it (selecting the field's text and
     //          releasing outside no longer closes the viewer).
     const chiusuraSfondo = useChiusuraSfondo(onClose);
+
+    // ITALIANO: doppio clic su una foto della galleria: il primo clic apre il visualizzatore, il secondo cadeva su
+    //           quello che adesso sta sotto il puntatore (un tag, tolto o aggiunto senza avviso; una freccia; lo
+    //           zoom). Si ignorano i clic che continuano quello di apertura (detail 2, 3...) fino al primo clic
+    //           nuovo. Niente limite di tempo: in Windows la velocita' del doppio clic si puo' cambiare.
+    // ENGLISH: double click on a gallery photo: the first click opens the viewer, the second landed on whatever is
+    //          now under the pointer (a tag, removed or added with no notice; an arrow; the zoom). The clicks that
+    //          continue the opening one (detail 2, 3...) are ignored up to the first new click. No time limit:
+    //          the double-click speed can be changed in Windows.
+    const clicNuovoRef = useRef(false);
+    const ignoraClicDiApertura = (e: React.MouseEvent) => {
+        if (clicNuovoRef.current || e.detail <= 1) { clicNuovoRef.current = true; return; }
+        e.stopPropagation();
+        e.preventDefault();
+    };
 
     // ITALIANO: il riscontro sul pulsante che copia il nome del file (verde con la spunta per 2 secondi,
     //           rosso se non riesce), lo stesso dei pulsanti di copia MCP. La chiave e' la foto: passando
@@ -102,7 +140,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
     if (!image) return null;
 
     const currentTags = image.tags || [];
-    const filterLc = filterText.toLowerCase();
+    const filterLc = perCercare(filterText);
     // ITALIANO: Pannello a due zone (3.8.0): SOPRA i tag già su questa immagine,
     //           SOTTO i tag delle ALTRE immagini del progetto non ancora messi qui.
     //           La zona "sotto" deriva da allTags (unione dei tag di tutte le immagini)
@@ -122,7 +160,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
         ...globalTriggers.filter((tag: string) => tags.includes(tag)),
         ...tags.filter((tag: string) => !globalTriggers.includes(tag)).sort((a: string, b: string) => a.localeCompare(b))
     ];
-    const appliedTags = orderTags(currentTags).filter((tag: string) => tag.toLowerCase().includes(filterLc));
+    const appliedTags = orderTags(currentTags).filter((tag: string) => perCercare(tag).includes(filterLc));
     // ITALIANO: "Smile" di un'altra foto non si offre a questa, che ha gia' "smile" (vedi tagCase).
     //           Un Set in minuscolo, fatto una volta: l'elenco del progetto puo' avere migliaia di tag
     //           e si ricalcola a ogni lettera scritta nel filtro.
@@ -130,7 +168,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
     //          tagCase). A lowercase Set, built once: the project list can hold thousands of tags and
     //          is recomputed on every letter typed in the filter.
     const giaQui = new Set(currentTags.map((tag: string) => tag.toLowerCase()));
-    const availableTags = allTags.filter((tag: string) => !giaQui.has(tag.toLowerCase()) && tag.toLowerCase().includes(filterLc)).sort((a: string, b: string) => a.localeCompare(b));
+    const availableTags = allTags.filter((tag: string) => !giaQui.has(tag.toLowerCase()) && perCercare(tag).includes(filterLc)).sort((a: string, b: string) => a.localeCompare(b));
 
     const toggleTag = (tag: string) => {
         if (currentTags.includes(tag)) {
@@ -185,7 +223,9 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                 updateTags(image.id, [...currentTags, ...nuovi]);
                 setFilterText('');
                 soundManager.pop();
-            }
+            // ITALIANO: ci sono gia': la virgola svuota la casella (vedi handleKeyDown in ui.tsx).
+            // ENGLISH: already there: the comma empties the box (see handleKeyDown in ui.tsx).
+            } else if (e.key === ',') setFilterText('');
         }
     };
 
@@ -193,7 +233,15 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
     //           progetto da solo riscriveva "Red Hair" della foto con "red hair" di un'altra.
     // ENGLISH: the photo's tags first: of two spellings the first one stays (see updateImageTags), and the
     //          project list alone rewrote the photo's "Red Hair" as another photo's "red hair".
-    const handleAddAll = () => { updateTags(image.id, [...currentTags, ...allTags]); soundManager.chime(); };
+    // ITALIANO: la foto li ha gia' tutti: updateTags li avrebbe solo messi in ordine alfabetico, e la foto
+    //           risultava da salvare senza nessun tag in piu'.
+    // ENGLISH: the photo already has them all: updateTags would only have sorted them alphabetically, and the
+    //          photo counted as unsaved with no tag added.
+    const handleAddAll = () => {
+        if (countNewTagsIgnoringCase(currentTags, allTags) === 0) { if (showNotification) showNotification(t.addAllNothingNew, 'info'); return; }
+        updateTags(image.id, [...currentTags, ...allTags]);
+        soundManager.chime();
+    };
     // ITALIANO: le trigger word che la foto aveva restano, come in "Elimina tutti i tag" di App.tsx.
     //           Prima se ne andavano anche loro mentre il riquadro delle trigger le mostrava attive,
     //           e niente le rimetteva: il .txt salvato dopo usciva senza la parola chiave. Una trigger
@@ -237,6 +285,27 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
     };
 
     const handleSaveSingleTxt = async () => {
+        // ITALIANO: mentre «Salva Modifiche» (o un'esportazione) sta scrivendo non si salva la foto da sola: il
+        //           programma arrivava dopo e riscriveva il .txt coi tag del suo clic, oppure ricordava quelli
+        //           come contenuto del disco, e un tag tolto dopo restava nel .txt («Nessuna modifica da
+        //           salvare»). L'avviso dice di riprovare; i tag restano sulla foto, da salvare. Si riguarda
+        //           anche dopo la domanda «Sovrascrivere?», che aspetta.
+        // ENGLISH: while "Save Changes" (or an export) is writing, the single photo is not saved: the program
+        //          got there later and rewrote the .txt with the tags of its own click, or remembered those as
+        //          the disk content, and a tag removed later stayed in the .txt ("No changes to save"). The
+        //          notice says to try again; the tags stay on the photo, unsaved. It is checked again after the
+        //          "Overwrite?" question, which waits.
+        // ITALIANO: la prima volta conta anche un altro salvataggio di questo stesso .txt non ancora finito (un secondo clic,
+        //           vedi scrittureSingoleRef in App.tsx); dopo la domanda no: il segno e' di questo.
+        // ENGLISH: the first time another save of this very .txt, not finished yet, counts too (a second click, see
+        //          scrittureSingoleRef in App.tsx); after the question it does not: the mark is this one's.
+        const siScrive = (nome = '') => {
+            if (typeof scritturaInCorso !== 'function' || !scritturaInCorso(nome)) return false;
+            if (showNotification) showNotification(t.saveWaitForWrite, 'info');
+            return true;
+        };
+        const suoTxt = sidecarTagFileName(image.file.name);
+        if (siScrive(suoTxt)) return;
         const orderedTags = orderTags(currentTags);
         const tagString = orderedTags.length > 0 ? orderedTags.join(', ') + ',' : '';
         const fileName = buildTagFileName(image.file.name);
@@ -251,14 +320,19 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
         //           invece di "salvato con successo", che faceva credere a una didascalia inesistente.
         // ENGLISH: with no tags and no .txt on disk nothing is written: the message says so instead
         //          of "saved successfully", which made the user believe in a caption that is not there.
-        const salvato = (svuotato: boolean, nessunFile = false) => {
-            updateOriginalTags(image.id, currentTags);
+        // ITALIANO: torna quando la foto ricorda i tag scritti: fino ad allora il salvataggio non e' finito.
+        // ENGLISH: returns when the photo remembers the tags written: until then the save has not finished.
+        const salvato = async (svuotato: boolean, nessunFile = false) => {
+            const ricordo = updateOriginalTags(image.id, currentTags);
             soundManager.chime();
-            if (!showNotification) return;
-            if (nessunFile) showNotification(t.saveNoTagsNoFile, "info");
-            else showNotification(svuotato ? t.successSaveSingle + ' ' + t.saveEmptyCaptionOne : t.successSaveSingle, svuotato ? "info" : "success");
+            if (showNotification) {
+                if (nessunFile) showNotification(t.saveNoTagsNoFile, "info");
+                else showNotification(svuotato ? t.successSaveSingle + ' ' + t.saveEmptyCaptionOne : t.successSaveSingle, svuotato ? "info" : "success");
+            }
+            await ricordo;
         };
 
+        const finita = typeof iniziaScrittura === 'function' ? iniziaScrittura(suoTxt) : () => { };
         try {
             // ITALIANO: il .txt cambiato sul disco dopo l'apertura (un altro programma) non si sostituisce
             //           senza chiedere: con "no" resta com'e' e la foto resta da salvare (vedi
@@ -270,6 +344,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                 if (showNotification) showNotification(t.saveTxtChangedOne.replace('{names}', () => image.file.name), 'info');
                 return;
             }
+            if (siScrive()) return;
             if (dirHandle) {
                 // ITALIANO: accanto alla foto va il .txt che l'import rilegge e Kohya usa, col nome
                 //           non ripulito (vedi sidecarTagFileName); `fileName` resta per il download.
@@ -305,7 +380,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                         throw errScrittura;
                     }
                 }
-                salvato(vuoto && !!fileHandle, vuoto && !fileHandle);
+                await salvato(vuoto && !!fileHandle, vuoto && !fileHandle);
                 return;
             }
             // ITALIANO: foto senza cartella (caricata con "Carica immagini"): in Electron scrivo il
@@ -332,7 +407,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                     //          disk, not the tags read at import. Without `written` (old answer) the earlier
                     //          rule applies.
                     const scritto = typeof res.written === 'number' ? res.written > 0 : (image.originalTags || []).length > 0;
-                    salvato(vuoto && scritto, vuoto && !scritto);
+                    await salvato(vuoto && scritto, vuoto && !scritto);
                 } else if (showNotification) {
                     showNotification(t.errorSaveGen || t.dirError, 'error');
                 }
@@ -366,6 +441,8 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
             //          had been saved. The error is now visible.
             console.error('Errore salvataggio singolo', err);
             if (showNotification) showNotification(t.errorSaveGen || t.dirError, 'error');
+        } finally {
+            finita();
         }
     };
 
@@ -377,7 +454,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
     const animClass = slideDirection === 'left' ? 'anim-slide-right' : 'anim-slide-left';
 
     return (
-        <div className={`fixed inset-0 z-[100] flex ${isDarkMode ? 'bg-black/95' : 'bg-gray-50/98'} backdrop-blur-sm p-4 md:p-6 animate-in fade-in`} {...chiusuraSfondo}>
+        <div className={`fixed inset-0 z-[100] flex ${isDarkMode ? 'bg-black/95' : 'bg-gray-50/98'} backdrop-blur-sm p-4 md:p-6 animate-in fade-in`} {...chiusuraSfondo} onClickCapture={ignoraClicDiApertura}>
             {/* ITALIANO: Nessun tetto di larghezza: la finestra riempie tutto lo schermo anche
                           su monitor larghi (prima si fermava a 1920px lasciando fasce vuote).
                 ENGLISH: No width cap: the window fills the whole screen even on wide monitors
@@ -391,7 +468,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                                  name centred in the space left (shortened if it does not fit). With the yellow
                                  warning on the right the row leaves room for it (pr-14). */}
                     <div className={`absolute top-0 left-0 right-0 flex gap-2 z-[110] ${avvisoQualita !== null ? 'pr-14' : ''}`}>
-                        <button className={`shrink-0 p-2.5 ${isDarkMode ? 'bg-gray-800/60 hover:bg-red-500 text-white border-gray-700/50' : 'bg-white hover:bg-red-500 text-gray-800 hover:text-white border-gray-200'} rounded-full transition-all border shadow-md`} onClick={onClose} title={t.close}><X size={24} /></button>
+                        <button className={`shrink-0 p-2.5 ${isDarkMode ? 'bg-gray-800/60 hover:bg-red-500 text-white border-gray-700/50' : 'bg-white hover:bg-red-500 text-gray-800 hover:text-white border-gray-200'} rounded-full transition-all border shadow-md`} onClick={() => { fermaClicDiSeguito(); onClose(); }} title={t.close}><X size={24} /></button>
                         {onMoveToTrash && (
                             <button className={`shrink-0 p-2.5 ${isDarkMode ? 'bg-gray-800/60 hover:bg-red-500 text-white border-gray-700/50' : 'bg-white hover:bg-red-500 text-gray-800 hover:text-white border-gray-200'} rounded-full transition-all border shadow-md`} onClick={(e) => { e.stopPropagation(); onMoveToTrash(image.id); }} title={t.moveToTrash}><Trash2 size={24} /></button>
                         )}
@@ -452,9 +529,9 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                         }}>
                             {/* ITALIANO: se l'immagine HD da' errore la rotella lascia il posto alla frase "non si puo' mostrare". */}
                             {/* ENGLISH: if the HD image fails the spinner gives way to the "cannot display" sentence. */}
-                            {!isHighResLoaded && <div className="absolute inset-0 flex flex-col items-center justify-center z-10"><div className="absolute inset-0 bg-cover bg-center filter blur-lg opacity-40 scale-110" style={{ backgroundImage: `url(${image.thumb})` }} /><div className={`relative ${isDarkMode ? 'bg-black/60 border-white/10' : 'bg-white/60 border-gray-200'} p-4 rounded-2xl backdrop-blur-md text-center border shadow-xl`}>{highResUrl && hdErroreUrl === highResUrl ? <span className={`${isDarkMode ? 'text-white' : 'text-gray-800'} block max-w-xs text-sm font-semibold`}>{t.imageUnreadable}</span> : <><div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div><span className={`${isDarkMode ? 'text-white' : 'text-gray-800'} mt-3 block text-sm font-semibold tracking-wider`}>{t.loadingHD}</span></>}</div></div>}
+                            {!isHighResLoaded && <div className="absolute inset-0 flex flex-col items-center justify-center z-10"><div className="absolute inset-0 bg-cover bg-center filter blur-lg opacity-40 scale-110" style={{ backgroundImage: `url(${image.thumb})` }} /><div className={`relative ${isDarkMode ? 'bg-black/60 border-white/10' : 'bg-white/60 border-gray-200'} p-4 rounded-2xl backdrop-blur-md text-center border shadow-xl`}>{highResUrl && hdErroreUrl === highResUrl ? <span className={`${isDarkMode ? 'text-white' : 'text-gray-800'} block max-w-xs text-sm font-semibold`}>{hdNonSiLegge ? t.aiPhotoUnreadable : t.imageUnreadable}</span> : <><div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div><span className={`${isDarkMode ? 'text-white' : 'text-gray-800'} mt-3 block text-sm font-semibold tracking-wider`}>{t.loadingHD}</span></>}</div></div>}
                             <div className="w-full h-full" style={{ backgroundImage: `url(${highResUrl})`, backgroundPosition: zoomOrigin, backgroundSize: zoomLevel === 2 ? '350%' : zoomLevel === 1 ? '200%' : 'contain', backgroundRepeat: 'no-repeat', transition: 'background-size 0.3s', opacity: isHighResLoaded ? 1 : 0 }} />
-                            {highResUrl && <img src={highResUrl} onLoad={() => setIsHighResLoaded(true)} onError={() => setHdErroreUrl(highResUrl)} className="hidden" alt="HD" /> }
+                            {highResUrl && <img src={highResUrl} onLoad={() => setIsHighResLoaded(true)} onError={() => erroreHd(highResUrl, image.file)} className="hidden" alt="HD" /> }
                         </div>
                     </div>
                 </div>
@@ -505,7 +582,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                                         <ClipboardPaste size={13} /> {t.pasteTags}{copiedTags && copiedTags.length > 0 ? ` (${copiedTags.length})` : ''}
                                     </button>
                                 </div>
-                                <input type="text" value={filterText} onChange={e => setFilterText(e.target.value)} onKeyDown={handleSidebarKeyDown} placeholder={t.searchOrAdd} className={`w-full mt-1 ${isDarkMode ? 'bg-gray-800 border-gray-600 text-gray-200' : 'bg-white border-gray-300 text-gray-800'} border rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500`} />
+                                <input type="text" value={filterText} onChange={e => setFilterText(e.target.value)} onKeyDown={handleSidebarKeyDown} onPaste={incollaElencoTag} onDrop={rilasciaElencoTag} placeholder={t.searchOrAdd} className={`w-full mt-1 ${isDarkMode ? 'bg-gray-800 border-gray-600 text-gray-200' : 'bg-white border-gray-300 text-gray-800'} border rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500`} />
 
                                 <button
                                     onClick={() => setIsTagSuggestionsOpen(!isTagSuggestionsOpen)}
@@ -525,11 +602,13 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                                         {/* ENGLISH: TOP zone — tags already on this image (click = remove) */}
                                         <div className="px-3 pt-3 pb-2">
                                             <div className={`flex items-center gap-1.5 mb-2 text-[10px] font-bold uppercase tracking-wide ${isDarkMode ? 'text-indigo-400' : 'text-indigo-600'}`}>
-                                                <Tag size={12} /> {t.lbAppliedTitle || 'On this image'} <span className="opacity-60">({appliedTags.length})</span>
+                                                <Tag size={12} /> {t.lbAppliedTitle || 'On this image'} <span className="opacity-60">({filterLc ? `${appliedTags.length} / ${currentTags.length}` : appliedTags.length})</span>
                                             </div>
                                             <div className="flex flex-wrap content-start gap-3.5">
+                                                {/* ITALIANO: i tag ci sono ma li nasconde il filtro: non e' una foto senza tag */}
+                                                {/* ENGLISH: the tags are there but hidden by the filter: not a photo without tags */}
                                                 {appliedTags.length === 0
-                                                    ? <p className="text-xs text-gray-500 italic w-full">{t.lbNoApplied || 'No tags on this image yet'}</p>
+                                                    ? <p className="text-xs text-gray-500 italic w-full">{currentTags.length > 0 ? t.noTagsFound : (t.lbNoApplied || 'No tags on this image yet')}</p>
                                                     : appliedTags.map((tag: string) => renderTag(tag, `applied-${tag}`, true))}
                                             </div>
                                         </div>
@@ -542,7 +621,7 @@ export const Lightbox = ({ image, onClose, updateTags, allTags, t, onNext, onPre
                                                 </div>
                                                 <div className="flex flex-wrap content-start gap-3.5">
                                                     {availableTags.length === 0
-                                                        ? (filterText ? <p className="text-xs text-gray-500 italic w-full">{t.noTagsFound}</p> : null)
+                                                        ? (filterLc ? <p className="text-xs text-gray-500 italic w-full">{t.noTagsFound}</p> : null)
                                                         : availableTags.map((tag: string) => renderTag(tag, `avail-${tag}`, false))}
                                                 </div>
                                             </div>

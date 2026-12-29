@@ -5,8 +5,9 @@
    prima di passare all'ascolto sul documento: la finestra era gia' smontata, aiutoRef valeva null e
    l'ascolto chiudeva anche il pannello e la finestrella MCP. Un evento finto consegnato tutto di fila
    non lo mostra: qui un DOM finto minimo consegna l'evento come un clic vero (microtask fra un
-   ascoltatore e l'altro), con il React vero del progetto, il gestore VERO handleClickOutside e il
-   gestore VERO dello sfondo presi da src/App.tsx.
+   ascoltatore e l'altro), con il React vero del progetto, il gestore VERO handleClickOutside preso da
+   src/App.tsx e la chiusura VERA dallo sfondo (useChiusuraSfondo). La finestra si chiude al rilascio:
+   alla pressione, quando guarda l'ascolto sul documento, deve essere ancora montata.
    Uso:  node scripts/test-settings-help-click-outside.mjs      (esce con codice 1 se qualcosa non torna)
 
    ENGLISH: TEST OF THE CLICK OUTSIDE THE "?" HELP WINDOW WITH A REAL CLICK
@@ -16,7 +17,9 @@
    document listener: the window was already unmounted, aiutoRef was null and the listener also
    closed the panel and the MCP window. A fake event delivered all at once does not show it: here a
    minimal fake DOM delivers the event like a real click (microtasks between listeners), with the
-   project's real React, the REAL handleClickOutside and the REAL backdrop handler from src/App.tsx.
+   project's real React, the REAL handleClickOutside from src/App.tsx and the REAL closing from the
+   backdrop (useChiusuraSfondo). The window closes on release: on press, when the document listener
+   looks, it must still be mounted.
    Usage:  node scripts/test-settings-help-click-outside.mjs      (exits with code 1 if anything is off) */
 
 import * as esbuild from 'esbuild';
@@ -30,13 +33,14 @@ const radice = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sorgente = fs.readFileSync(process.argv[2] || path.join(radice, 'src/App.tsx'), 'utf8');
 const { dice, esito } = creaControlli();
 
-// --- i due gestori veri di App.tsx
+// --- il gestore vero di App.tsx e la chiusura vera dallo sfondo
 const gestore = /\n        function handleClickOutside\(event: any\) \{[\s\S]*?\r?\n        \}\r?\n/.exec(sorgente);
-const sfondo = /<div ref=\{aiutoRef\}[^\r\n]*\r?\n\s*onMouseDown=\{(.+)\}\r?\n/.exec(sorgente);
+const sfondo = /<div ref=\{aiutoRef\}[^\r\n]*\r?\n\s*\{\.\.\.chiusuraSfondoAiuto\}\r?\n/.test(sorgente)
+    && /const chiusuraSfondoAiuto = useChiusuraSfondo\((\(\) => setAiuto\(null\))\);/.exec(sorgente);
 if (!gestore || !sfondo) { console.log('NO  gestori della finestra di aiuto non trovati in src/App.tsx'); process.exit(1); }
 const clicFuori = new Function('aiutoRef', 'settingsRef', 'setIsSettingsOpen', 'mcpFinestraRef', 'setMcpFinestraAperta',
     (await esbuild.transform(gestore[0], { loader: 'ts' })).code + '\nreturn handleClickOutside;');
-const sulloSfondo = new Function('setAiuto', 'return ' + (await esbuild.transform('(' + sfondo[1] + ')', { loader: 'ts' })).code);
+const chiudiAiuto = new Function('setAiuto', 'return ' + sfondo[1]);
 
 // --- DOM finto minimo, quanto basta a react-dom 19
 class Nodo {
@@ -105,6 +109,10 @@ const richiedi = createRequire(path.join(radice, 'package.json'));
 const React = richiedi('react');
 const { createRoot } = richiedi('react-dom/client');
 const h = React.createElement;
+const sfondi = { exports: {} };
+new Function('module', 'exports', 'require', (await esbuild.transform(fs.readFileSync(path.join(radice, 'src/utils/backdropClose.ts'), 'utf8'), { loader: 'ts', format: 'cjs' })).code)(sfondi, sfondi.exports, richiedi);
+// ITALIANO: la chiusura mette un ascoltatore su window (fermaClicDiSeguito).  ENGLISH: closing puts a listener on window.
+globalThis.addEventListener = () => { }; globalThis.removeEventListener = () => { };
 let stato = {};
 function App() {
     const [aiuto, setAiuto] = React.useState('mcp');
@@ -113,6 +121,7 @@ function App() {
     const aiutoRef = React.useRef(null);
     const settingsRef = React.useRef(null);
     const mcpFinestraRef = React.useRef(null);
+    const chiusuraSfondoAiuto = sfondi.exports.useChiusuraSfondo(chiudiAiuto(setAiuto));
     stato = { aiuto, isSettingsOpen, mcpFinestraAperta, setAiuto, setIsSettingsOpen, setMcpFinestraAperta };
     React.useEffect(() => {
         const fn = clicFuori(aiutoRef, settingsRef, setIsSettingsOpen, mcpFinestraRef, setMcpFinestraAperta);
@@ -121,7 +130,7 @@ function App() {
     }, []);
     return h('div', { id: 'app' },
         h('div', { id: 'galleria' }, 'galleria'),
-        aiuto && h('div', { ref: aiutoRef, id: 'sfondo', onMouseDown: sulloSfondo(setAiuto) },
+        aiuto && h('div', { ref: aiutoRef, id: 'sfondo', ...chiusuraSfondoAiuto },
             h('div', { id: 'riquadro' }, h('p', { id: 'testo' }, 'spiegazione'))),
         h('div', { ref: settingsRef, id: 'impostazioni' }, isSettingsOpen ? h('div', { id: 'pannello' }, 'pannello') : null),
         h('div', { ref: mcpFinestraRef, id: 'semaforo' }, mcpFinestraAperta ? h('div', { id: 'finestrella' }, 'mcp') : null));
@@ -136,13 +145,17 @@ const quadro = () => ({ aiuto: !!stato.aiuto, impostazioni: stato.isSettingsOpen
 
 console.log('\n--- clic vero sullo sfondo scuro della finestra di aiuto ---');
 await consegna('mousedown', document.getElementById('sfondo')); await riposo();
+dice('alla pressione resta aperto tutto', { aiuto: true, impostazioni: true, mcp: true }, quadro());
+await consegna('click', document.getElementById('sfondo')); await riposo();
 dice('si chiude la finestra di aiuto, il pannello Impostazioni e la finestrella MCP restano aperti',
     { aiuto: false, impostazioni: true, mcp: true }, quadro());
 
 console.log('\n--- casi vicini che non devono cambiare ---');
 await riapri();
-await consegna('mousedown', document.getElementById('testo')); await riposo();
+await consegna('mousedown', document.getElementById('testo')); await consegna('click', document.getElementById('testo')); await riposo();
 dice('clic dentro il riquadro: resta aperto tutto', { aiuto: true, impostazioni: true, mcp: true }, quadro());
+await consegna('mousedown', document.getElementById('testo')); await consegna('click', document.getElementById('sfondo')); await riposo();
+dice('testo selezionato e rilasciato sullo sfondo: resta aperto tutto', { aiuto: true, impostazioni: true, mcp: true }, quadro());
 await consegna('mousedown', document.getElementById('pannello')); await riposo();
 dice('clic nel pannello con la finestra aperta: resta aperto tutto (la finestrella MCP si chiude, come prima)',
     { aiuto: true, impostazioni: true, mcp: false }, quadro());

@@ -7,6 +7,9 @@
    cancellate dopo quell'ora (piu' qualche secondo) non sono del programma e si saltano. L'ora di
    cancellazione si legge dal file $I della voce, scritto da Windows in UTC: niente fusi orari.
    Senza finoA, o senza il file $I, si fa come prima (test-restore-namesake).
+   Lo stesso dall'altra parte: se la foto svuotata non e' piu' nel Cestino di Windows (ripresa a mano e
+   spostata, o eliminata) e ci resta solo un omonimo cancellato mesi PRIMA, tornava quello, con l'avviso
+   verde. La pagina passa anche l'inizio dello svuotamento (daQuando): le voci piu' vecchie si saltano.
    Si provano il canale VERO di electron/main.cjs con il Cestino finto di main-harness.mjs e le
    funzioni VERE di src/App.tsx con trash-harness.mjs. Nessuna finestra: PowerShell parte nascosto.
    Uso:  node scripts/test-restore-namesake-deleted-after.mjs   (esce con codice 1 se qualcosa non torna)
@@ -20,6 +23,10 @@
    channel: entries deleted after that time (plus a few seconds) are not the program's and are
    skipped. The deletion time is read from the entry's $I file, written by Windows in UTC: no time
    zones. Without finoA, or without the $I file, it behaves as before (test-restore-namesake).
+   The same on the other side: when the emptied photo is no longer in the Windows Recycle Bin (taken back
+   by hand and moved, or deleted) and only a namesake deleted months BEFORE is left there, that one came
+   back, with the green notice. The page also passes the emptying's start (daQuando): older entries are
+   skipped.
    The REAL channel of electron/main.cjs is run with the fake bin of main-harness.mjs and the REAL
    functions of src/App.tsx with trash-harness.mjs. No window: PowerShell starts hidden.
    Usage:  node scripts/test-restore-namesake-deleted-after.mjs   (exits with code 1 if anything is off) */
@@ -48,6 +55,24 @@ console.log('\n--- la pagina ricorda quando ha svuotato e lo passa a tutte e due
         [api.ripristiniFinoA.length >= 2, api.ripristiniFinoA.every((x) => typeof x === 'number' && x === finoA)]);
 }
 
+console.log('\n--- e ricorda anche quando ha COMINCIATO, prima di spostare il primo file ---');
+{
+    let primoFile = 0;
+    const lento = async () => { if (!primoFile) primoFile = Date.now(); await new Promise((r) => setTimeout(r, 30)); };
+    const api = apiFinta({ prima: lento });
+    const app = creaApp([foto('A', { cestinata: true }), foto('B', { cestinata: true })], { api });
+    const prima = Date.now();
+    await app.render().handleEmptyTrash();
+    await app.attendi();
+    const ricordo = app.stato.ultimoSvuotamento || {};
+    dice('daQuando viene prima del primo spostamento, finoA dopo l\'ultimo', [true, true],
+        [ricordo.daQuando >= prima && ricordo.daQuando <= primoFile, ricordo.finoA > ricordo.daQuando]);
+    await app.render().annullaSvuotamento();
+    await app.attendi();
+    dice('le chiamate al canale portano anche l\'inizio (immagini e .txt)', [true, true],
+        [api.ripristiniDaQuando.length >= 2, api.ripristiniDaQuando.every((x) => typeof x === 'number' && x === ricordo.daQuando)]);
+}
+
 console.log('\n--- dopo l\'avviso dell\'omonimo il nuovo tentativo tiene l\'ora dello svuotamento ---');
 {
     let giro = 0;
@@ -63,6 +88,7 @@ console.log('\n--- dopo l\'avviso dell\'omonimo il nuovo tentativo tiene l\'ora 
     await app.render().annullaSvuotamento();
     await app.attendi();
     dice('secondo tentativo: la stessa ora arriva al canale', [true, finoA, finoA], [typeof finoA === 'number', ...api.ripristiniFinoA.slice(0, 2)]);
+    dice('...e lo stesso inizio', [true, true], [typeof api.ripristiniDaQuando[0] === 'number', api.ripristiniDaQuando[0] === api.ripristiniDaQuando[1]]);
 }
 
 if (process.platform !== 'win32') {
@@ -105,8 +131,8 @@ try {
     };
     const leggi = (p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '(no file)');
     const voceR = () => fs.readdirSync(cestino).filter((f) => f.startsWith('$R')).map((f) => fs.readFileSync(path.join(cestino, f), 'utf8')).sort();
-    const ripristina = async (finoA) => {
-        const res = await handlers.get('shell:restore-trashed')(null, [origine], finoA);
+    const ripristina = async (finoA, daQuando) => {
+        const res = await handlers.get('shell:restore-trashed')(null, [origine], finoA, daQuando);
         return (res.results[0] || {}).esito;
     };
     const SVUOTATO = ADESSO - 5 * 60000;
@@ -129,6 +155,29 @@ try {
     console.log('\n--- solo voci cancellate dopo: non e\' roba del programma ---');
     prepara([['$ROMO01.png', 'OMONIMO', 0]]);
     dice('nonTrovato, niente rimesso, l\'omonimo resta nel Cestino', ['nonTrovato', '(no file)', ['OMONIMO']], [await ripristina(SVUOTATO), leggi(origine), voceR()]);
+
+    console.log('\n--- la foto svuotata non e\' piu\' nel Cestino, resta un omonimo cancellato molto prima ---');
+    // ITALIANO: lo svuotamento e' durato 20 minuti: da 25 a 5 minuti fa.
+    // ENGLISH: the emptying took 20 minutes: from 25 to 5 minutes ago.
+    const COMINCIATO = ADESSO - 25 * 60000;
+    prepara([['$RVEC01.png', 'VECCHIA', 86400]]);
+    dice('nonTrovato, niente rimesso, la vecchia resta nel Cestino', ['nonTrovato', '(no file)', ['VECCHIA']], [await ripristina(SVUOTATO, COMINCIATO), leggi(origine), voceR()]);
+    prepara([['$RVEC01.png', 'VECCHIA', 86400], ['$ROMO01.png', 'OMONIMO', 0]]);
+    dice('...anche con un omonimo cancellato dopo: nessuno dei due e\' nostro', ['nonTrovato', '(no file)', ['OMONIMO', 'VECCHIA']], [await ripristina(SVUOTATO, COMINCIATO), leggi(origine), voceR()]);
+    prepara([['$RVEC01.png', 'VECCHIA', 86400], ['$RNOS01.png', 'FOTO SVUOTATA', 10]]);
+    dice('se la nostra c\'e\' ancora torna lei', ['ok', 'FOTO SVUOTATA', ['VECCHIA']], [await ripristina(SVUOTATO, COMINCIATO), leggi(origine), voceR()]);
+    prepara([['$RNOS01.png', 'FOTO SVUOTATA', 24.9]]);
+    dice('la prima foto di uno svuotamento lungo torna', ['ok', 'FOTO SVUOTATA'], [await ripristina(SVUOTATO, COMINCIATO), leggi(origine)]);
+    prepara([['$RNOS01.png', 'FOTO SVUOTATA', 25.03]]);
+    dice('margine: 2 secondi prima dell\'inizio (orologi diversi) conta ancora come nostra', ['ok', 'FOTO SVUOTATA'], [await ripristina(SVUOTATO, COMINCIATO), leggi(origine)]);
+    prepara([['$RVEC01.png', 'VECCHIA', 86400]]);
+    dice('vale anche senza la fine', ['nonTrovato', '(no file)'], [await ripristina(undefined, COMINCIATO), leggi(origine)]);
+    prepara([['$RVEC01.png', 'VECCHIA', 86400]]);
+    dice('senza l\'inizio (chiamata vecchia) si fa come prima', ['ok', 'VECCHIA'], [await ripristina(SVUOTATO), leggi(origine)]);
+    prepara([['$RVEC01.png', 'VECCHIA', 86400]]);
+    dice('un inizio non valido si ignora', ['ok', 'VECCHIA'], [await ripristina(SVUOTATO, 'ieri'), leggi(origine)]);
+    prepara([['$RVEC01.png', 'VECCHIA', null]]);
+    dice('una voce senza file $I non si filtra', 'ok', await ripristina(SVUOTATO, COMINCIATO));
 
     console.log('\n--- i casi vicini restano come prima ---');
     prepara([['$RNOS01.png', 'FOTO SVUOTATA', 10], ['$ROMO01.png', 'OMONIMO', 0]]);

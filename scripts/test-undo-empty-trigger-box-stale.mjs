@@ -4,9 +4,11 @@
    momento dello svuotamento: a galleria vuota il riquadro si cambia senza toccare nessuna foto.
    Caso 1: A e B con ohwx, tutte nel cestino, Svuota, riquadro cambiato in sks a galleria vuota,
    Annulla lo svuotamento, Ctrl+Z: tutti i passi avevano ["sks"], Ctrl+Z non faceva niente e le
-   foto tenevano ohwx come un tag qualsiasi. Ora Ctrl+Z riporta il riquadro a ["ohwx"].
+   foto tenevano ohwx come un tag qualsiasi. Ora le foto tornano con sks, la trigger di adesso (vedi
+   test-undo-empty-current-triggers), e Ctrl+Z riporta riquadro e foto a ohwx.
    Caso 2: A importata da sola, nel cestino, Svuota, poi trigger ohwx e import di B, Annulla: i
-   passi che ricevono A (senza trigger) prendevano il riquadro con ohwx. Ora prendono [].
+   passi che ricevono A (senza trigger) prendevano il riquadro con ohwx. Ora prendono []; A in
+   galleria riceve ohwx, come una foto rimasta nel cestino dell'app.
    Casi vicini che non devono cambiare: senza cambiare il riquadro tutto resta come in
    test-undo-empty-trigger-box; un ricordo dello svuotamento senza riquadro salvato usa quello di
    adesso; un secondo "Annulla lo svuotamento" dopo uno parziale usa ancora il riquadro di allora.
@@ -19,9 +21,11 @@
    emptying: with an empty gallery the box changes without touching any photo.
    Case 1: A and B with ohwx, all trashed, Empty, box changed to sks with the gallery empty, Undo
    the emptying, Ctrl+Z: every step had ["sks"], Ctrl+Z did nothing and the photos kept ohwx as an
-   ordinary tag. Now Ctrl+Z brings the box back to ["ohwx"].
+   ordinary tag. Now the photos come back with sks, the current trigger (see
+   test-undo-empty-current-triggers), and Ctrl+Z brings box and photos back to ohwx.
    Case 2: A imported alone, trashed, Empty, then trigger ohwx and import of B, Undo: the steps that
-   receive A (with no trigger) took the box with ohwx. Now they take [].
+   receive A (with no trigger) took the box with ohwx. Now they take []; A in the gallery gets ohwx,
+   like a photo left in the app's trash.
    Neighbouring cases that must not change: without changing the box everything stays as in
    test-undo-empty-trigger-box; an emptying record with no saved box uses the current one; a second
    "Undo the emptying" after a partial one still uses the box of then.
@@ -56,13 +60,13 @@ console.log('\n--- caso 1: riquadro cambiato a galleria vuota fra lo svuotamento
     await scriviTrigger(app, ['sks']);
     await app.render().annullaSvuotamento();
     await app.attendi(10);
-    dice('dopo l\'annullamento: le foto tornano con ohwx, il riquadro resta quello scelto (sks)', [['A(cestino)', 'B(cestino)'], ['ohwx', 'tag A'], ['sks']],
+    dice('dopo l\'annullamento: le foto tornano con la trigger scelta (sks), come il riquadro', [['A(cestino)', 'B(cestino)'], ['sks', 'tag A'], ['sks']],
         [app.vista(), tagDi(app, 'A'), app.stato.globalTriggers]);
     const n = app.notifiche.length;
     app.render().handleUndo();
     await app.attendi(10);
     dice('Ctrl+Z: il riquadro torna ["ohwx"], come le foto', ['ohwx'], app.stato.globalTriggers);
-    dice('...le foto restano con ohwx', [true, true], [tagDi(app, 'A').includes('ohwx'), tagDi(app, 'B').includes('ohwx')]);
+    dice('...e le foto tornano con ohwx', [true, true], [tagDi(app, 'A').includes('ohwx'), tagDi(app, 'B').includes('ohwx')]);
     dice('...con un "Azione annullata"', 1, annullate(app, n));
 }
 
@@ -81,10 +85,10 @@ console.log('\n--- caso 2: passo vuoto in mezzo, trigger scritta dopo lo svuotam
     await app.attendi();
     await app.render().annullaSvuotamento();
     await app.attendi(10);
-    dice('dopo l\'annullamento: B in galleria con ohwx, A nel cestino senza ohwx', [['B', 'A(cestino)'], false, ['ohwx']],
+    dice('dopo l\'annullamento: B in galleria e A nel cestino, tutte e due con ohwx', [['B', 'A(cestino)'], true, ['ohwx']],
         [app.vista(), tagDi(app, 'A').includes('ohwx'), app.stato.globalTriggers]);
-    // ITALIANO: ogni passo che contiene A senza B (A non ha mai avuto la trigger) ha il riquadro vuoto.
-    // ENGLISH: every step holding A without B (A never had the trigger) has an empty box.
+    // ITALIANO: ogni passo che contiene A senza B (li' A non ha la trigger) ha il riquadro vuoto.
+    // ENGLISH: every step holding A without B (there A does not have the trigger) has an empty box.
     const passiSoloA = app.stato.history.map((p, j) => [p, j]).filter(([p]) => p.length > 0 && p.every(i => i.id === 'A')).map(([, j]) => j);
     dice('premessa: ci sono passi con la sola A', true, passiSoloA.length > 0);
     dice('...e il loro riquadro e\' [] (quello dello svuotamento), non ["ohwx"]', passiSoloA.map(() => []),

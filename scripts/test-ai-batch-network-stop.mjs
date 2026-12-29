@@ -74,7 +74,7 @@ console.log('\n--- quello che NON deve cambiare ---');
     const app = nuovaApp(DIECI.slice(0, 5), () => { throw nonValida(); });
     await app.tutte();
     dice('Google risponde 400 a cinque foto: non e\' "rete assente", si provano tutte', 5, app.chiamate());
-    dice('...e il riepilogo dice "Non riuscite: 5"', [[riepilogo({ ok: 0, err: 5, tag: 0 }), 'error']], app.notifiche);
+    dice('...e il riepilogo dice "Non riuscite: 5", con il motivo', [[riepilogo({ ok: 0, err: 5, tag: 0 }) + ' ' + t.aiBatchRefused.replace('{n}', '5'), 'error']], app.notifiche);
 }
 {
     // ITALIANO: quattro foto piu' grandi di 20 MB: non partono, e non e' colpa della rete.
@@ -84,7 +84,7 @@ console.log('\n--- quello che NON deve cambiare ---');
     for (const f of app.foto) f.file = new File([grande], f.id + '.png', { type: 'image/png' });
     await app.tutte();
     dice('foto troppo grandi: nessuna richiesta, nessuna "rete assente", il riepilogo c\'e\'',
-        [0, [[riepilogo({ ok: 0, err: 4, tag: 0 }), 'error']]], [app.chiamate(), app.notifiche]);
+        [0, [[riepilogo({ ok: 0, err: 4, tag: 0 }) + ' ' + t.aiBatchNotSupported.replace('{n}', '4'), 'error']]], [app.chiamate(), app.notifiche]);
 }
 {
     const app = nuovaApp(DIECI.slice(0, 3), () => BUONA);

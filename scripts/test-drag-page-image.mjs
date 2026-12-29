@@ -26,6 +26,13 @@ import { creaControlli } from './main-harness.mjs';
 
 const radice = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { dice, esito } = creaControlli();
+// ITALIANO: le regole vere che onDrop usa per riconoscere una foto.
+// ENGLISH: the real rules onDrop uses to recognise a photo.
+const regole = await esbuild.build({
+    stdin: { contents: "export { fileDiMac } from './src/utils/folderScan'; export { eFileImmagine } from './src/utils/imageFile';", resolveDir: radice, loader: 'ts' },
+    bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+});
+const { fileDiMac, eFileImmagine } = await import('data:text/javascript;base64,' + Buffer.from(regole.outputFiles[0].text).toString('base64'));
 const sorgente = fs.readFileSync(process.argv[2] || path.join(radice, 'src/App.tsx'), 'utf8');
 const inizio = sorgente.indexOf('    useEffect(() => {\r\n        let dragDepth = 0;') >= 0
     ? sorgente.indexOf('    useEffect(() => {\r\n        let dragDepth = 0;')
@@ -40,8 +47,8 @@ const avvia = () => {
     const finestra = new EventTarget();
     const s = { velo: false, rilasci: 0, pulizia: null };
     const useEffect = (f) => { s.pulizia = f(); };
-    new Function('useEffect', 'window', 'setIsDragging', 'dropHandlerRef', codice)(
-        useEffect, finestra, (v) => { s.velo = v; }, { current: () => { s.rilasci++; } });
+    new Function('useEffect', 'window', 'setIsDragging', 'dropHandlerRef', 'fileDiMac', 'eFileImmagine', 'fotoRilasciateFinoRef', codice)(
+        useEffect, finestra, (v) => { s.velo = v; }, { current: () => { s.rilasci++; } }, fileDiMac, eFileImmagine, { current: 0 });
     const manda = (tipo, bersaglio = null, dati = { types: ['Files'], files: [{ name: 'a.png' }], items: [] }) => {
         const e = new Event(tipo, { cancelable: true });
         e.dataTransfer = dati;
@@ -84,6 +91,37 @@ console.log('\n--- quello che non deve cambiare ---');
     dice('trascinare il testo selezionato in un campo resta possibile', false, e.defaultPrevented);
     const t = manda('dragstart', { nodeType: 3, nodeName: '#text' }, { types: ['text/plain'], files: [], items: [] });
     dice('...anche quando il bersaglio e\' un nodo di testo', false, t.defaultPrevented);
+}
+// ITALIANO: il testo rilasciato in una casella lo inserisce il browser, se nessuno annulla il rilascio: prima
+//           si annullava sempre e il testo non entrava, senza avviso. Fuori dalle caselle, e con dei file, si
+//           annulla come prima (o la finestra andrebbe al file).
+// ENGLISH: text dropped in a box is inserted by the browser, unless somebody cancels the drop: it used to be
+//          always cancelled and the text did not come in, with no notice. Outside the boxes, and with files, it
+//          is cancelled as before (or the window would go to the file).
+{
+    const testo = { types: ['text/plain'], files: [], items: [{ kind: 'string', type: 'text/plain' }] };
+    const link = { types: ['text/uri-list', 'text/html', 'text/plain'], files: [], items: [{ kind: 'string', type: 'text/uri-list' }] };
+    const conFile = { types: ['Files'], files: [{ name: 'a.png' }], items: [] };
+    const dentro = [['INPUT', elemento('INPUT')], ['TEXTAREA', elemento('TEXTAREA')], ['un elemento modificabile', { nodeName: 'DIV', isContentEditable: true }],
+        ['un nodo di testo dentro un elemento modificabile', { nodeType: 3, nodeName: '#text', parentElement: { nodeName: 'DIV', isContentEditable: true } }]];
+    for (const [nome, el] of dentro) {
+        const { s, manda } = avvia();
+        manda('dragenter', el, testo);
+        manda('dragover', el, testo);
+        const e = manda('drop', el, testo);
+        dice('testo rilasciato su ' + nome + ': il rilascio non e\' annullato, nessun velo e nessun import', [false, false, 0], [e.defaultPrevented, s.velo, s.rilasci]);
+        const f = avvia();
+        f.manda('dragenter', el, conFile);
+        const g = f.manda('drop', el, conFile);
+        dice('...un file sullo stesso punto: annullato e importato, velo spento', [true, false, 1], [g.defaultPrevented, f.s.velo, f.s.rilasci]);
+    }
+    for (const [nome, el] of [['un DIV', { nodeName: 'DIV', isContentEditable: false }], ['un nodo di testo della pagina', { nodeType: 3, nodeName: '#text', parentElement: elemento('P') }], ['nessun elemento', null]]) {
+        for (const [cosa, dati] of [['testo', testo], ['link', link]]) {
+            const { s, manda } = avvia();
+            const e = manda('drop', el, dati);
+            dice(cosa + ' rilasciato fuori dalle caselle (' + nome + '): annullato, nessun import', [true, false, 0], [e.defaultPrevented, s.velo, s.rilasci]);
+        }
+    }
 }
 {
     const { s, manda } = avvia();

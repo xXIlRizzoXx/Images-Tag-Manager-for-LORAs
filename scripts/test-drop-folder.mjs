@@ -68,9 +68,9 @@ const fineDrop = inizioDrop < 0 ? null : chiusura.exec(sorgente);
 if (!fineDrop) { console.log('NO  apriCartellaTrascinata / handleDroppedFiles non trovati'); process.exit(1); }
 const pezzoDrop = sorgente.slice(inizioDrop, fineDrop.index + fineDrop[0].length);
 const js = (await esbuild.transform(pezzoCartella + pezzoDrop, { loader: 'ts' })).code;
-const fabbrica = new Function('window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle',
-    'useCallback', 'loadSidecarTxtFiles', 'isTagEditorOpen', 'isApiKeyDialogOpen', 'fileDiMac', 'aperturaCartellaRef', 'aiuto', 'saveCloseDialog', 'eFileImmagine',
-    'cartellaProtettaOraRef', js + '\nreturn { handleLoadFolderClick, apriCartellaTrascinata, handleDroppedFiles };');
+const fabbrica = new Function('svuotamentiRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 'window', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'scanDirectoryHandle',
+    'useCallback', 'loadSidecarTxtFiles', 'isTagEditorOpen', 'isApiKeyDialogOpen', 'fileDiMac', 'aperturaCartellaRef', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'eFileImmagine',
+    'cartellaProtettaOraRef', 'importSummaryRef', js + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn { handleLoadFolderClick, apriCartellaTrascinata, handleDroppedFiles };');
 
 // --- cartelle finte della File System Access API (come in test-load-folder-scan.mjs)
 const file = (name, type) => ({ name, type, size: 10, lastModified: 1 });
@@ -101,14 +101,14 @@ const ambiente = ({ electron = true, radiceVera = 'D:\\prova\\foto', editor = fa
             takePickedFolderPath: async (prove) => { r.log.push('ritiro:' + prove.length); r.ritiri.push(prove); return prove.length ? radiceVera : ''; },
         } : undefined,
     };
-    const fn = fabbrica(window, t, (m, tipo) => r.notifiche.push([m, tipo]),
+    const fn = fabbrica({ current: 0 }, { current: false }, { current: false }, window, t, (m, tipo) => r.notifiche.push([m, tipo]),
         (img, txt, handle, folderOf, relPathOf, pathOf) => {
             r.log.push('riepilogo');
             r.riepilogo = { img: img.map(f => f.name), txt: txt.map(f => f.name), handle: handle ? handle.name : null,
                 percorsi: pathOf ? img.map(f => pathOf.get(f) || '') : null };
         },
         { current: { click: () => { r.log.push('campo nascosto'); } } }, scanDirectoryHandle,
-        (f) => f, async () => { r.sidecar++; return { txtFiles: [], folderOf: null }; }, editor, chiave, fileDiMac, { current: false }, null, { isOpen: false }, eFileImmagine, { current: 0 });
+        (f) => f, async () => { r.sidecar++; return { txtFiles: [], folderOf: null }; }, editor, chiave, fileDiMac, { current: false }, null, { isOpen: false }, { current: { isOpen: false } }, eFileImmagine, { current: 0 }, { current: { isOpen: false } });
     return { r, ...fn };
 };
 const a = file('a.jpg', 'image/jpeg');
@@ -220,8 +220,8 @@ console.log('\n--- il gestore globale del rilascio ---');
     const ascolti = {};
     const finestra = { addEventListener: (n, f) => { ascolti[n] = f; }, removeEventListener: () => {} };
     const chiamate = [];
-    new Function('useEffect', 'window', 'setIsDragging', 'dropHandlerRef', codice)(
-        (f) => f(), finestra, () => {}, { current: (files, maniglie) => chiamate.push([files, maniglie]) });
+    new Function('useEffect', 'window', 'setIsDragging', 'dropHandlerRef', 'fileDiMac', 'eFileImmagine', 'fotoRilasciateFinoRef', codice)(
+        (f) => f(), finestra, () => {}, { current: (files, maniglie) => chiamate.push([files, maniglie]) }, fileDiMac, eFileImmagine, { current: 0 });
     let inEvento = true;
     const voce = (h) => ({ kind: 'file', getAsFileSystemHandle: () => { if (!inEvento) throw new Error('fuori dall\'evento'); return Promise.resolve(h); } });
     const evento = (files, items) => ({ preventDefault() {}, dataTransfer: { files, items, types: ['Files'] } });

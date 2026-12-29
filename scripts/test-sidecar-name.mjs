@@ -92,7 +92,7 @@ const salvaLightbox = async (nome) => {
 // ENGLISH: a single photo in the project: no other uses its .txt (txtUsatoDaAltre says no).
 const cancella = async (nome) => {
     const dir = cartella();
-    const f = new Function('console', 'txtUsatoDaAltre', ...nomiAiuti, jsCancella + '\nreturn deleteImageFilesForGood;')(muto, async () => false, ...Object.values(aiuti));
+    const f = new Function('console', 'txtUsatoDaAltre', 'progettoGenRef', ...nomiAiuti, jsCancella + '\nreturn deleteImageFilesForGood;')(muto, async () => false, { current: 0 }, ...Object.values(aiuti));
     await f({ file: { name: nome }, dirHandle: dir });
     return dir.tolti;
 };

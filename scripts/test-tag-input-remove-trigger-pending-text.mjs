@@ -193,6 +193,19 @@ console.log('\n--- X su una trigger con testo non confermato in una card ---');
     finisci();
 }
 
+console.log('\n--- si correggono solo le maiuscole di una trigger ---');
+{
+    // ITALIANO: "OHWX" scritto nel riquadro e X su "ohwx": la trigger spariva da tutte le foto e "OHWX" non entrava.
+    // ENGLISH: "OHWX" typed in the box and the X on "ohwx": the trigger vanished from every photo and "OHWX" did not go in.
+    const app = creaApp([{ id: 'A', tags: ['ohwx', 'cat'] }, { id: 'B', tags: ['ohwx', 'smile'] }], ['ohwx']);
+    app.scrivi('T', 'OHWX');
+    app.clicX('T', 'ohwx');
+    await unGiro();
+    dice('"OHWX" scritto nel riquadro, X su "ohwx": resta "OHWX", su tutte le foto',
+        { trigger: ['OHWX'], A: ['OHWX', 'cat'], B: ['OHWX', 'smile'], testoA: '', testoT: '' }, app.stato());
+    finisci();
+}
+
 console.log('\n--- quello che NON deve cambiare ---');
 {
     // ITALIANO: X su un tag di un'altra card (B) con "dog" scritto in A.

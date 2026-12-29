@@ -38,6 +38,7 @@ const carica = async (rel) => {
 };
 const B = await carica('src/utils/mcpBridge.ts');
 const G = await carica('src/utils/closeGuard.ts');
+const H = await carica('src/utils/historyUtils.ts');
 const t = (await carica('src/constants.ts')).translations.en;
 
 const sorgente = fs.readFileSync(path.join(radice, 'src/App.tsx'), 'utf8');
@@ -56,7 +57,7 @@ const NOMI = ['mcpGestoreRef', 'eseguiStrumentoMcp', 'imagesRef', 'globalTrigger
     'window', 'showNotification', 't', 'setToast', 'fotoDaSalvare', 'mcpCambiateRef', 'mcpFineRef', 'mcpAvvisoRef',
     // ITALIANO: il turno delle chiamate sulle trigger e l'attesa del disegno (qui nessuna chiamata sulle trigger).
     // ENGLISH: the turn of the trigger calls and the wait for the redraw (no trigger call here).
-    'mcpTurnoTriggerRef', 'aspettaDisegno'];
+    'mcpTurnoTriggerRef', 'aspettaDisegno', 'aggiungiModificaAi', 'modificaAiRimasta'];
 const muto = { log() { }, warn() { }, error() { } };
 const avvisoDi = (n) => (n === 1 ? t.mcpEditedNoticeOne : t.mcpEditedNotice.replace('{n}', String(n)));
 
@@ -78,6 +79,7 @@ const app = (quante) => {
         mcpFineRef: { current: { inizio: () => { }, fine: (c) => a.fine.push(c), ferma: () => { } } },
         mcpAvvisoRef: { current: null },
         mcpTurnoTriggerRef: { current: null }, aspettaDisegno: async () => { },
+        aggiungiModificaAi: B.aggiungiModificaAi, modificaAiRimasta: B.modificaAiRimasta,
     };
     a.fine = [];
     a.fineLavoro = () => dip.mcpAvvisoRef.current();
@@ -87,6 +89,9 @@ const app = (quante) => {
     a.salva = () => { a.imagesRef.current = a.imagesRef.current.map(f => ({ ...f, originalTags: f.tags })); };
     a.chiudi = (id) => { a.imagesRef.current = a.imagesRef.current.filter(f => f.id !== id); };
     a.ritocca = (id, tags) => { a.imagesRef.current = a.imagesRef.current.map(f => (f.id === id ? { ...f, tags } : f)); };
+    // ITALIANO: Ctrl+Z come handleUndo: le foto del passo con l'originalTags di adesso (vera withLiveOriginalTags).
+    // ENGLISH: Ctrl+Z as handleUndo: the step's photos with the current originalTags (real withLiveOriginalTags).
+    a.annullaA = (passo) => { a.imagesRef.current = H.withLiveOriginalTags(passo, new Map(a.imagesRef.current.map(f => [f.id, f.originalTags]))); };
     a.ultimo = () => (a.toast.show ? [a.toast.message, a.toast.type] : null);
     return a;
 };
@@ -174,6 +179,168 @@ console.log('\n--- originalTags nuovo senza la modifica dell\'AI (salvataggio in
     c.ritocca('p0', ['red hair', 'outdoor', 'smile']);
     await c.chiama('set_tags', { id: 'p1', tags: ['hat'] });
     dice('...se il .txt riscritto contiene il tag dell\'AI la foto esce dal conto: 1', [avvisoDi(1), 'info'], c.ultimo());
+}
+
+// ITALIANO: dopo Ctrl+Z sulla modifica dell'AI originalTags e' lo stesso oggetto: la foto restava nel conto
+//           finche' era da salvare, anche con le sole modifiche fatte a mano.
+// ENGLISH: after Ctrl+Z on the AI's change originalTags is the same object: the photo stayed in the count as
+//          long as it was unsaved, even with only the changes made by hand.
+console.log('\n--- Ctrl+Z sulla modifica dell\'AI, e una modifica a mano ---');
+{
+    // ITALIANO: `mosse` torna l'app alla fine; il messaggio di prima si toglie, poi arriva la fine del lavoro.
+    // ENGLISH: `mosse` returns the app at the end; the earlier message is removed, then the work ends.
+    const fine = (a) => { a.toast = { ...a.toast, show: false }; a.fineLavoro(); return a.ultimo(); };
+    const metti = (a, tags) => a.chiama('set_tags', { id: 'p0', tags });
+    const tagDi = (a) => a.imagesRef.current[0].tags;
+
+    const a = app(3), a0 = a.imagesRef.current;
+    await a.chiama('add_tags', { ids: ['p0'], tags: ['smile'] });
+    a.annullaA(a0);
+    dice('AI, Ctrl+Z: nessun avviso', null, fine(a));
+    await a.chiama('add_tags', { ids: ['p0'], tags: ['smile'] });
+    a.annullaA(a0);
+    a.ritocca('p0', ['forest']);
+    dice('AI, Ctrl+Z, un tag a mano: nessun avviso (l\'AI non c\'entra)', null, fine(a));
+    await a.chiama('set_tags', { id: 'p1', tags: ['hat'] });
+    dice('...poi l\'AI cambia un\'altra foto: 1, non 2', [avvisoDi(1), 'info'], a.ultimo());
+
+    const b = app(1);
+    b.ritocca('p0', ['forest']);
+    const b0 = b.imagesRef.current;
+    await b.chiama('add_tags', { ids: ['p0'], tags: ['smile'] });
+    const b1 = b.imagesRef.current;
+    b.annullaA(b0);
+    dice('un tag a mano, AI, Ctrl+Z: nessun avviso', null, fine(b));
+    b.annullaA(b1);
+    dice('...Ctrl+Shift+Z rimette il tag dell\'AI: si conta di nuovo', [avvisoDi(1), 'info'], fine(b));
+
+    // ITALIANO: solo l'AI: dopo Ctrl+Z la foto e' uguale al suo .txt, e l'avviso ne buttava via la voce.
+    // ENGLISH: the AI only: after Ctrl+Z the photo equals its .txt, and the notice threw its entry away.
+    const s = app(2), s0 = s.imagesRef.current;
+    await s.chiama('add_tags', { ids: ['p0'], tags: ['smile'] });
+    const s1 = s.imagesRef.current;
+    s.annullaA(s0);
+    dice('solo AI, Ctrl+Z: nessun avviso', null, fine(s));
+    s.annullaA(s1);
+    dice('...Ctrl+Shift+Z dopo l\'avviso: si conta di nuovo', [avvisoDi(1), 'info'], fine(s));
+    await s.chiama('add_tags', { ids: ['p1'], tags: ['hat'] });
+    dice('...e con un\'altra foto cambiata dall\'AI sono 2', [avvisoDi(2), 'info'], s.ultimo());
+    s.salva();
+    dice('...dopo Salva nessun avviso', null, fine(s));
+    s.ritocca('p0', ['smile', 'forest']);
+    dice('...nemmeno con un ritocco a mano', null, fine(s));
+
+    const c = app(1), c0 = c.imagesRef.current;
+    await c.chiama('add_tags', { ids: ['p0'], tags: ['smile'] });
+    c.annullaA(c0);
+    c.ritocca('p0', ['forest']);
+    const c1 = c.imagesRef.current;
+    await c.chiama('add_tags', { ids: ['p0'], tags: ['hat'] });
+    c.annullaA(c1);
+    dice('AI, Ctrl+Z, un tag a mano, AI, Ctrl+Z: nessun avviso', [['forest'], null], [tagDi(c), fine(c)]);
+
+    const d = app(1), d0 = d.imagesRef.current;
+    await metti(d, ['smile']);
+    const d1 = d.imagesRef.current;
+    await metti(d, ['happy']);
+    d.annullaA(d1);
+    dice('due modifiche dell\'AI, Ctrl+Z sulla seconda: resta la prima, si conta', [['smile'], [avvisoDi(1), 'info']], [tagDi(d), fine(d)]);
+    d.annullaA(d0);
+    d.ritocca('p0', ['forest']);
+    dice('...Ctrl+Z anche sulla prima e un tag a mano: nessun avviso', null, fine(d));
+
+    // ITALIANO: casi vicini gia' giusti, che la correzione non deve rompere.
+    // ENGLISH: neighbouring cases that were already right and must not break.
+    const e = app(1);
+    e.ritocca('p0', ['forest', 'tree']);
+    const e0 = e.imagesRef.current;
+    await metti(e, ['forest']);
+    dice('l\'AI toglie un tag scritto a mano e mai salvato: si conta', [avvisoDi(1), 'info'], fine(e));
+    e.ritocca('p0', ['forest', 'sky']);
+    dice('...anche dopo un ritocco a mano', [avvisoDi(1), 'info'], fine(e));
+    e.annullaA(e0);
+    dice('...e dopo Ctrl+Z no', null, fine(e));
+
+    const f = app(1);
+    f.ritocca('p0', ['blue sky']);
+    f.salva();
+    const f0 = f.imagesRef.current;
+    await metti(f, ['Blue Sky']);
+    dice('l\'AI cambia solo le maiuscole: si conta', [['Blue Sky'], [avvisoDi(1), 'info']], [tagDi(f), fine(f)]);
+    f.ritocca('p0', ['Blue Sky', 'forest']);
+    dice('...anche con un tag a mano in piu\'', [avvisoDi(1), 'info'], fine(f));
+    f.annullaA(f0);
+    f.ritocca('p0', ['blue sky', 'forest']);
+    dice('...ma non dopo Ctrl+Z e un tag a mano', null, fine(f));
+
+    // ITALIANO: un .txt con «dog, Dog» entra con tutti e due; l'AI ne lascia uno.
+    // ENGLISH: a .txt with "dog, Dog" comes in with both; the AI leaves one.
+    const g = app(1);
+    g.ritocca('p0', ['dog', 'Dog']);
+    g.salva();
+    await metti(g, ['dog']);
+    dice('l\'AI unisce due grafie dello stesso tag: si conta', [['dog'], [avvisoDi(1), 'info']], [tagDi(g), fine(g)]);
+}
+
+// ITALIANO: una foto nel cestino del programma, o chiusa con la X, non si conta finche' e' fuori; se torna
+//           (Ripristina, Ctrl+Z) con il tag dell'AI ancora da salvare si conta di nuovo. L'avviso girato
+//           mentre era fuori ne buttava via la voce, e il numero restava piu' basso.
+// ENGLISH: a photo in the program's trash, or closed with the X, is not counted while it is out; if it comes
+//          back (Restore, Ctrl+Z) with the AI's tag still to save it counts again. The notice running
+//          while it was out threw its entry away, and the number stayed lower.
+console.log('\n--- foto fuori mentre l\'avviso gira, e poi rimessa ---');
+{
+    const fine = (a) => { a.toast = { ...a.toast, show: false }; a.fineLavoro(); return a.ultimo(); };
+    const cestino = (a, id, isTrashed) => { a.imagesRef.current = a.imagesRef.current.map(f => (f.id === id ? { ...f, isTrashed } : f)); };
+    const sorride = (a, id) => a.chiama('add_tags', { ids: [id], tags: ['smile'] });
+
+    const a = app(3);
+    await sorride(a, 'p0');
+    cestino(a, 'p0', true);
+    await sorride(a, 'p1');
+    dice('nel cestino non si conta: 1', [avvisoDi(1), 'info'], a.ultimo());
+    cestino(a, 'p0', false);
+    dice('ripristinata con il tag dell\'AI da salvare: 2', [avvisoDi(2), 'info'], fine(a));
+    a.salva();
+    dice('...dopo Salva nessun avviso', null, fine(a));
+    a.ritocca('p0', ['smile', 'forest']);
+    dice('...nemmeno con un ritocco a mano', null, fine(a));
+
+    const b = app(2);
+    await sorride(b, 'p0');
+    cestino(b, 'p0', true);
+    dice('l\'unica foto cambiata e\' nel cestino: nessun avviso', null, fine(b));
+    cestino(b, 'p0', false);
+    dice('...ripristinata: 1', [avvisoDi(1), 'info'], fine(b));
+
+    const c = app(2);
+    await sorride(c, 'p0');
+    const c1 = c.imagesRef.current;
+    c.chiudi('p0');
+    dice('chiusa con la X: nessun avviso', null, fine(c));
+    c.annullaA(c1);
+    dice('...rimessa con Ctrl+Z: 1', [avvisoDi(1), 'info'], fine(c));
+
+    // ITALIANO: tolta dal cestino e' tornata senza la modifica dell'AI: non si conta.
+    // ENGLISH: back from the trash without the AI's change: it does not count.
+    const d = app(2);
+    await sorride(d, 'p0');
+    cestino(d, 'p0', true);
+    fine(d);
+    cestino(d, 'p0', false);
+    d.ritocca('p0', ['forest']);
+    dice('rimessa ma senza piu\' il tag dell\'AI: nessun avviso', null, fine(d));
+
+    // ITALIANO: salvata (originalTags nuovo) mentre l'avviso l'aveva vista nel cestino.
+    // ENGLISH: saved (new originalTags) after the notice had seen it in the trash.
+    const e = app(2);
+    await sorride(e, 'p0');
+    cestino(e, 'p0', true);
+    fine(e);
+    cestino(e, 'p0', false);
+    e.salva();
+    e.ritocca('p0', ['smile', 'forest']);
+    dice('rimessa, salvata e ritoccata a mano: nessun avviso', null, fine(e));
 }
 
 console.log('\n--- un avviso d\'errore a schermo ---');

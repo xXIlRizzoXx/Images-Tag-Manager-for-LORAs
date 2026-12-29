@@ -22,6 +22,16 @@
 //   "Eiffel Tower" stay as they were written.
 const chiave = (tag: string): string => String(tag).toLowerCase();
 
+// ITALIANO: il testo di una ricerca per tag, e il tag con cui si confronta: senza maiuscole, senza spazi ai bordi e con
+//   ogni gruppo di spazi ridotto a uno. Un .txt con «long  hair» (due spazi, o lo spazio unificatore del web) si vede
+//   uguale a «long hair», ma cercandolo non si trovava. Solo per cercare: non decide i doppioni (vedi chiave) e non
+//   cambia la grafia di niente.
+// ENGLISH: the text of a tag search, and the tag it is compared with: no case, no spaces at the ends and every group of
+//   spaces reduced to one. A .txt with "long  hair" (two spaces, or the web's no-break space) looks the same as "long
+//   hair", but searching for it did not find it. For searching only: it does not decide duplicates (see chiave) and
+//   changes the spelling of nothing.
+export const perCercare = (testo: string): string => String(testo).replace(/\s+/g, ' ').trim().toLowerCase();
+
 // ITALIANO: il tag c'e' gia' nell'elenco, con questa o un'altra grafia?
 // ENGLISH: is the tag already in the list, with this or another spelling?
 export const hasTagIgnoringCase = (tags: string[], tag: string): boolean => {
@@ -86,3 +96,54 @@ export const hasTagsBeyondTriggers = (tags: string[], triggers: string[]): boole
 //   already split this way.
 export const splitTagInput = (testo: string): string[] =>
     uniqueTagsIgnoringCase(String(testo || '').split(/[,\n\r]+/).map(tag => tag.trim()).filter(tag => tag.length > 0));
+
+// ITALIANO: l'onPaste delle caselle di una riga che aggiungono tag con Invio (visualizzatore, pannello in
+//   blocco, tag del progetto, editor dei file di tag). Quelle caselle non tengono gli a capo: Chromium li cambia
+//   in spazi mentre incolla, e un elenco con un tag per riga (come lo esporta il programma) diventava UN tag
+//   lungo prima che splitTagInput lo vedesse. Le righe entrano al cursore separate da virgole, e l'utente le
+//   vede prima di premere Invio. Senza un a capo fra due righe l'incolla resta al browser.
+// ENGLISH: the onPaste of the single-line boxes that add tags with Enter (viewer, bulk panel, project tags, tag
+//   file editor). Those boxes do not keep line breaks: Chromium turns them into spaces while pasting, and a
+//   list with one tag per line (as the program exports it) became ONE long tag before splitTagInput saw it.
+//   The lines go in at the caret separated by commas, and the user sees them before pressing Enter. With no
+//   line break between two lines the paste is left to the browser.
+export const incollaElencoTag = (e: any): void => {
+    const elenco = righeConVirgole(e.clipboardData?.getData('text'));
+    if (!elenco) return;
+    e.preventDefault();
+    scriviNellaCasella(e.currentTarget, elenco);
+};
+
+// ITALIANO: l'onDrop delle stesse caselle e di quella delle card e delle trigger word (TagInput). Un rilascio non passa
+//   da onPaste, e il browser cambiava lo stesso gli a capo in spazi: un elenco trascinato diventava UN tag lungo.
+//   Annullando il rilascio il browser non da' il fuoco alla casella e non sposta il cursore: l'elenco va in fondo,
+//   separato da quello che c'e' gia'. Dei file si occupa la finestra (App.tsx), che riceve comunque l'evento.
+// ENGLISH: the onDrop of the same boxes and of the one of the cards and the trigger words (TagInput). A drop does not go
+//   through onPaste, and the browser turned the line breaks into spaces all the same: a dragged list became ONE long
+//   tag. With the drop cancelled the browser neither focuses the box nor moves the caret: the list goes at the end,
+//   separated from what is already there. Files are up to the window (App.tsx), which gets the event anyway.
+export const rilasciaElencoTag = (e: any): void => {
+    if (Array.from(e.dataTransfer?.types || []).includes('Files')) return;
+    const elenco = righeConVirgole(e.dataTransfer?.getData('text'));
+    if (!elenco) return;
+    e.preventDefault();
+    const campo = e.currentTarget as HTMLInputElement;
+    campo.focus();
+    campo.setSelectionRange(campo.value.length, campo.value.length);
+    scriviNellaCasella(campo, (!campo.value.trim() || /,\s*$/.test(campo.value) ? '' : ', ') + elenco);
+};
+
+// ITALIANO: le righe di un elenco separate da virgole; vuoto se non c'e' un a capo fra due righe (fa il browser).
+// ENGLISH: the lines of a list separated by commas; empty if there is no line break between two lines (the browser does it).
+const righeConVirgole = (grezzo: unknown): string => {
+    const testo = String(grezzo || '').trim();
+    if (!/[\n\r]/.test(testo)) return '';
+    return testo.split(/[\n\r]+/).map(riga => riga.replace(/^[\s,]+|[\s,]+$/g, '')).filter(Boolean).join(', ');
+};
+const scriviNellaCasella = (campo: HTMLInputElement, elenco: string): void => {
+    // ITALIANO: insertText tiene il Ctrl+Z della casella e avvisa React (evento input); il ripiego fa solo il secondo.
+    // ENGLISH: insertText keeps the box's Ctrl+Z and tells React (input event); the fallback does only the latter.
+    if (document.execCommand('insertText', false, elenco)) return;
+    campo.setRangeText(elenco, campo.selectionStart ?? campo.value.length, campo.selectionEnd ?? campo.value.length, 'end');
+    campo.dispatchEvent(new Event('input', { bubbles: true }));
+};

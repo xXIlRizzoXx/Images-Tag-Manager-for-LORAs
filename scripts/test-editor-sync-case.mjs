@@ -53,8 +53,9 @@ const cartella = (nomiSuDisco) => {
 // ENGLISH: the editor saves `name` in folder `dir`: see how the photo looks afterwards.
 const salvaNellEditor = async (images, nome, nuovi, dir) => {
     let stato = images;
-    const f = new Function('images', 'setImages', 'globalTriggers', 'tagDopoEditor', codice + '\nreturn handleTagEditorSaved;')(
-        images, (agg) => { stato = typeof agg === 'function' ? agg(stato) : agg; }, [], S.tagDopoEditor);
+    // ITALIANO: `imagesRef` = la galleria di adesso; nessun import in corso.  ENGLISH: `imagesRef` = the current gallery; no import running.
+    const f = new Function('images', 'setImages', 'globalTriggers', 'tagDopoEditor', 'fuoriGalleria', 'seguiFuoriGalleria', 'const imagesRef = { current: images }, importInCorsoRef = { current: [] };\n' + codice + '\nreturn handleTagEditorSaved;')(
+        images, (agg) => { stato = typeof agg === 'function' ? agg(stato) : agg; }, [], S.tagDopoEditor, () => [], () => { });
     await f(nome, nuovi, dir.handle(nome));
     return stato;
 };

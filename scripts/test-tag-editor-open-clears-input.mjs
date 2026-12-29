@@ -47,16 +47,23 @@ const testo = [
     ritaglia('export const parseTagFile = (', fuori),
     ritaglia('export const parseTagTriggers = (', fuori),
     ritaglia('export const parseTagShape = (', fuori),
+    ritaglia('export const restoDelJson = (', fuori),
     ritaglia('export const serializeTagFile = (', fuori),
     ritaglia('    const inAttesa = (): string[] => ', /;\r?\n/g),
     ritaglia('    const caricaTesto = (', dentro),
     ritaglia('    const salva = async (forzaNuovoFile = false): Promise<boolean> => {', dentro),
 ].join('\n');
 const codice = (await esbuild.transform(testo, { loader: 'ts' })).code;
-const fabbrica = new Function('inputValue', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef',
+// ITALIANO: scrive il file scelto con la finestra "Salva" (il modulo vero).
+// ENGLISH: writes the file picked with the "Save" dialog (the real module).
+const { scriviFileScelto } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
+    entryPoints: [path.join(radice, 'src/utils/scriviFileScelto.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+})).outputFiles[0].text).toString('base64'));
+const fabbricaVera = new Function('foglioRef', 'testoCasellaRef', 'dirtyRef', 'salvaComeRef', 'chiusureRef', 'scriviFileScelto', 'inputValue', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef',
     'setDirty', 'setFileName', 'setTags', 'setInputValue', 'onImportTagsToProject', 'soundManager', 'showNotification', 't', 'onFileSaved',
     'window', 'document', 'URL', 'Blob', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase',
-    codice + '\nreturn { caricaTesto, inAttesa, salva };');
+    codice + '\nconst segnaScrittura = () => () => { }; const aperturaRef = { current: 0 };\nconst restoJsonRef = { current: \'\' };\nreturn { caricaTesto, inAttesa, salva };');
+const fabbrica = (...a) => fabbricaVera({ current: 0 }, { current: '' }, { current: true }, { current: null }, { current: 0 }, scriviFileScelto, ...a);
 
 // ITALIANO: l'editor finto: `stato` tiene tag, casella e nome; render() da' le funzioni vere viste
 //           dallo stato di adesso, come un render di React. `scritture` = cosa finisce nel file.

@@ -4,7 +4,9 @@
    coordinata vera dentro un file nuovo passava. Qui si costruisce un repository finto in una
    cartella temporanea (51 file seguiti + 1 nuovo con una coordinata vera di un monumento) e si
    lancia il controllo vero su quella cartella: deve fallire e nominare il file nuovo. Un file
-   ignorato da .gitignore resta fuori. La cartella temporanea viene cancellata alla fine.
+   ignorato da .gitignore resta fuori. Lo stesso vale per una posizione scritta senza le lettere N/S
+   ed E/W, dopo la parola gps: prima il controllo non la vedeva. La cartella temporanea viene
+   cancellata alla fine.
    Uso:  node scripts/test-no-real-coordinates-untracked.mjs      (esce con codice 1 se qualcosa non torna)
 
    ENGLISH: TEST THAT THE COORDINATE GUARD ALSO READS FILES NOT YET ADDED TO GIT
@@ -12,8 +14,9 @@
    commit, is not tracked yet: right when the suite runs to decide whether to commit, a real
    coordinate inside a new file went through. This builds a fake repository in a temporary folder
    (51 tracked files + 1 new one holding the real coordinate of a landmark) and runs the real guard
-   on it: it must fail and name the new file. A file ignored by .gitignore stays out. The temporary
-   folder is deleted at the end. */
+   on it: it must fail and name the new file. A file ignored by .gitignore stays out. The same goes
+   for a position written without the N/S and E/W letters, after the word gps: the guard used to miss
+   it. The temporary folder is deleted at the end. */
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -45,6 +48,29 @@ try {
     fs.rmSync(path.join(cartella, 'test-nuovo.mjs'));
     const pulito = spawnSync(process.execPath, [guardia, cartella], { encoding: 'utf8' });
     dice('tolto il file, il controllo passa', 0, pulito.status);
+
+    // ITALIANO: la stessa posizione senza lettere: ogni scrittura deve essere vista da sola.
+    // ENGLISH: the same position without letters: each spelling must be seen on its own.
+    const [lat, lon] = ['48.8584', '2.2945'];
+    const senzaLettere = {
+        'una virgola': `gps=${lat},${lon}`,
+        'uno spazio e le maiuscole': `GPS ${lat} ${lon}`,
+        'un solo decimale': `gps=${lat.slice(0, 4)},${lon.slice(0, 3)}`,
+        'il segno meno': `gps: -${lat}, -${lon}`,
+        'i nomi dei campi Exif': `GPSLatitude=${lat} GPSLongitude=${lon}`,
+    };
+    const lancia = (testoFile) => {
+        fs.writeFileSync(path.join(cartella, 'test-nuovo.mjs'), testoFile);
+        const g = spawnSync(process.execPath, [guardia, cartella], { encoding: 'utf8' });
+        return [g.status, (g.stdout || '').includes('test-nuovo.mjs:1')];
+    };
+    for (const [nome, scritta] of Object.entries(senzaLettere)) {
+        dice(`posizione vera senza lettere, con ${nome}: il controllo la vede`, [1, true], lancia(`const esempio = '${scritta}';\n`));
+    }
+    // ITALIANO: valori finti e numeri qualsiasi non devono dare falsi allarmi.
+    // ENGLISH: fake values and unrelated numbers must not raise false alarms.
+    dice('i valori finti senza lettere passano', [0, false], lancia("const a = 'gps=12.3456,65.4321', b = 'gps=12.3,65.4';\n"));
+    dice('altri numeri accanto alla parola gps passano', [0, false], lancia('// copy at most 1024 px, hidden GPS data removed since 1.2.0; scale 0.5\n'));
     codice = esito();
 } finally {
     fs.rmSync(cartella, { recursive: true, force: true });

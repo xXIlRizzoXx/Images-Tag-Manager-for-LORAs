@@ -39,6 +39,8 @@ const P = await carica('src/utils/pathUtils.ts');
 // ENGLISH: the rule for photos whose .txt was not read at import (the export leaves them out).
 const S = await carica('src/utils/sidecarTags.ts');
 const F = await carica('src/utils/freshFile.ts');
+// ITALIANO: la regola delle ricerche per tag, per chi ritaglia la galleria. ENGLISH: the tag searches' rule, for whoever cuts the gallery.
+export const { perCercare } = await carica('src/utils/tagCase.ts');
 // ITALIANO: il modulo nuovo puo' non esserci ancora (codice di prima): allora resta vuoto.
 // ENGLISH: the new module may not exist yet (previous code): then it stays empty.
 let Z = {};

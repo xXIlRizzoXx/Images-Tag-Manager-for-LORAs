@@ -103,7 +103,11 @@ function leggiDizionario() {
         const reTag = /\{ tag: '((?:[^'\\]|\\.)*)'/g;
         let t;
         while ((t = reTag.exec(blocco)) !== null) {
-            const nome = t[1].replace(/\\'/g, "'");
+            // ITALIANO: l'inverso di esc() qui sotto: via la protezione dell'apostrofo e della barra,
+            //   altrimenti '\m/' non risultava mai gia' presente e --apply lo riscriveva.
+            // ENGLISH: the inverse of esc() below: both the apostrophe's and the backslash's protection
+            //   go, otherwise '\m/' was never found as already present and --apply wrote it again.
+            const nome = t[1].replace(/\\(.)/g, '$1');
             c.tags.push(nome);
             if (!perChiave.has(chiave(nome))) perChiave.set(chiave(nome), { tag: nome, categoria: c.id });
         }

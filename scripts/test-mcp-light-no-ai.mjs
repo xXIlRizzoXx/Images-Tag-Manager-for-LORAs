@@ -165,6 +165,32 @@ try {
     dice('la finestrella dice "nessuna AI" o l\'ora dell\'ultimo contatto', true, /t\.mcpLastContact\.replace\('\{ora\}'/.test(app) && /data-mcp-contatto="nessuno"[^>]*>\{t\.mcpNoAiYet\}/.test(app));
     dice('"nessuna AI" dice di copiare un comando e darlo all\'AI (i pulsanti copiano soltanto)', true, /mcpNoAiYet: "No AI has connected yet\. Copy the command or configuration below and give it to your AI/.test(leggi('src/constants.ts')));
 
+    console.log('\n--- l\'ora dell\'ultimo contatto: di che giorno e\'? ---');
+    // ITALIANO: il programma puo' restare aperto da un giorno all'altro, e il semaforino resta verde: con la sola ora un
+    //           contatto di ieri alle 07:23 sembrava di oggi. Si esegue l'espressione VERA della pagina, con un
+    //           orologio fisso, nelle nove lingue.
+    // ENGLISH: the program can stay open from one day to the next, and the light stays green: with the time alone a
+    //          contact of yesterday at 07:23 looked like today's. The REAL expression of the page runs, with a fixed
+    //          clock, in the nine languages.
+    const espressione = (app.match(/data-mcp-contatto className="[^"]*">\{(t\.mcpLastContact\.replace\(.*\))\}<\/p>/) || [])[1] || "''";
+    const oraContatto = fs.existsSync(path.join(radice, 'src/utils/oraContatto.ts')) ? await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
+        entryPoints: [path.join(radice, 'src/utils/oraContatto.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+    })).outputFiles[0].text).toString('base64')) : { oraContatto: null };
+    const DateVera = Date;
+    const mostra = (quando, adessoE, lang) => {
+        globalThis.Date = class extends DateVera { constructor(...a) { super(...(a.length ? a : [adessoE.getTime()])); } static now() { return adessoE.getTime(); } };
+        try { return new Function('t', 'mcpStato', 'lang', 'oraContatto', 'return ' + espressione)({ mcpLastContact: '{ora}' }, { ultimoContatto: quando.getTime() }, lang, oraContatto.oraContatto); }
+        finally { globalThis.Date = DateVera; }
+    };
+    const adessoFisso = new Date(2026, 11, 22, 9, 23), oggi = new Date(2026, 11, 22, 7, 23), ieri = new Date(2026, 11, 21, 7, 23);
+    for (const lang of ['it', 'en', 'fr', 'es', 'de', 'zh', 'ja', 'pt', 'ru']) {
+        const soloOra = oggi.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
+        const testoIeri = mostra(ieri, adessoFisso, lang);
+        dice(`${lang}: oggi solo l'ora, ieri anche il giorno e il mese`, [soloOra, true, true, true], [mostra(oggi, adessoFisso, lang), testoIeri !== soloOra, testoIeri.includes('21'), testoIeri.includes('12')]);
+    }
+    dice('conta il giorno, non le ore passate: le 23:50 lette alle 00:10', true, mostra(new Date(2026, 11, 21, 23, 50), new Date(2026, 11, 22, 0, 10), 'it').includes('21/12'));
+    dice('stesso giorno e mese di un altro anno: non e\' oggi', true, mostra(new Date(2025, 11, 22, 7, 23), adessoFisso, 'it').includes('22/12'));
+
     console.log('\n--- i testi ---');
     const costanti = leggi('src/constants.ts');
     for (const chiave of ['mcpLightWaiting', 'mcpNoAiYet', 'mcpLastContact']) {

@@ -49,6 +49,7 @@ const P = await carica('src/utils/pathUtils.ts');
 // ENGLISH: the .txt rules: Undo the emptying re-reads the shared .txt (parseSidecarText,
 //          tagDopoEditor); the previous code did not use them.
 const S = await carica('src/utils/sidecarTags.ts');
+const C = await carica('src/utils/tagCase.ts');
 // ITALIANO: il modulo della cronologia puo' non esserci ancora (codice di prima): allora resta vuoto.
 // ENGLISH: the history module may not exist yet (previous code): then it stays empty.
 let H = {};
@@ -76,7 +77,12 @@ const FUNZIONI = ['handleRestore', 'percorsiSuDisco', 'deleteImageFiles', 'delet
     'closeProjectNow', 'handleResetProject'];
 // ITALIANO: funzioni che il codice di prima non aveva: se mancano si va avanti senza.
 // ENGLISH: functions the previous code did not have: when missing, carry on without them.
-const FACOLTATIVE = ['fraseCestinoWindows', 'txtUsatoDaAltre', 'copieChiuseDelloStessoFile'];
+const FACOLTATIVE = ['fraseCestinoWindows', 'txtUsatoDaAltre', 'copieChiuseDelloStessoFile',
+    // ITALIANO: il cambio vero del riquadro delle trigger (render().handleGlobalTagsChange(['ohwx'])).
+    // ENGLISH: the real change of the trigger box (render().handleGlobalTagsChange(['ohwx'])).
+    'handleGlobalTagsChange',
+    // ITALIANO: «Chiudi senza salvare» della finestra a tre scelte. ENGLISH: "Close without saving" of the three-choice dialog.
+    'handleDiscardAndClose'];
 const testi = [];
 for (const nome of [...FUNZIONI, ...FACOLTATIVE]) {
     const testo = ritaglia(`    const ${nome} = `);
@@ -161,7 +167,37 @@ const NOMI = ['images', 'trashedImages', 'history', 'historyIndex', 'ultimoSvuot
     'portaSegno',
     // ITALIANO: l'effetto della cronologia spegne il passo chiesto dall'effetto dell'elenco (il codice di prima non l'aveva).
     // ENGLISH: the history effect turns off the step asked by the list effect (the previous code did not have it).
-    'passoElencoChiestoRef'];
+    'passoElencoChiestoRef',
+    // ITALIANO: Annulla lo svuotamento adatta le foto tornate al riquadro delle trigger (il codice di prima non l'aveva);
+    //           gli altri tre servono a handleGlobalTagsChange.
+    // ENGLISH: Undo the emptying fits the returned photos to the trigger box (the previous code did not have it);
+    //          the other three serve handleGlobalTagsChange.
+    'conRiquadroTrigger', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'segnaTagDelleTrigger',
+    // ITALIANO: il conto degli svuotamenti finiti, per chi stava leggendo una cartella; e la cronologia com'e' adesso,
+    //           per Annulla lo svuotamento (il codice di prima non li aveva).
+    // ENGLISH: the count of the emptyings done, for whoever was reading a folder; and the history as it is now, for
+    //          Undo the emptying (the previous code did not have them).
+    'svuotamentiRef', 'cronologiaRef', 'fotoNeiPassi',
+    // ITALIANO: Svuota cestino ricorda i tag usciti con una trigger che le foto avevano gia' (il codice di prima non l'aveva).
+    // ENGLISH: Empty trash remembers the tags that left with a trigger and that the photos already had (the previous code did not).
+    'triggerTolteNeiPassi', 'usciteConLaTrigger',
+    // ITALIANO: e le trigger entrate nel riquadro fino a ogni passo (il codice di prima non le aveva).
+    // ENGLISH: and the triggers that entered the box up to every step (the previous code did not have them).
+    'triggerEntrateRef',
+    // ITALIANO: e tutte quelle passate dal riquadro (il codice di prima non le aveva).
+    // ENGLISH: and all those that went through the box (the previous code did not have them).
+    'triggerVisteRef',
+    // ITALIANO: e i tag di prima di una trigger scritta a galleria vuota (il codice di prima non li aveva).
+    // ENGLISH: and the tags from before a trigger typed with an empty gallery (the previous code did not have them).
+    'tagPrimaDellaTriggerRef',
+    // ITALIANO: le foto di un import in corso, che usano anche loro il loro .txt (txtUsatoDaAltre).
+    // ENGLISH: the photos of a running import, which use their .txt too (txtUsatoDaAltre).
+    'importInCorsoRef',
+    // ITALIANO: le finestre che l'utente ha davanti (la seconda conferma del cestino non le copre), e quello che
+    //           serve a handleDiscardAndClose.
+    // ENGLISH: the dialogs the user has in front (the trash's second confirmation does not cover them), and what
+    //          handleDiscardAndClose needs.
+    'confirmDialogRef', 'saveCloseDialogRef', 'setSaveCloseDialog', 'chiudiFinestraSeRichiesto'];
 const codice = (await esbuild.transform(testi.join('\n'), { loader: 'ts' })).code;
 const fabbrica = new Function(...NOMI, codice + '\nreturn { ' + [...FUNZIONI, ...nomiFacoltativi, 'handleUndo', ...(redo ? ['handleRedo'] : []), 'effettoCronologia', 'effettoDisco', 'effettoTxtImport'].join(', ') + ' };');
 
@@ -221,12 +257,16 @@ export const apiFinta = ({ esitoDi = () => 'ok', prima = null, ripristino = null
             .map(([p, v]) => ({ name: p.slice(p.lastIndexOf('\\') + 1), dir: p.slice(0, p.lastIndexOf('\\')), tags: [],
                 ...(v === 'saltato' ? { skipped: true } : typeof v === 'string' ? { content: v } : {}) }));
     }
-    // ITALIANO: ripristiniFinoA: l'ora dello svuotamento passata a ogni chiamata (secondo argomento).
-    // ENGLISH: ripristiniFinoA: the emptying time passed to each call (second argument).
+    // ITALIANO: ripristiniFinoA e ripristiniDaQuando: la fine e l'inizio dello svuotamento passati a ogni
+    //           chiamata (secondo e terzo argomento).
+    // ENGLISH: ripristiniFinoA and ripristiniDaQuando: the emptying's end and start passed to each call
+    //          (second and third argument).
     a.ripristiniFinoA = [];
-    a.restoreTrashed = async (percorsi, finoA) => {
+    a.ripristiniDaQuando = [];
+    a.restoreTrashed = async (percorsi, finoA, daQuando) => {
         a.ripristini.push([...percorsi]);
         a.ripristiniFinoA.push(finoA);
+        a.ripristiniDaQuando.push(daQuando);
         await new Promise(ok => setTimeout(ok, 0));
         if (typeof ripristino === 'function') return ripristino(percorsi);
         return { results: percorsi.map(p => ({ percorso: p, esito: 'ok' })) };
@@ -240,17 +280,20 @@ export const apiFinta = ({ esitoDi = () => 'ok', prima = null, ripristino = null
    ENGLISH: the fake app with these photos. render() gives the real functions as seen from the
    current state; stato is the state; notifiche and revocati record what the user sees and which
    thumbnails were released; attendi() lets time pass (calls to the main process, updates). */
-export const creaApp = (immagini, { api = null } = {}) => {
+// ITALIANO: `importInCorsoRef` = quello del banco dell'import, per provare i due insieme (test-trash-during-import).
+// ENGLISH: `importInCorsoRef` = the import bench's one, to test the two together (test-trash-during-import).
+export const creaApp = (immagini, { api = null, importInCorsoRef = { current: [] } } = {}) => {
     const stato = {
         images: immagini, history: [], historyIndex: -1, ultimoSvuotamento: null, ripristinoInCorso: false, globalTriggers: [],
-        isEmptyingTrash: false, selectedForBulk: [], confirmDialog: { isOpen: false }, isTrashOpen: true,
+        isEmptyingTrash: false, selectedForBulk: [], confirmDialog: { isOpen: false }, saveCloseDialog: { isOpen: false, isSaving: false }, isTrashOpen: true,
     };
     const r = { stato, notifiche: [], revocati: [], avvisi: [] };
     const refs = { imagesRef: { current: immagini }, isUndoRedoAction: { current: false }, fotoChiuseRef: { current: new Map() }, ripristinoInCorsoRef: { current: false }, discoNotoRef: { current: new Map() },
-        globalTriggersRef: { current: [] }, triggerHistoryRef: { current: [] }, progettoGenRef: { current: 0 },
+        globalTriggersRef: { current: [] }, triggerHistoryRef: { current: [] }, triggerEntrateRef: { current: [] }, triggerVisteRef: { current: new Set() }, progettoGenRef: { current: 0 },
         aiCancelRequestedRef: { current: false }, aiAbortControllerRef: { current: null }, svuotamentoInCorsoRef: { current: false },
         customTagsHistoryRef: { current: [] }, customProjectTagsRef: { current: [] }, elencoRegistratoRef: { current: [] },
-        tagDelleTriggerRef: { current: new WeakMap() }, txtAllImportRef: { current: new Map() }, passoElencoChiestoRef: { current: false } };
+        tagDelleTriggerRef: { current: new WeakMap() }, tagPrimaDellaTriggerRef: { current: new WeakMap() }, txtAllImportRef: { current: new Map() }, passoElencoChiestoRef: { current: false }, svuotamentiRef: { current: 0 },
+        cronologiaRef: { current: { passi: [], indice: -1 } }, confirmDialogRef: { current: stato.confirmDialog }, saveCloseDialogRef: { current: stato.saveCloseDialog } };
     const nulla = () => { };
     const memoria = { getItem: () => null, setItem: nulla, removeItem: nulla };
     const coda = [];
@@ -266,6 +309,11 @@ export const creaApp = (immagini, { api = null } = {}) => {
             // ITALIANO: come App.tsx a ogni disegno: il ref segue isEmptyingTrash.
             // ENGLISH: as App.tsx on every render: the ref follows isEmptyingTrash.
             refs.svuotamentoInCorsoRef.current = stato.isEmptyingTrash;
+            // ITALIANO: e cosi' le due finestre. ENGLISH: and so do the two dialogs.
+            refs.confirmDialogRef.current = stato.confirmDialog;
+            refs.saveCloseDialogRef.current = stato.saveCloseDialog;
+            // ITALIANO: e l'effetto che ricorda le trigger passate dal riquadro. ENGLISH: and the effect that remembers the triggers that went through the box.
+            stato.globalTriggers.forEach(x => refs.triggerVisteRef.current.add(x));
             if (stato.images !== prima) {
                 // ITALIANO: gli effetti su [images], nell'ordine di App.tsx: cronologia, imagesRef, ricordo
                 //           del disco, .txt letto all'import.
@@ -282,7 +330,7 @@ export const creaApp = (immagini, { api = null } = {}) => {
         coda.push([chiave, v]);
         if (!programmato) { programmato = true; queueMicrotask(scarica); }
     };
-    const render = () => fabbrica(
+    const render = () => (refs.cronologiaRef.current = { passi: stato.history, indice: stato.historyIndex }, fabbrica)(
         stato.images, stato.images.filter(i => i.isTrashed), stato.history, stato.historyIndex, stato.ultimoSvuotamento, stato.ripristinoInCorso,
         imposta('images'), imposta('history'), imposta('historyIndex'), imposta('ultimoSvuotamento'), imposta('ripristinoInCorso'), imposta('isEmptyingTrash'),
         imposta('selectedForBulk'), imposta('confirmDialog'), imposta('isTrashOpen'),
@@ -296,7 +344,10 @@ export const creaApp = (immagini, { api = null } = {}) => {
         H.addPhotosToHistory || ((h) => h),
         S.parseSidecarText, S.tagDopoEditor, nulla, nulla, S.txtNonLettoInVigore || (() => false), refs.svuotamentoInCorsoRef, { current: null },
         refs.customTagsHistoryRef, refs.customProjectTagsRef, refs.elencoRegistratoRef,
-        H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef, H.portaSegno || ((da, copia) => copia), refs.passoElencoChiestoRef);
+        H.segnaPassoNuovo || nulla, refs.tagDelleTriggerRef, refs.txtAllImportRef, H.portaSegno || ((da, copia) => copia), refs.passoElencoChiestoRef,
+        H.conRiquadroTrigger || ((x) => x), C.uniqueTagsIgnoringCase, C.hasTagIgnoringCase, H.segnaTagDelleTrigger || nulla,
+        refs.svuotamentiRef, refs.cronologiaRef, H.fotoNeiPassi, H.triggerTolteNeiPassi || (() => new Map()), H.usciteConLaTrigger || (() => new Map()), refs.triggerEntrateRef, refs.triggerVisteRef, refs.tagPrimaDellaTriggerRef, importInCorsoRef,
+        refs.confirmDialogRef, refs.saveCloseDialogRef, imposta('saveCloseDialog'), nulla);
     // ITALIANO: il montaggio: l'effetto della cronologia gira una volta con l'elenco iniziale.
     // ENGLISH: the mount: the history effect runs once with the initial list.
     render().effettoCronologia();
@@ -304,6 +355,9 @@ export const creaApp = (immagini, { api = null } = {}) => {
     render().effettoTxtImport();
     scarica();
     r.render = render;
+    // ITALIANO: per far passare di qui gli aggiornamenti di un altro banco (vedi `ponte` in import-harness.mjs).
+    // ENGLISH: to send another bench's updates through here (see `ponte` in import-harness.mjs).
+    r.imposta = imposta;
     r.refs = refs;
     r.attendi = async (giri = 5) => { for (let i = 0; i < giri; i++) await new Promise(ok => setTimeout(ok, 0)); };
     // ITALIANO: un'altra azione dell'utente sulle foto (cestinarne una, cambiare dei tag): passa da
@@ -311,6 +365,8 @@ export const creaApp = (immagini, { api = null } = {}) => {
     // ENGLISH: another user action on the photos (trashing one, editing tags): it goes through
     //          setImages as in the app, so it enters the history.
     r.modifica = (f) => imposta('images')(f);
+    // ITALIANO: apre la finestra a tre scelte di «Chiudi progetto». ENGLISH: opens the three-choice dialog of "Close project".
+    r.treScelte = () => imposta('saveCloseDialog')({ isOpen: true, isSaving: false });
     r.cestina = (id) => r.modifica(prev => prev.map(i => (i.id === id ? { ...i, isTrashed: true } : i)));
     // ITALIANO: quello che mostra la galleria: id e se sta nel cestino.
     // ENGLISH: what the gallery shows: id and whether it is in the trash.

@@ -12,7 +12,8 @@
 *******************************************************************************
 *******************************************************************************/
 
-import { hasTagIgnoringCase } from './tagCase';
+import { hasTagIgnoringCase, uniqueTagsIgnoringCase } from './tagCase';
+import { tagDopoEditor } from './sidecarTags';
 
 // ITALIANO: Toglie da OGNI passo della cronologia le foto con questi id. Si usa quando i loro file
 //   hanno lasciato il disco (Cestino di Windows o cancellazione definitiva): prima la cronologia
@@ -31,21 +32,21 @@ export const purgeIdsFromHistory = <T extends { id: string }>(history: T[][], id
 //   sono tornati dal Cestino di Windows si aggiungono in fondo a OGNI passo che non le ha, cosi'
 //   il loro ritorno non e' un passo da annullare. Prima lo era: un Ctrl+Z subito dopo le toglieva
 //   dall'app mentre i file erano di nuovo nella cartella, e una foto il cui .txt non era tornato
-//   perdeva anche i tag che c'erano solo in memoria. I passi vuoti (la galleria di prima
-//   dell'import) restano vuoti. Il numero dei passi non cambia; la cronologia passata non si tocca.
+//   perdeva anche i tag che c'erano solo in memoria. Il passo vuoto della galleria di prima
+//   dell'import resta vuoto. Il numero dei passi non cambia; la cronologia passata non si tocca.
 // ENGLISH: The opposite of purgeIdsFromHistory, for "Undo the emptying": the photos whose files came
 //   back from the Windows Recycle Bin are appended to EVERY step that lacks them, so their return
 //   is not a step to undo. It used to be: a Ctrl+Z right after took them out of the app while the
 //   files were back in the folder, and a photo whose .txt had not come back also lost the tags
-//   that existed only in memory. Empty steps (the gallery before the import) stay empty. The
+//   that existed only in memory. The empty step of the gallery before the import stays empty. The
 //   number of steps does not change; the history passed in is left untouched.
-// ITALIANO: `indiceAttuale` = il passo che e' a schermo. I passi vuoti dal secondo fino a lui
+// ITALIANO: `indiceAttuale` = il passo che e' a schermo. Quando c'e', i passi vuoti dal secondo in poi
 //   ricevono le foto anche loro: sono vuoti solo perche' lo svuotamento ne ha tolto TUTTE le foto
 //   del progetto. Senza, ogni passo restava vuoto, le foto tornate non entravano in nessuno e, dopo
 //   "Ripristina tutto", un Ctrl+Z svuotava la galleria mentre i loro file erano di nuovo nella
 //   cartella. Il primo passo (la galleria vuota di prima dell'import) resta vuoto, e un Ctrl+Z fin
 //   li' toglie le foto come sempre quando si annulla l'import.
-// ENGLISH: `indiceAttuale` = the step on screen. The empty steps from the second one up to it
+// ENGLISH: `indiceAttuale` = the step on screen. When given, the empty steps from the second one on
 //   receive the photos too: they are empty only because the emptying took out EVERY photo of the
 //   project. Without it, every step stayed empty, the returned photos entered none and, after
 //   "Restore all", a Ctrl+Z emptied the gallery while their files were back in the folder. The first
@@ -59,10 +60,18 @@ export const purgeIdsFromHistory = <T extends { id: string }>(history: T[][], id
 //   receives the returned photos too. Otherwise the steps with the photos were all equal, Ctrl+Z
 //   skipped them and reached the empty gallery: a single Ctrl+Z right after "Undo the emptying"
 //   took every photo just returned out of the app (and the tags that existed only in memory).
+// ITALIANO: anche i passi DOPO quello a schermo: fatto un Ctrl+Z fra lo svuotamento e il suo annullamento, i
+//   passi «da rifare» restavano vuoti, e Ctrl+Shift+Z toglieva dalla galleria e dal cestino le foto appena
+//   tornate. I passi vuoti vengono da foto chiuse, cestinate o svuotate, e con un'altra foto in galleria le
+//   foto tornate entravano gia' anche in quelli.
+// ENGLISH: the steps AFTER the one on screen too: with a Ctrl+Z between the emptying and its undoing, the steps
+//   "to redo" stayed empty, and Ctrl+Shift+Z took the photos just returned out of the gallery and the trash.
+//   Empty steps come from photos closed, trashed or emptied, and with another photo in the gallery the returned
+//   photos already entered those too.
 export const addPhotosToHistory = <T extends { id: string }>(history: T[][], photos: T[], indiceAttuale = -1): T[][] => {
     const tuttiVuoti = history.every(passo => passo.length === 0);
     return history.map((passo, indice) => {
-        if (passo.length === 0 && !tuttiVuoti && !(indice > 0 && indice <= indiceAttuale)) return passo;
+        if (passo.length === 0 && !tuttiVuoti && !(indice > 0 && indiceAttuale >= 0)) return passo;
         const presenti = new Set(passo.map(foto => foto.id));
         const mancanti = photos.filter(foto => !presenti.has(foto.id));
         return mancanti.length > 0 ? [...passo, ...mancanti] : passo;
@@ -172,6 +181,58 @@ export const withLiveOriginalTags = <T extends { id: string; tags?: string[]; or
         const copia = { ...foto, originalTags: suDisco.get(foto.id) };
         if (segnati) portaSegno(foto as T & { tags: string[] }, copia as T & { tags: string[] }, segnati);
         return copia;
+    });
+
+// ITALIANO: Tutte le foto che stanno nei passi della cronologia, una volta per id, con la versione dell'ultimo
+//   passo che la contiene. Serve a trovare quelle che adesso non sono in galleria ma che Ctrl+Z o
+//   Ctrl+Shift+Z possono riportare. Il risultato si ricorda finche' la cronologia e' la stessa: «Svuota
+//   cestino» lo chiede per ogni foto, e 50 passi con migliaia di foto sono tanti.
+// ENGLISH: All the photos in the history steps, once per id, with the version of the last step that holds
+//   it. It serves to find those that are not in the gallery now but that Ctrl+Z or Ctrl+Shift+Z can bring
+//   back. The result is remembered while the history is the same: "Empty trash" asks for it for every
+//   photo, and 50 steps with thousands of photos are a lot.
+const fotoDeiPassi = new WeakMap<object, Map<string, any>>();
+export const fotoNeiPassi = <T extends { id: string }>(passi: T[][]): Map<string, T> => {
+    let trovate = fotoDeiPassi.get(passi);
+    if (!trovate) {
+        trovate = new Map<string, T>();
+        for (let k = passi.length - 1; k >= 0; k--) for (const foto of passi[k]) if (!trovate.has(foto.id)) trovate.set(foto.id, foto);
+        fotoDeiPassi.set(passi, trovate);
+    }
+    return trovate;
+};
+
+// ITALIANO: Le foto fuori dalla galleria il cui .txt l'ha riscritto qualcun altro (la gemella con lo stesso
+//   .txt, l'editor dei file di tag), dentro i passi della cronologia: `seguite` = id -> i tag scritti, il
+//   ricordo del disco di prima (`prima`) e, se c'e', l'id della foto che ha scritto (`fonte`). In ogni passo
+//   la foto prende i tag che la fonte ha li' (cosi' le gemelle restano d'accordo passo per passo), o quelli
+//   scritti se la fonte non c'e', con sopra le modifiche sue (tagDopoEditor). Prima tornava coi tag vecchi e il
+//   Salva dopo li riscriveva sopra il file. I passi e le foto che non cambiano restano gli stessi oggetti; la
+//   copia porta il segno dei tag delle trigger (portaSegno). `riquadri` = il riquadro delle trigger di ogni passo
+//   (dove manca vale `triggers`): con quello di adesso in tutti, corretta «OHWX» in «ohwx», Ctrl+Z rimetteva
+//   «OHWX» nel riquadro ma non su questa foto, e Salva scriveva la trigger in mezzo ai tag.
+// ENGLISH: The photos out of the gallery whose .txt someone else rewrote (the twin with the same .txt, the tag
+//   file editor), inside the history steps: `seguite` = id -> the tags written, the earlier record of the disk
+//   (`prima`) and, if any, the id of the photo that wrote (`fonte`). In every step the photo takes the tags the
+//   source has there (so the twins agree step by step), or those written if the source is not there, with its
+//   own edits on top (tagDopoEditor). It used to come back with the old tags and the next Save wrote them over
+//   the file. Steps and photos that do not change stay the same objects; the copy carries the trigger-tag mark
+//   (portaSegno). `riquadri` = every step's trigger box (where missing, `triggers` applies): with the current one
+//   in all of them, after correcting "OHWX" into "ohwx" Ctrl+Z put "OHWX" back in the box but not on this photo,
+//   and Save wrote the trigger in the middle of the tags.
+export type TxtSeguito = { tags: string[]; prima: string[]; fonte?: string };
+export const seguiTxtNeiPassi = <T extends { id: string; tags: string[]; originalTags?: unknown; baseTxtNonLetto?: string[] }>(passi: T[][],
+    seguite: Map<string, TxtSeguito>, triggers: string[], segnati: WeakMap<object, string[]>, riquadri: string[][] = []): T[][] =>
+    passi.map((passo, i) => {
+        if (!passo.some(foto => seguite.has(foto.id))) return passo;
+        const tagDi = new Map(passo.map(foto => [foto.id, foto.tags]));
+        return passo.map(foto => {
+            const s = seguite.get(foto.id);
+            if (!s) return foto;
+            const scritti = (s.fonte !== undefined && tagDi.get(s.fonte)) || s.tags;
+            const tags = tagDopoEditor(foto.tags, s.prima, scritti, riquadri[i] || triggers, foto.baseTxtNonLetto).tags;
+            return JSON.stringify(tags) === JSON.stringify(foto.tags) ? foto : portaSegno(foto, { ...foto, tags, originalTags: [...s.tags] }, segnati);
+        });
     });
 
 // ITALIANO: Per ogni foto di ogni passo della cronologia, i tag che ci ha messo una TRIGGER WORD (e
@@ -313,4 +374,101 @@ export const portaSegno = <T extends { tags: string[] }>(da: T, copia: T, segnat
     segnati.set(copia, suoi.length === segno.length && suoi.every((t, k) => t === segno[k]) ? segno
         : suoi.length === 0 ? NESSUN_TAG : suoi);
     return copia;
+};
+
+// ITALIANO: La foto con le trigger del riquadro `a`, partendo da quelle del riquadro `da` con cui i suoi tag
+//   erano d'accordo. Serve ad «Annulla lo svuotamento»: la foto torna con i tag del momento dello
+//   svuotamento, ma intanto il riquadro puo' essere cambiato (tornava senza la trigger nuova, o con la
+//   vecchia come tag qualsiasi, e risultava salvata), e ogni passo della cronologia in cui rientra ha il suo
+//   (Ctrl+Z toglieva la trigger dal riquadro e dalle altre foto ma non da lei). Conta solo la DIFFERENZA fra
+//   i due: una trigger tolta a mano da questa foto non torna. Quelle aggiunte vanno davanti; quelle tolte
+//   escono se le ha messe una trigger (il segno di segnaTagDelleTrigger): il ritorno non e' un passo e
+//   Ctrl+Z non ridarebbe un tag scritto a mano o gia' nel .txt, la regola della trigger tolta a galleria vuota.
+//   Quelle in `sempre` escono in ogni caso: le ha tolte un passo della cronologia, con altre foto in galleria,
+//   e Ctrl+Z le ridà anche a questa foto. Prima, in un dataset riaperto (ohwx gia' nei .txt), cambiando ohwx
+//   in sks lei sola tornava con tutte e due. Escono anche se non erano in `da`: la trigger puo' essere entrata
+//   nel riquadro dopo lo svuotamento. originalTags non cambia: la foto risulta da salvare. Se i tag non cambiano torna lo
+//   STESSO oggetto; se no la copia ha gia' il suo segno.
+// ENGLISH: The photo with the triggers of the box `a`, starting from those of the box `da` its tags agreed
+//   with. It serves "Undo the emptying": the photo comes back with the tags of the moment of the emptying,
+//   but meanwhile the box may have changed (it came back without the new trigger, or with the old one as an
+//   ordinary tag, and counted as saved), and every history step it re-enters has its own (Ctrl+Z took the
+//   trigger off the box and the other photos but not off this one). Only the DIFFERENCE between the two
+//   counts: a trigger removed from this photo by hand does not come back. The added ones go first; the
+//   removed ones leave if a trigger put them there (the mark of segnaTagDelleTrigger): the return is no step
+//   and Ctrl+Z would not give back a tag typed by hand or already in the .txt, the rule of the trigger removed
+//   with an empty gallery. Those in `sempre` leave in any case: a history step removed them, with other photos
+//   in the gallery, and Ctrl+Z gives them back to this photo too. In a reopened dataset (ohwx already in the
+//   .txt files), changing ohwx into sks, this one alone used to come back with both. They leave even if they were not in `da`:
+//   the trigger may have entered the box after the emptying. originalTags does not change: the photo counts as unsaved. If the
+//   tags do not change the SAME object comes back; otherwise the copy already has its mark.
+export const conRiquadroTrigger = <T extends { id: string; tags: string[]; originalTags?: unknown }>(
+    foto: T, da: string[], a: string[], segnati: WeakMap<object, string[]>, txtAllImport: Map<string, unknown>, sempre: string[] = NESSUN_TAG): T => {
+    const esce = (t: string) => hasTagIgnoringCase(sempre, t) && !hasTagIgnoringCase(a, t);
+    if (stesseTrigger(da, a) && !foto.tags.some(esce)) return foto;
+    if (!segnati.has(foto)) segnaTagDelleTrigger([[foto]], [da], da, segnati, txtAllImport);
+    const segno = segnati.get(foto) || NESSUN_TAG;
+    const restano = foto.tags.filter(t => !esce(t) && (hasTagIgnoringCase(a, t) || !hasTagIgnoringCase(da, t) || !hasTagIgnoringCase(segno, t)));
+    const messe = a.filter(t => !hasTagIgnoringCase(da, t) && !hasTagIgnoringCase(restano, t));
+    const uniti = uniqueTagsIgnoringCase([...messe, ...restano], a);
+    const tags = [...a.filter(t => uniti.includes(t)), ...uniti.filter(t => !a.includes(t))];
+    if (stesseTrigger(tags, foto.tags)) return foto;
+    const copia = { ...foto, tags };
+    segnati.set(copia, tags.filter(t => hasTagIgnoringCase(segno, t) || hasTagIgnoringCase(messe, t)));
+    return copia;
+};
+
+// ITALIANO: Per ogni foto di `ids`, i tag che aveva e che sono usciti INSIEME alla trigger uguale (tolta dal riquadro), non
+//   tolti a mano da quella foto. Serve quando due foto usano lo stesso .txt: salvata l'altra con quel tag riscritto a
+//   mano, questa lo riprende (vedi `usciti` in tagDopoEditor); uno tolto a mano resta tolto. Prima i due casi erano uguali:
+//   la foto restava senza, da salvare, e il Salva dopo cancellava il tag dal .txt e da tutte e due. `passi` in ordine,
+//   l'ultimo e' lo stato di adesso; `riquadri` = il riquadro delle trigger di ognuno. Vale l'ultima uscita di ogni tag.
+// ENGLISH: For every photo in `ids`, the tags it had and that left TOGETHER with the equal trigger (removed from the box),
+//   not removed by hand from that photo. It serves when two photos use the same .txt: once the other is saved with that
+//   tag typed again by hand, this one takes it back (see `usciti` in tagDopoEditor); one removed by hand stays removed.
+//   The two cases used to be alike: the photo stayed without it, unsaved, and the next Save deleted the tag from the .txt
+//   and from both. `passi` in order, the last one is the state of now; `riquadri` = each one's trigger box. Each tag's last
+//   exit counts.
+export const usciteConLaTrigger = <T extends { id: string; tags: string[] }>(passi: T[][], riquadri: (string[] | undefined)[], ids: Set<string>): Map<string, string[]> => {
+    const uscite = new Map<string, string[]>();
+    const ultima = new Map<string, { tags: string[]; riquadro: string[] }>();
+    passi.forEach((passo, k) => {
+        const riquadro = riquadri[k] || NESSUN_TAG;
+        for (const foto of passo) {
+            if (!ids.has(foto.id)) continue;
+            const prima = ultima.get(foto.id);
+            ultima.set(foto.id, { tags: foto.tags, riquadro });
+            if (!prima || prima.tags === foto.tags) continue;
+            const via = prima.tags.filter(t => !hasTagIgnoringCase(foto.tags, t));
+            const con = via.filter(t => hasTagIgnoringCase(prima.riquadro, t) && !hasTagIgnoringCase(riquadro, t));
+            const gia = uscite.get(foto.id);
+            if (!gia && con.length === 0) continue;
+            uscite.set(foto.id, [...(gia || NESSUN_TAG).filter(t => !hasTagIgnoringCase(foto.tags, t) && !hasTagIgnoringCase(via, t)), ...con]);
+        }
+    });
+    return uscite;
+};
+
+// ITALIANO: Per ogni foto di `ids`, i tag che aveva gia' in TUTTI i passi prima che una trigger uguale entrasse nel
+//   riquadro (`riquadri` = quello di ogni passo): il dataset riaperto con ohwx nei .txt. Togliere la trigger li
+//   porta via, ma nei passi prima ci sono ancora: «Annulla lo svuotamento» li rimette solo li'. Se in uno di quei
+//   passi il tag manca (tolto a mano, o scritto a mano a meta') non c'e': dopo lo svuotamento non si sa piu' in
+//   quale passo, e un tag tolto a mano non deve tornare.
+// ENGLISH: For every photo of `ids`, the tags it already had in ALL the steps before an equal trigger entered the
+//   box (`riquadri` = the one of every step): the dataset reopened with ohwx in the .txt files. Removing the trigger
+//   takes them away, but in the steps before they are still there: "Undo the emptying" puts them back only there. If
+//   the tag is missing in one of those steps (removed by hand, or typed by hand halfway) it is not included: after
+//   the emptying nobody knows any more in which step, and a tag removed by hand must not come back.
+export const triggerTolteNeiPassi = <T extends { id: string; tags: string[] }>(passi: T[][], riquadri: (string[] | undefined)[], ids: Set<string>): Map<string, string[]> => {
+    const trovate = new Map<string, string[]>();
+    for (const x of uniqueTagsIgnoringCase(passi.flatMap((passo, k) => (passo.length > 0 ? riquadri[k] || NESSUN_TAG : NESSUN_TAG)))) {
+        const entra = passi.findIndex((passo, k) => passo.length > 0 && hasTagIgnoringCase(riquadri[k] || NESSUN_TAG, x));
+        const sempre = new Map<string, string | undefined>();
+        passi.slice(0, entra).forEach(passo => passo.forEach(foto => {
+            if (!ids.has(foto.id) || (sempre.has(foto.id) && sempre.get(foto.id) === undefined)) return;
+            sempre.set(foto.id, foto.tags.find(t => hasTagIgnoringCase([x], t)));
+        }));
+        sempre.forEach((tag, id) => { if (tag !== undefined) trovate.set(id, [...(trovate.get(id) || NESSUN_TAG), tag]); });
+    }
+    return trovate;
 };

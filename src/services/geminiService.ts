@@ -17,9 +17,9 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { stripImageMetadata, METADATI_NON_PULIBILI } from '../utils/imageMetadata';
 import { fileDiAdesso, type FotoConCartella } from '../utils/freshFile';
 import { eFileImmagine } from '../utils/imageFile';
+import { TXT_TAG_MAX_CHARS } from '../utils/sidecarTags';
 
 const CUSTOM_PROMPT_MAX_LENGTH = 500;
-const TAG_MAX_LENGTH = 60;
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 90_000;
 const VERIFY_TIMEOUT_MS = 30_000;
@@ -179,7 +179,13 @@ const validateAndCleanTags = (raw: unknown, maxTags: number): string[] => {
         //          tags shown as a single pill, the dedupe cannot see them and the tag limit
         //          counts elements instead of tags.
         for (const pezzo of item.split(/[,\n\r]+/)) {
-            const cleaned = pezzo.toLowerCase().trim().slice(0, TAG_MAX_LENGTH);
+            // ITALIANO: lo stesso tetto dei .txt: con 60 caratteri una frase finiva monca nel dataset
+            //           senza avviso. Il secondo trim toglie lo spazio che il taglio puo' lasciare in
+            //           coda: dopo la riapertura lo stesso tag contava come nuovo.
+            // ENGLISH: the same cap as the .txt files: with 60 characters a sentence reached the
+            //          dataset cut off with no notice. The second trim removes the space the cut may
+            //          leave at the end: after reopening, the same tag counted as new.
+            const cleaned = pezzo.toLowerCase().trim().slice(0, TXT_TAG_MAX_CHARS).trim();
             if (!cleaned) continue;
             if (seen.has(cleaned)) continue;
             seen.add(cleaned);
@@ -343,8 +349,12 @@ export const getModelTier = (modelId: string): GeminiTier => {
     //           dal solo nome 2.5-flash-lite ha il piano gratuito e 3.5-flash-lite no.
     // ENGLISH: a flash-lite, or an id with no version (e.g. the omni video line), is 'unknown':
     //          by name alone 2.5-flash-lite has a free tier and 3.5-flash-lite does not.
+    // ITALIANO: senza "flash" solo un "pro" e' 'paid'. I nomi nuovi non dicono niente: 4-hydrogen ha il
+    //           piano gratuito e 4-carbon no.
+    // ENGLISH: without "flash" only a "pro" is 'paid'. The new names say nothing: 4-hydrogen has a free
+    //          tier and 4-carbon does not.
     const id = String(modelId || '').toLowerCase();
-    if (!id.includes('flash')) return 'paid';
+    if (!id.includes('flash')) return /-pro(?=-|$)/.test(id) ? 'paid' : 'unknown';
     if (id.includes('lite') || versioneDi(id).length === 0) return 'unknown';
     return 'limited';
 };
@@ -373,7 +383,17 @@ export type GeminiErrorKind = 'invalid_key' | 'billing_required' | 'rate_limit' 
 //          the screens avoid saying "billing required" to someone who only has to enable the API.
 // ITALIANO: `senzaGratuito` = 429 con limite 0: il modello non ha un piano gratuito su questa chiave.
 // ENGLISH: `senzaGratuito` = 429 with limit 0: the model has no free tier on this key.
-export type GeminiErrore = { kind: GeminiErrorKind; message: string; quotaGiorno?: boolean; progetto?: boolean; senzaGratuito?: boolean };
+// ITALIANO: `creditoFinito` = 429 di un progetto che paga: credito prepagato finito o tetto di spesa
+//           raggiunto. Aspettare non serve. Resta 'rate_limit': il modello esiste, e non e' "serve la
+//           fatturazione". Testi di Google non verificati in rete: se cambiano, resta un limite qualunque.
+// ENGLISH: `creditoFinito` = 429 of a paying project: prepaid credit used up or spending cap reached.
+//          Waiting is pointless. It stays 'rate_limit': the model exists, and it is not "billing
+//          required". Google's texts not verified online: if they change, it is a plain limit again.
+// ITALIANO: `daVerificare` = insieme a `progetto`: Google chiede di verificare il progetto (con il telefono)
+//           prima di dargli il piano gratuito. Il rimedio non e' ne' pagare ne' cambiare progetto.
+// ENGLISH: `daVerificare` = together with `progetto`: Google asks to verify the project (with a phone)
+//          before giving it the free tier. The remedy is neither paying nor changing project.
+export type GeminiErrore = { kind: GeminiErrorKind; message: string; quotaGiorno?: boolean; progetto?: boolean; daVerificare?: boolean; senzaGratuito?: boolean; creditoFinito?: boolean };
 export const classifyGeminiError = (err: any): GeminiErrore => {
     const msg = String(err?.message || err || '');
     if (err?.geminiKind === 'blocked') return { kind: 'blocked', message: msg };
@@ -407,6 +427,9 @@ export const classifyGeminiError = (err: any): GeminiErrore => {
     const limite = (): GeminiErrore => {
         const senzaGratuito = /limit:\s*0(?![\d.])/i.test(msg) || /quotaValue[^0-9]{0,6}0(?![\d.])/.test(msg);
         if (senzaGratuito) return { kind: 'model_unavailable', message: msg, senzaGratuito: true };
+        // ITALIANO: mai sulle parole 'billing' o 'plan': ci sono anche nel limite al minuto.
+        // ENGLISH: never on the words 'billing' or 'plan': the per-minute limit has them too.
+        if (/prep(aid|ay(ment)?)\s+credits?|spend(ing)?\s+caps?\b/i.test(msg)) return { kind: 'rate_limit', message: msg, creditoFinito: true };
         // ITALIANO: la quota superata e' del giorno (quotaId "...PerDay...") e non del minuto.
         // ENGLISH: the quota hit is the daily one (quotaId "...PerDay...") and not the per-minute one.
         return { kind: 'rate_limit', message: msg, quotaGiorno: /PerDay/i.test(msg) };
@@ -430,6 +453,13 @@ export const classifyGeminiError = (err: any): GeminiErrore => {
         || /reported as leaked|API_KEY_[A-Z_]*BLOCKED|API_KEY_EXPIRED|API key expired/i.test(msg)
         || stato === 401 || (senzaStato && msg.includes('401'))) {
         return { kind: 'invalid_key', message: msg };
+    }
+    // ITALIANO: il progetto da verificare: il messaggio di Google nomina anche "set up billing" come
+    //           alternativa, quindi si riconosce prima di guardare la parola 'billing'.
+    // ENGLISH: the project to be verified: Google's message also names "set up billing" as an
+    //          alternative, so it is recognised before looking at the word 'billing'.
+    if (/FREE_TIER_VERIFICATION_REQUIRED|must be verified before it can use/i.test(msg)) {
+        return { kind: 'billing_required', message: msg, progetto: true, daVerificare: true };
     }
     // ITALIANO: SERVICE_DISABLED da solo (API Gemini mai attivata sul progetto) e' il progetto,
     //           non la fatturazione: il rimedio e' attivare l'API. Con la parola 'billing', un
@@ -478,7 +508,13 @@ export const classifyGeminiError = (err: any): GeminiErrore => {
 //   even be saved. That is exactly the tie the automatic model selection exists to remove,
 //   still alive at the front door. Now we ask for the first page of the model list: it
 //   proves the key is valid, costs no tokens, and does not depend on which models exist.
-export const verifyGeminiApiKey = async (apiKey: string): Promise<{ ok: boolean; error?: string; errorKind?: GeminiErrorKind; progetto?: boolean }> => {
+// ITALIANO: `forseNuova` = Google ha risposto 401: per la sua guida una chiave appena creata puo'
+//           metterci fino a un minuto ad attivarsi e intanto riceve proprio quello. Le altre chiavi
+//           non valide (corta, caratteri strani, 400, trapelata) non lo hanno: aspettare non serve.
+// ENGLISH: `forseNuova` = Google answered 401: by its guide a key just created may take up to a minute
+//          to become active and gets exactly that meanwhile. The other invalid keys (short, odd
+//          characters, 400, leaked) do not carry it: waiting is pointless.
+export const verifyGeminiApiKey = async (apiKey: string): Promise<{ ok: boolean; error?: string; errorKind?: GeminiErrorKind; progetto?: boolean; daVerificare?: boolean; forseNuova?: boolean }> => {
     if (!apiKey || typeof apiKey !== 'string' || apiKey.length < 20) {
         return { ok: false, error: 'API key looks invalid (too short)', errorKind: 'invalid_key' };
     }
@@ -500,7 +536,11 @@ export const verifyGeminiApiKey = async (apiKey: string): Promise<{ ok: boolean;
         });
         return { ok: true };
     } catch (err: any) {
-        const { kind, message, progetto } = classifyGeminiError(err);
+        const { kind, message, progetto, daVerificare } = classifyGeminiError(err);
+        if (kind === 'invalid_key' && err?.status === 401) {
+            return { ok: false, error: message.slice(0, 200), errorKind: kind, forseNuova: true };
+        }
+        if (daVerificare) return { ok: false, error: message.slice(0, 200), errorKind: kind, progetto: true, daVerificare: true };
         return progetto
             ? { ok: false, error: message.slice(0, 200), errorKind: kind, progetto: true }
             : { ok: false, error: message.slice(0, 200), errorKind: kind };
@@ -526,7 +566,8 @@ export const verifyGeminiApiKey = async (apiKey: string): Promise<{ ok: boolean;
       senza averlo controllato.
    4. UN LIMITE DI FREQUENZA NON DICE NIENTE SUL MODELLO. Se la prova torna "troppe richieste",
       il modello esiste eccome: siamo solo di corsa. Trattarlo come uno scarto farebbe scendere
-      il programma di versione al primo momento di traffico.
+      il programma di versione al primo momento di traffico. Se pero' il modello in uso e' gia'
+      morto (riparazione) si prova il candidato dopo: la quota e' per modello.
 
    Se qualunque cosa non torna - rete assente, risposta di forma inattesa, nessun candidato che
    passi la prova - NON si cambia niente e resta il modello di adesso. Meglio fermi che spostati
@@ -550,7 +591,8 @@ export const verifyGeminiApiKey = async (apiKey: string): Promise<{ ok: boolean;
       hoping would be declaring success without checking, all over again.
    4. A RATE LIMIT SAYS NOTHING ABOUT THE MODEL. If the probe comes back "too many requests",
       the model exists just fine - we are simply going too fast. Treating that as a rejection
-      would downgrade the program at the first busy moment.
+      would downgrade the program at the first busy moment. If the model in use is already dead
+      though (a repair), the next candidate is tried: the quota is per model.
 
    If anything does not add up - no network, an unexpected response shape, no candidate passing
    the probe - NOTHING changes and the current model stays. Better still than moved onto
@@ -681,7 +723,7 @@ export const elencaModelliRemoti = async (apiKey: string): Promise<ModelloTrovat
 //           'sovraccarico' quando Google ha risposto ma il modello e' sovraccarico (503/500).
 // ENGLISH: the real probe. 'incerto' when the outcome says nothing about the model itself;
 //          'sovraccarico' when Google answered but the model is overloaded (503/500).
-export const provaModello = async (apiKey: string, id: string, tempoMs: number = PROVA_TIMEOUT_MS): Promise<'ok' | 'no' | 'occupato' | 'sovraccarico' | 'incerto'> => {
+export const provaModello = async (apiKey: string, id: string, tempoMs: number = PROVA_TIMEOUT_MS): Promise<'ok' | 'no' | 'occupato' | 'creditoFinito' | 'chiaveNonValida' | 'progettoRifiutato' | 'progettoDaVerificare' | 'sovraccarico' | 'incerto'> => {
     const tempo = AbortSignal.timeout(tempoMs);
     try {
         const ai = new GoogleGenAI({ apiKey });
@@ -708,8 +750,17 @@ export const provaModello = async (apiKey: string, id: string, tempoMs: number =
         //          network: as in the all-models probe. Before, it became 'incerto' and "Check now"
         //          said "Google unreachable" with the network working.
         if (tempo.aborted) return 'sovraccarico';
-        const { kind } = classifyGeminiError(err);
-        if (kind === 'rate_limit') return 'occupato';
+        const { kind, creditoFinito, progetto, daVerificare } = classifyGeminiError(err);
+        // ITALIANO: la chiave o il progetto rifiutati (l'elenco dei modelli puo' rispondere lo stesso) non
+        //           dicono niente del modello: ogni candidato darebbe la stessa risposta, come in statoDaErrore.
+        //           Senza `progetto` e' la fatturazione di QUESTO modello: 'no', e si prova il candidato dopo.
+        // ENGLISH: a refused key or project (the model list may answer all the same) says nothing about the
+        //          model: every candidate would give the same answer, as in statoDaErrore. Without
+        //          `progetto` it is THIS model's billing: 'no', and the next candidate is probed.
+        if (kind === 'invalid_key') return 'chiaveNonValida';
+        if (daVerificare) return 'progettoDaVerificare';
+        if (progetto) return 'progettoRifiutato';
+        if (kind === 'rate_limit') return creditoFinito ? 'creditoFinito' : 'occupato';
         if (kind === 'busy') return 'sovraccarico';
         // ITALIANO: uno stato HTTP 4xx sconosciuto (400 INVALID_ARGUMENT: niente JSON o niente
         //           immagini) e' Google che ha risposto: il modello non fa questo lavoro e si prova
@@ -742,7 +793,15 @@ export type EsitoModello = {
     //           API Gemini spenta): anche qui Google ha risposto, e il problema non e' la rete.
     // ENGLISH: 'progettoRifiutato' = Google refuses the key's Google Cloud project (suspended, Gemini
     //          API turned off): here too Google answered, and the network is not the problem.
-    esito: 'invariato' | 'aggiornato' | 'riparato' | 'nonRaggiungibile' | 'chiaveNonValida' | 'progettoRifiutato' | 'occupato' | 'nessunoValido';
+    // ITALIANO: 'creditoFinito' = credito prepagato finito o tetto di spesa raggiunto: aspettare non
+    //           serve, quindi non e' 'occupato' ("verra' ripetuto piu' avanti").
+    // ENGLISH: 'creditoFinito' = prepaid credit used up or spending cap reached: waiting is pointless,
+    //          so it is not 'occupato' ("will be repeated later").
+    // ITALIANO: 'progettoDaVerificare' = vedi `daVerificare` in GeminiErrore: ogni modello darebbe la
+    //           stessa risposta, quindi non e' 'nessunoValido'.
+    // ENGLISH: 'progettoDaVerificare' = see `daVerificare` in GeminiErrore: every model would give the
+    //          same answer, so it is not 'nessunoValido'.
+    esito: 'invariato' | 'aggiornato' | 'riparato' | 'nonRaggiungibile' | 'chiaveNonValida' | 'progettoRifiutato' | 'progettoDaVerificare' | 'creditoFinito' | 'occupato' | 'nessunoValido';
     disponibili: ModelloTrovato[];
 };
 
@@ -776,9 +835,11 @@ export const aggiornaModelloAutomatico = async (
         //           non e' "non raggiungibile". Quella frase resta per la rete che non risponde.
         // ENGLISH: Google answered (project suspended or API off, too many requests, overloaded): it
         //          is not "unreachable". That sentence stays for a network that does not answer.
-        const { kind } = classifyGeminiError(err);
+        const { kind, creditoFinito, daVerificare } = classifyGeminiError(err);
         if (kind === 'invalid_key') return fermo('chiaveNonValida');
+        if (daVerificare) return fermo('progettoDaVerificare');
         if (kind === 'billing_required') return fermo('progettoRifiutato');
+        if (creditoFinito) return fermo('creditoFinito');
         if (kind === 'rate_limit' || kind === 'busy') return fermo('occupato');
         return fermo('nonRaggiungibile');
     }
@@ -788,24 +849,26 @@ export const aggiornaModelloAutomatico = async (
     // ENGLISH: already on the newest one and working: not a single call is spent.
     if (!rotto && candidati[0].id === attuale) return { ...fermo('invariato', candidati), disponibili: candidati };
 
-    let sovraccarico = false;
+    let occupato = false;
     for (const c of candidati.slice(0, PROVE_MAX)) {
         if (continua && !continua()) return { ...fermo('invariato', candidati), disponibili: candidati };
         const esito = await provaModello(apiKey, c.id);
         // ITALIANO: non si sa niente del modello: ci si ferma dove si e', dicendo il perche'.
         // ENGLISH: nothing is known about the model: stay put, and say why.
-        if (esito === 'occupato') return { ...fermo('occupato', candidati), disponibili: candidati };
-        // ITALIANO: un modello sovraccarico. Nel controllo normale si resta dove si e' (niente
-        //           discesa). In una RIPARAZIONE invece il modello di adesso e' gia' morto: restare
-        //           vuol dire restare rotti, quindi si prova il candidato dopo. Se nessuno passa,
-        //           il motivo e' "Google occupato", non "Google non raggiungibile".
-        // ENGLISH: an overloaded model. In the routine check we stay put (no downgrade). In a
-        //          REPAIR instead the current model is already dead: staying means staying broken,
-        //          so the next candidate is tried. If none passes, the reason is "Google busy",
-        //          not "Google unreachable".
-        if (esito === 'sovraccarico') {
+        if (esito === 'creditoFinito' || esito === 'chiaveNonValida' || esito === 'progettoRifiutato' || esito === 'progettoDaVerificare') return { ...fermo(esito, candidati), disponibili: candidati };
+        // ITALIANO: un modello sovraccarico, o con la sua quota finita (Google la conta per
+        //           modello). Nel controllo normale si resta dove si e' (niente discesa). In una
+        //           RIPARAZIONE invece il modello di adesso e' gia' morto: restare vuol dire
+        //           restare rotti, quindi si prova il candidato dopo. Se nessuno passa, il
+        //           motivo e' "Google occupato", non "Google non raggiungibile".
+        // ENGLISH: an overloaded model, or one whose own quota is used up (Google counts it per
+        //          model). In the routine check we stay put (no downgrade). In a REPAIR instead the
+        //          current model is already dead: staying means staying broken, so the next
+        //          candidate is tried. If none passes, the reason is "Google busy", not "Google
+        //          unreachable".
+        if (esito === 'sovraccarico' || esito === 'occupato') {
             if (!rotto) return { ...fermo('occupato', candidati), disponibili: candidati };
-            sovraccarico = true;
+            occupato = true;
             continue;
         }
         if (esito === 'incerto') return { ...fermo('nonRaggiungibile', candidati), disponibili: candidati };
@@ -819,7 +882,7 @@ export const aggiornaModelloAutomatico = async (
             disponibili: candidati,
         };
     }
-    return { ...fermo(sovraccarico ? 'occupato' : 'nessunoValido', candidati), disponibili: candidati };
+    return { ...fermo(occupato ? 'occupato' : 'nessunoValido', candidati), disponibili: candidati };
 };
 
 /* ITALIANO: TUTTI I MODELLI DELLA CHIAVE, PROVATI UNO PER UNO
@@ -832,16 +895,16 @@ export const aggiornaModelloAutomatico = async (
    - 'senzaAccesso': il modello non esiste per questa chiave o non e' permesso;
    - 'nonAdatto': risponde, ma non a questo lavoro (niente immagini o niente JSON);
    - 'occupato': troppe richieste o Google sovraccarico: non dice niente, si riprova poi.
-   Se la chiave e' rifiutata, il progetto e' spento o la rete non risponde, la prova si ferma
-   tutta: ogni modello darebbe la stessa risposta, e non sarebbe colpa sua.
+   Se la chiave e' rifiutata, il progetto e' spento o da verificare, il credito e' finito o la rete non risponde, la
+   prova si ferma tutta: ogni modello darebbe la stessa risposta, e non sarebbe colpa sua.
 
    ENGLISH: ALL THE KEY'S MODELS, PROBED ONE BY ONE
    The automatic choice only looks at the stable flash line. Here instead Google is asked for
    the FULL list of models the key can call, and each is probed with the tagging's own job (a
    tiny image, a JSON answer). The outcome tells the user what they can really pick,
    instead of guessing it from the name (the states are listed above). If the key is refused,
-   the project is off or the network does not answer, the whole round stops: every model would
-   give the same answer, and it would not be the model's fault. */
+   the project is off or to be verified, the credit is used up or the network does not answer, the whole round stops:
+   every model would give the same answer, and it would not be the model's fault. */
 
 export type StatoModello = 'utilizzabile' | 'aPagamento' | 'senzaAccesso' | 'nonAdatto' | 'occupato';
 export type ModelloChiave = { id: string; label: string; versione: number[]; stato?: StatoModello };
@@ -869,7 +932,9 @@ export const scegliModelliChiave = (grezzi: any[]): ModelloChiave[] => {
         visti.add(id);
         buoni.push({ id, label: String((m && m.displayName) || id), versione: versioneDi(id) });
     }
-    buoni.sort((a, b) => confrontaVersioni(b.versione, a.versione) || a.id.localeCompare(b.id));
+    // ITALIANO: un nome senza numero (vedi conNomeProprio) va in cima: in fondo lo taglierebbe il tetto.
+    // ENGLISH: a name with no number (see conNomeProprio) goes on top: at the bottom the cap would cut it.
+    buoni.sort((a, b) => Number(conNomeProprio(b)) - Number(conNomeProprio(a)) || confrontaVersioni(b.versione, a.versione) || a.id.localeCompare(b.id));
     // ITALIANO: il tetto si applica DOPO l'ordine e il filtro: prima tagliava nell'ordine di Google
     //           e poteva buttare via proprio i modelli piu' recenti.
     // ENGLISH: the cap applies AFTER sorting and filtering: before, it cut in Google's order and
@@ -886,8 +951,16 @@ export const scegliModelliChiave = (grezzi: any[]): ModelloChiave[] => {
 //          with 4, 3.8, 3.7, 3.6... 4, 3.8 and 3.7 stay, with all their variants (flash, lite, pro).
 //          Aliases with no number ("gemini-flash-latest") go. When Google publishes a new version,
 //          the oldest of the three leaves on its own. It applies to the probe and to the saved outcome.
+// ITALIANO: resta anche un modello che al posto del numero ha un nome di una parola sola
+//           ("gemini-helium"), senza contare fra le versioni. Gli alias e gli altri mestieri senza
+//           numero hanno piu' pezzi ("gemini-flash-latest", "gemini-transcribe-1") o una parola di linea.
+// ENGLISH: a model whose name is a single word instead of the number ("gemini-helium") stays too, without
+//          counting among the versions. Aliases and other jobs with no number have more pieces
+//          ("gemini-flash-latest", "gemini-transcribe-1") or a line word.
+const conNomeProprio = (m: { id?: string }): boolean =>
+    /^gemini-(?!(?:latest|exp|preview|omni|flash|pro|lite|nano|live)$)[a-z]+$/i.test(String(m.id || ''));
 export const GENERAZIONI_TENUTE = 3;
-export const ultimeGenerazioni = <T extends { versione?: number[] }>(modelli: T[], quante: number = GENERAZIONI_TENUTE): T[] => {
+export const ultimeGenerazioni = <T extends { id?: string; versione?: number[] }>(modelli: T[], quante: number = GENERAZIONI_TENUTE): T[] => {
     const numero = (m: T): number[] => (Array.isArray(m.versione) ? m.versione : []);
     // ITALIANO: "4" e "4.0" sono la stessa versione: gli zeri in coda non contano.
     // ENGLISH: "4" and "4.0" are the same version: trailing zeros do not count.
@@ -899,17 +972,19 @@ export const ultimeGenerazioni = <T extends { versione?: number[] }>(modelli: T[
         if (!tenute.includes(chiave)) tenute.push(chiave);
         if (tenute.length >= quante) break;
     }
-    return modelli.filter(m => numero(m).length > 0 && tenute.includes(chiaveDi(numero(m))));
+    return modelli.filter(m => conNomeProprio(m) || (numero(m).length > 0 && tenute.includes(chiaveDi(numero(m)))));
 };
 
 // ITALIANO: da un errore della prova allo stato del modello, oppure al motivo per fermare tutto.
 // ENGLISH: from a probe error to the model's state, or to the reason for stopping everything.
-export type FermaProva = 'chiaveNonValida' | 'progettoRifiutato' | 'nonRaggiungibile';
+export type FermaProva = 'chiaveNonValida' | 'progettoRifiutato' | 'progettoDaVerificare' | 'creditoFinito' | 'nonRaggiungibile';
 export const statoDaErrore = (err: any): { stato?: StatoModello; ferma?: FermaProva } => {
     const e = classifyGeminiError(err);
     if (e.kind === 'invalid_key') return { ferma: 'chiaveNonValida' };
+    if (e.daVerificare) return { ferma: 'progettoDaVerificare' };
     if (e.kind === 'billing_required') return e.progetto ? { ferma: 'progettoRifiutato' } : { stato: 'aPagamento' };
     if (e.kind === 'model_unavailable') return { stato: e.senzaGratuito ? 'aPagamento' : 'senzaAccesso' };
+    if (e.creditoFinito) return { ferma: 'creditoFinito' };
     if (e.kind === 'rate_limit' || e.kind === 'busy') return { stato: 'occupato' };
     if (e.kind === 'blocked') return { stato: 'nonAdatto' };
     // ITALIANO: uno stato HTTP 4xx che non e' nessuno dei casi sopra (400 INVALID_ARGUMENT: niente
@@ -956,9 +1031,14 @@ export const provaModelloChiave = async (apiKey: string, id: string, segnale?: A
     }
 };
 
+// ITALIANO: `appesi` = i modelli segnati "occupato" solo perche' la connessione era appesa (vedi
+//           TEMPI_SCADUTI_MAX): quell'esito non dice niente di loro.
+// ENGLISH: `appesi` = the models marked "occupato" only because the connection was hung (see
+//          TEMPI_SCADUTI_MAX): that outcome says nothing about them.
 export type EsitoProvaModelli = {
     esito: 'fatto' | 'fermato' | 'occupato' | 'nessunModello' | FermaProva;
     modelli: ModelloChiave[];
+    appesi?: string[];
 };
 
 // ITALIANO: il giro completo: elenco, poi una prova alla volta con una pausa fra l'una e l'altra
@@ -1021,7 +1101,7 @@ export const provaTuttiIModelli = async (
         //          connection (proxy, antivirus, dropped VPN). Stop as "Google unreachable" instead
         //          of waiting a minute for each model left.
         scadutiDiFila = r.scaduto ? scadutiDiFila + 1 : 0;
-        if (scadutiDiFila >= TEMPI_SCADUTI_MAX) return { esito: 'nonRaggiungibile', modelli };
+        if (scadutiDiFila >= TEMPI_SCADUTI_MAX) return { esito: 'nonRaggiungibile', modelli, appesi: modelli.slice(i + 1 - scadutiDiFila, i + 1).map(m => m.id) };
     }
     return { esito: 'fatto', modelli };
 };

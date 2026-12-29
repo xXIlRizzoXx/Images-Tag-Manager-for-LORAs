@@ -24,6 +24,13 @@ import { creaControlli } from './main-harness.mjs';
 
 const radice = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { dice, esito } = creaControlli();
+// ITALIANO: le regole vere che onDrop usa per riconoscere una foto.
+// ENGLISH: the real rules onDrop uses to recognise a photo.
+const regole = await esbuild.build({
+    stdin: { contents: "export { fileDiMac } from './src/utils/folderScan'; export { eFileImmagine } from './src/utils/imageFile';", resolveDir: radice, loader: 'ts' },
+    bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+});
+const { fileDiMac, eFileImmagine } = await import('data:text/javascript;base64,' + Buffer.from(regole.outputFiles[0].text).toString('base64'));
 const sorgente = fs.readFileSync(path.join(radice, 'src/App.tsx'), 'utf8');
 const inizio = sorgente.indexOf('    useEffect(() => {\r\n        let dragDepth = 0;') >= 0
     ? sorgente.indexOf('    useEffect(() => {\r\n        let dragDepth = 0;')
@@ -36,8 +43,8 @@ const avvia = () => {
     const finestra = new EventTarget();
     const s = { velo: false, rilasci: 0, pulizia: null };
     const useEffect = (f) => { s.pulizia = f(); };
-    new Function('useEffect', 'window', 'setIsDragging', 'dropHandlerRef', codice)(
-        useEffect, finestra, (v) => { s.velo = v; }, { current: () => { s.rilasci++; } });
+    new Function('useEffect', 'window', 'setIsDragging', 'dropHandlerRef', 'fileDiMac', 'eFileImmagine', 'fotoRilasciateFinoRef', codice)(
+        useEffect, finestra, (v) => { s.velo = v; }, { current: () => { s.rilasci++; } }, fileDiMac, eFileImmagine, { current: 0 });
     const manda = (tipo, conFile = true) => {
         const e = new Event(tipo, { cancelable: true });
         e.dataTransfer = conFile ? { types: ['Files'], files: [{ name: 'a.png' }], items: [] } : { types: ['text/plain'], files: [], items: [] };

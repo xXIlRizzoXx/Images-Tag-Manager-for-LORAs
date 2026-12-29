@@ -120,8 +120,8 @@ console.log('\n--- src/App.tsx, i tasti in cima al cestino ---');
     //           sono state ripristinate", e un attimo dopo X ricompariva nel cestino dell'app.
     // ENGLISH: "Restore all" during the undo closed the trash saying "All photos have been
     //          restored", and a moment later X showed up again in the app's trash.
-    dice('"Ripristina tutte" spento durante l\'annullamento dello svuotamento', true, disabilitato(bottone('onClick={handleRestoreAll}')).includes('ripristinoInCorso'));
-    dice('"Ripristina tutte" resta spento durante lo svuotamento', true, disabilitato(bottone('onClick={handleRestoreAll}')).includes('isEmptyingTrash'));
+    dice('"Ripristina tutte" spento durante l\'annullamento dello svuotamento', true, disabilitato(bottone('handleRestoreAll(); }}')).includes('ripristinoInCorso'));
+    dice('"Ripristina tutte" resta spento durante lo svuotamento', true, disabilitato(bottone('handleRestoreAll(); }}')).includes('isEmptyingTrash'));
 }
 
 process.exit(esito());

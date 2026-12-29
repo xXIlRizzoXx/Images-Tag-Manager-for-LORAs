@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X, ChevronDown, ChevronRight, User, MapPin, Palette, Camera, Tag as TagIcon, Tags, ChevronsDown, ChevronsUp, Eye, Hand, Footprints, Crown, Brush, Aperture, Sparkles, Shirt, Image as ImageIcon, Scissors, GripVertical } from 'lucide-react';
 import { suggestedTagsData, TagCategoryList } from '../constants/tagSuggestions';
 import { getCategoryColor, getActiveCategoryColor, TagCategory } from '../utils/tagCategorization';
+import { fermaClicDiSeguito } from '../utils/backdropClose';
 import type { Strings } from '../constants';
 
 interface TagSuggestionsPanelProps {
@@ -37,6 +38,12 @@ const iconMap: Record<string, React.ReactNode> = {
 const MIN_WIDTH = 240;
 const MAX_WIDTH = 900;
 const DEFAULT_WIDTH = 320;
+// ITALIANO: quanto il pannello lascia libero nel visualizzatore: gli stessi 44rem (della pagina, da 1024 px in su) e
+//           20.5rem (del contenitore, sotto) delle classi max-w qui in basso, in px.
+// ENGLISH: how much the panel leaves free in the viewer: the same 44rem (of the page, from 1024 px up) and 20.5rem (of
+//          the container, below) as the max-w classes further down, in px.
+const LIGHTBOX_FREE = 704;
+const LIGHTBOX_FREE_NARROW = 328;
 const STORAGE_KEY = 'tagSuggestionsPanelWidth';
 
 const readStoredWidth = (): number => {
@@ -79,7 +86,15 @@ export const TagSuggestionsPanel: React.FC<TagSuggestionsPanelProps> = ({ isOpen
             if (!panelRef.current) return;
             const rect = panelRef.current.getBoundingClientRect();
             const newWidth = rect.right - e.clientX;
-            const clamped = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, newWidth));
+            // ITALIANO: nel visualizzatore ci si ferma al tetto che si vede: prima il pannello restava fermo, ma la
+            //           larghezza saliva fino a 900 e si ritrovava la volta dopo, anche in galleria.
+            // ENGLISH: in the viewer it stops at the cap one sees: the panel used to stay still while the width went up
+            //          to 900 and came back the next time, in the gallery too.
+            const contenitore = panelRef.current.offsetParent;
+            const tetto = !isLightbox ? MAX_WIDTH
+                : window.innerWidth >= 1024 ? window.innerWidth - LIGHTBOX_FREE
+                    : (contenitore ? contenitore.clientWidth : window.innerWidth) - LIGHTBOX_FREE_NARROW;
+            const clamped = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, tetto, newWidth));
             setPanelWidth(clamped);
         };
 
@@ -99,7 +114,7 @@ export const TagSuggestionsPanel: React.FC<TagSuggestionsPanelProps> = ({ isOpen
             document.removeEventListener('mousemove', handleMove);
             document.removeEventListener('mouseup', handleUp);
         };
-    }, [isResizing, panelWidth]);
+    }, [isResizing, panelWidth, isLightbox]);
 
     const startResize = (e: React.MouseEvent) => {
         e.preventDefault();
@@ -117,18 +132,26 @@ export const TagSuggestionsPanel: React.FC<TagSuggestionsPanelProps> = ({ isOpen
     //           sinistro (la X della foto resta libera). Era una terza colonna da 320 px (fino a 900 se
     //           allargato in galleria): con la finestra a meta' schermo alla foto restavano pochi pixel
     //           o niente, e i suoi pulsanti finivano sopra la colonna dei tag. Da 1024 px in su resta
-    //           una colonna, come in galleria.
+    //           una colonna, come in galleria, ma con un tetto: 44rem per i margini (3), la colonna dei tag
+    //           (20), i due spazi (3) e la foto (18, quanta ne lascia il pannello di partenza con la finestra
+    //           piu' piccola). Allargato a schermo intero, dove resta com'e', in una finestra piccola toglieva
+    //           tutto il posto alla foto e usciva dallo schermo con la sua X. La larghezza scelta cambia solo
+    //           trascinando il bordo (vedi handleMove).
     // ENGLISH: in the viewer, below 1024 px, the panel sits OVER the photo, against the tag column
     //          (w-64 + gap-4 = 17rem from the right edge), and stops short of the left edge (the
     //          photo's X stays free). It was a third 320 px column (up to 900 if widened in the
     //          gallery): with the window at half the screen the photo got a few pixels or none, and
     //          its buttons ended up over the tag column. From 1024 px up it stays a column, as in the
-    //          gallery.
+    //          gallery, but with a cap: 44rem for the margins (3), the tag column (20), the two gaps (3)
+    //          and the photo (18, what the default panel leaves it in the smallest window). Widened on a
+    //          full screen, where it stays as it is, in a small window it took all the photo's room and
+    //          left the screen with its X. The chosen width changes only by dragging the
+    //          edge (see handleMove).
     return (
         <div
             ref={panelRef}
             style={containerStyle}
-            className={`flex flex-col h-full shrink-0 relative overflow-hidden ${isLightbox ? 'max-lg:absolute max-lg:inset-y-0 max-lg:right-[17rem] max-lg:z-[120] max-lg:max-w-[calc(100%_-_20.5rem)]' : ''} ${isOpen ? (isLightbox ? 'rounded-2xl border shadow-xl' : 'border-l') : (isLightbox ? 'border-0' : 'border-l-0')} ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'}`}
+            className={`flex flex-col h-full shrink-0 relative overflow-hidden ${isLightbox ? 'max-lg:absolute max-lg:inset-y-0 max-lg:right-[17rem] max-lg:z-[120] max-lg:max-w-[calc(100%_-_20.5rem)] lg:max-w-[calc(100vw_-_44rem)]' : ''} ${isOpen ? (isLightbox ? 'rounded-2xl border shadow-xl' : 'border-l') : (isLightbox ? 'border-0' : 'border-l-0')} ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'}`}
         >
             {isOpen && (
                 <div
@@ -143,13 +166,13 @@ export const TagSuggestionsPanel: React.FC<TagSuggestionsPanelProps> = ({ isOpen
                     </div>
                 </div>
             )}
-            <div style={{ width: `${panelWidth}px` }} className={`flex flex-col h-full ${isLightbox ? 'max-lg:max-w-full' : ''}`}>
+            <div style={{ width: `${panelWidth}px` }} className={`flex flex-col h-full ${isLightbox ? 'max-lg:max-w-full lg:max-w-[calc(100vw_-_44rem)]' : ''}`}>
                 <div className={`p-4 border-b flex justify-between items-center shrink-0 ${isDarkMode ? 'border-gray-700 bg-gray-900' : 'border-gray-200 bg-gray-50'}`}>
                     <h2 className={`text-lg font-bold flex items-center gap-2 ${isDarkMode ? 'text-gray-200' : 'text-gray-800'}`}>
                         <Tags size={20} className="text-cyan-500" />
                         {t.suggestedTags || 'Tag Suggeriti'}
                     </h2>
-                    <button onClick={onClose} className={`p-1.5 rounded-full hover:bg-red-500 hover:text-white transition-colors ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+                    <button onClick={() => { fermaClicDiSeguito(); onClose(); }} className={`p-1.5 rounded-full hover:bg-red-500 hover:text-white transition-colors ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
                         <X size={18} />
                     </button>
                 </div>

@@ -71,19 +71,19 @@ const ritaglia = async (intestazione, chiusura = /\r?\n    \};\r?\n/g) => {
     if (!fine) { console.log('NO  non trovato in src/App.tsx: ' + intestazione.trim()); process.exit(1); }
     return (await esbuild.transform(sorgente.slice(inizio, fine.index + fine[0].length), { loader: 'ts' })).code;
 };
-const NOMI = ['t', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'imagesInputRef', 'loadSidecarTxtFiles', 'useCallback',
-    'isTagEditorOpen', 'isApiKeyDialogOpen', 'fileDiMac', 'aiuto', 'saveCloseDialog', 'eFileImmagine', 'cartellaProtettaOraRef'];
+const NOMI = ['svuotamentiRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'imagesInputRef', 'loadSidecarTxtFiles', 'useCallback',
+    'isTagEditorOpen', 'isApiKeyDialogOpen', 'fileDiMac', 'aiuto', 'saveCloseDialog', 'confirmDialogRef', 'eFileImmagine', 'cartellaProtettaOraRef', 'importSummaryRef', 'aperturaCartellaRef', 'window'];
 const fabbrica = new Function(...NOMI,
     (await ritaglia('    const handleFolderUploadFallback = async (e: any) => {')) + '\n' +
     (await ritaglia('    const handleImagesUpload = async (e: any) => {')) + '\n' +
     (await ritaglia('    const handleDroppedFiles = useCallback(', /\r?\n    \}, \[[^\]\r\n]*\]\);\r?\n/g)) +
-    '\nreturn { handleFolderUploadFallback, handleImagesUpload, handleDroppedFiles };');
+    '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn { handleFolderUploadFallback, handleImagesUpload, handleDroppedFiles };');
 const app = () => {
     const r = { importate: null, notifiche: [] };
-    r.f = fabbrica(t, (m, tipo) => r.notifiche.push([m, tipo]),
+    r.f = fabbrica({ current: 0 }, { current: false }, { current: false }, t, (m, tipo) => r.notifiche.push([m, tipo]),
         (img, testi) => { r.importate = [img.map(f => f.name), testi.map(f => f.name)]; },
-        { current: { value: 'x' } }, { current: { value: 'x' } }, async () => ({ txtFiles: [], folderOf: null }), (fn) => fn, false, false, FS.fileDiMac, null, { isOpen: false },
-        IF.eFileImmagine, { current: 0 });
+        { current: { value: 'x' } }, { current: { value: 'x' } }, async () => ({ txtFiles: [], folderOf: null }), (fn) => fn, false, false, FS.fileDiMac, null, { isOpen: false }, { current: { isOpen: false } },
+        IF.eFileImmagine, { current: 0 }, { current: { isOpen: false } }, { current: false }, {});
     return r;
 };
 

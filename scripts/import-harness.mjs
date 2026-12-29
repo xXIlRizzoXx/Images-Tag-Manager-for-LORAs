@@ -25,6 +25,7 @@ const S = await carica('src/utils/sidecarTags.ts');
 const B = await carica('src/utils/tagBackup.ts');
 const N = await carica('src/utils/importNotice.ts');
 const H = await carica('src/utils/historyUtils.ts');
+const P = await carica('src/utils/pathUtils.ts');
 export const t = (await carica('src/constants.ts')).translations.en;
 
 const sorgente = fs.readFileSync(path.join(radice, 'src/App.tsx'), 'utf8');
@@ -48,27 +49,43 @@ const NOMI = ['importSummary', 'window', 'fotoGiaAperte', 'fileGiaAperti', 'imag
     'progettoGenRef', 'importInCorsoRef', 'nuovoIdFoto', 'makeFolderKeyer', 'BACKUP_KEY_SEP',
     'globalTriggersRef', 'setImages', 'setDirHandle', 'setIsImporting', 'setImportProgress', 'folderSignature', 'backupDellImport', 'localStorage',
     'TXT_MAX_BYTES', 'parseSidecarText', 'generateThumbnail', 'tagDiImport', 'tagDaRipristinare', 'recuperataConLeTrigger', 'anteprimeProgettoRef', 'soundManager',
-    'avvisoImport', 'console', 'URL', 'leggiTestoSidecar', 'importAttiviRef', 'ripristinoInCorsoRef', 'isUndoRedoAction', 'setHistory', 'recuperoDellImport', 'ripresiSuFotoAperta',
+    'avvisoImport', 'console', 'URL', 'leggiTestoSidecar', 'importAttiviRef', 'ripristinoInCorsoRef', 'isUndoRedoAction', 'setHistory', 'recuperoDellImport', 'ripresiSuFotoAperta', 'voceInSospeso',
     // ITALIANO: la foto ricollegata alla cartella porta il segno dei tag delle trigger (portaSegno in historyUtils).
     // ENGLISH: the photo relinked to its folder carries the trigger-tag mark (portaSegno in historyUtils).
     'portaSegno', 'tagDelleTriggerRef',
     // ITALIANO: la sorgente del backup tolta quando le foto della cartella sono tutte gia' aperte (tagBackup.ts).
     // ENGLISH: the backup source removed when the folder's photos are all already open (tagBackup.ts).
-    'senzaSorgenteDellImport'];
+    'senzaSorgenteDellImport',
+    // ITALIANO: i lotti e le modifiche della copia gia' decisi in questa sessione (li legge scriviBackupSubito).
+    // ENGLISH: the batches and the backup's edits already decided in this session (scriviBackupSubito reads them).
+    'lottiSessioneRef',
+    // ITALIANO: le foto chiuse con la X: contano nell'impronta del loro lotto anche quando si cerca la copia.
+    // ENGLISH: the photos closed with the X: they count in their batch's fingerprint when looking for the backup too.
+    'fotoChiuseRef',
+    // ITALIANO: per rileggere un .txt che il programma ha scritto mentre l'import era in corso.
+    // ENGLISH: to read back a .txt the program wrote while the import was running.
+    'sidecarTagFileName', 'testoTxtSulDisco'];
 const fabbrica = new Function(...NOMI, codice + '\nreturn { confermaImport, processImportData, makeBackupKeyer };');
 
 /* ITALIANO: l'app finta, con le foto `iniziali` gia' aperte. `percorsi` = Electron con i percorsi
    su disco (getPathForFile da' file.percorso). render(d) = le funzioni vere con il riepilogo `d`
    aperto; `riepilogoAperto` dice se "Importa" l'ha chiuso. `trigger` = il riquadro delle trigger durante l'import.
+   `miniatura(file)` = facoltativa, una miniatura che finisce quando dice la prova.
+   `ponte` = facoltativo, l'app di trash-harness.mjs: foto e cronologia sono le sue, con gli
+   aggiornamenti disegnati a gruppi come fa React (qui invece ogni setImages vale un disegno).
    ENGLISH: the fake app, with the `iniziali` photos already open. `percorsi` = Electron with paths on
    disk (getPathForFile gives file.percorso). render(d) = the real functions with summary `d` open;
-   `riepilogoAperto` tells whether "Import" closed it. `trigger` = the trigger box during the import. */
-export const creaApp = ({ iniziali = [], percorsi = true, backup = null, trigger = [] } = {}) => {
+   `riepilogoAperto` tells whether "Import" closed it. `trigger` = the trigger box during the import.
+   `miniatura(file)` = optional, a thumbnail that ends when the test says so.
+   `ponte` = optional, the trash-harness.mjs app: photos and history are its own, with the updates
+   drawn in batches as React does (here, instead, every setImages counts as one redraw). */
+export const creaApp = ({ iniziali = [], percorsi = true, backup = null, trigger = [], miniatura = null, ponte = null } = {}) => {
     // ITALIANO: cambiStoria = gli aggiornamenti passati a setHistory, da applicare a una cronologia (vedi trash-harness).
     // ENGLISH: cambiStoria = the updates handed to setHistory, to apply to a history (see trash-harness).
     const app = { images: [...iniziali], notifiche: [], riepilogoAperto: true, passiSaltati: 0, cambiStoria: [] };
     const refs = { imagesRef: { current: app.images }, importInCorsoRef: { current: [] }, progettoGenRef: { current: 0 }, importAttiviRef: { current: 0 },
-        ripristinoInCorsoRef: { current: false }, isUndoRedoAction: { current: false }, tagDelleTriggerRef: { current: new WeakMap() } };
+        ripristinoInCorsoRef: { current: false }, isUndoRedoAction: { current: false }, tagDelleTriggerRef: { current: new WeakMap() }, lottiSessioneRef: { current: new Set() }, fotoChiuseRef: { current: new Map() } };
+    if (ponte) for (const nome of ['imagesRef', 'isUndoRedoAction', 'tagDelleTriggerRef']) refs[nome] = ponte.refs[nome];
     let id = 0;
     // ITALIANO: il backup anti-crash in un localStorage finto ma vivo: quello che il programma ci scrive si
     //           rilegge (app.backup()), e il riepilogo di "Importa" lo usa.
@@ -81,8 +98,11 @@ export const creaApp = ({ iniziali = [], percorsi = true, backup = null, trigger
         removeItem: (k) => { if (k === 'tagBackup') backupVivo = null; },
     };
     app.backup = () => backupVivo;
+    // ITALIANO: lo stesso localStorage finto, per scriverci il backup vero (vedi backup-sessions-harness.mjs).
+    // ENGLISH: the same fake localStorage, to write the real backup into (see backup-sessions-harness.mjs).
+    app.memoria = memoria;
     const finestra = percorsi ? { electronAPI: { getPathForFile: (f) => f.percorso || '' } } : {};
-    const setImages = (f) => {
+    const setImages = ponte ? ponte.imposta('images') : (f) => {
         // ITALIANO: come l'effetto della cronologia: un cambio con isUndoRedoAction non diventa un passo.
         // ENGLISH: like the history effect: a change with isUndoRedoAction does not become a step.
         if (refs.isUndoRedoAction.current) { refs.isUndoRedoAction.current = false; app.passiSaltati++; }
@@ -94,11 +114,14 @@ export const creaApp = ({ iniziali = [], percorsi = true, backup = null, trigger
         (m, tipo) => app.notifiche.push([m, tipo]), t, refs.progettoGenRef, refs.importInCorsoRef, () => 'lotto' + (++id), S.makeFolderKeyer, B.BACKUP_KEY_SEP,
         { current: trigger }, setImages, () => { }, () => { }, () => { },
         B.folderSignature, B.backupDellImport, memoria, 1024 * 1024, S.parseSidecarText,
-        async () => ({ url: '', width: 1, height: 1 }), S.tagDiImport, B.tagDaRipristinare, B.recuperataConLeTrigger,
+        async (f) => { if (miniatura) await miniatura(f); return { url: '', width: 1, height: 1 }; }, S.tagDiImport, B.tagDaRipristinare, B.recuperataConLeTrigger,
         { current: new Set() }, { chime() { } }, N.avvisoImport, { log() { }, warn() { }, error() { } }, { revokeObjectURL() { } }, S.leggiTestoSidecar,
-        refs.importAttiviRef, refs.ripristinoInCorsoRef, refs.isUndoRedoAction, (f) => { app.cambiStoria.push(f); }, B.recuperoDellImport, B.ripresiSuFotoAperta,
-        H.portaSegno || ((da, copia) => copia), refs.tagDelleTriggerRef, B.senzaSorgenteDellImport || ((grezzo) => grezzo));
+        refs.importAttiviRef, refs.ripristinoInCorsoRef, refs.isUndoRedoAction, ponte ? ponte.imposta('history') : (f) => { app.cambiStoria.push(f); }, B.recuperoDellImport, B.ripresiSuFotoAperta, B.voceInSospeso || (() => false),
+        H.portaSegno || ((da, copia) => copia), refs.tagDelleTriggerRef, B.senzaSorgenteDellImport || ((grezzo) => grezzo), refs.lottiSessioneRef, refs.fotoChiuseRef,
+        P.sidecarTagFileName, S.testoTxtSulDisco);
     app.refs = refs;
+    // ITALIANO: la finestra finta (window), per aggiungere altri canali di electronAPI.  ENGLISH: the fake window, to add more electronAPI channels.
+    app.finestra = finestra;
     // ITALIANO: "Importa" del riepilogo, fino alla fine dell'import che fa partire (se ne fa partire uno).
     // ENGLISH: the summary's "Import", until the end of the import it starts (when it starts one).
     // ITALIANO: `recupera` = la casella "Recupera dalla copia di sicurezza" del riepilogo (assente = come prima).

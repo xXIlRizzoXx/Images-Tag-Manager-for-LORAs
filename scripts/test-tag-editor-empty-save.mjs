@@ -41,10 +41,19 @@ const ritaglia = async (intestazione, chiusura) => {
 const testo = (await ritaglia('export const serializeTagFile = (', /\r?\n\};\r?\n/g)) + '\n' +
     (await ritaglia('    const salvaEChiudiFile = async () => {', /\r?\n    \};\r?\n/g)) + '\n' +
     (await ritaglia('    const salva = async (forzaNuovoFile = false): Promise<boolean> => {', /\r?\n    \};\r?\n/g));
-const fabbrica = new Function('tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef', 'setDirty', 'setFileName',
+// ITALIANO: scrive il file scelto con la finestra "Salva" (il modulo vero).
+// ENGLISH: writes the file picked with the "Save" dialog (the real module).
+const { scriviFileScelto } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
+    entryPoints: [path.join(radice, 'src/utils/scriviFileScelto.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+})).outputFiles[0].text).toString('base64'));
+const { unSelettoreAllaVolta } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
+    entryPoints: [path.join(radice, 'src/utils/selettoreFile.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+})).outputFiles[0].text).toString('base64'));
+const fabbricaVera = new Function('unSelettoreAllaVolta', 'scriviFileScelto', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef', 'setDirty', 'setFileName',
     'setChiusuraFile', 'azzera', 'soundManager', 'showNotification', 't', 'onFileSaved', 'window', 'document', 'URL', 'Blob',
-    'inAttesa', 'setTags', 'setInputValue', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase',
-    testo + '\nreturn { salva, salvaEChiudiFile };');
+    'inAttesa', 'setTags', 'setInputValue', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'foglioRef', 'testoCasellaRef', 'dirtyRef', 'salvaComeRef', 'chiusureRef',
+    testo + '\nconst segnaScrittura = () => () => { }; const aperturaRef = { current: 0 }; const restoJsonRef = { current: \'\' }; const restoDelJson = () => \'\'; const setChiudendoFile = () => { };\nreturn { salva, salvaEChiudiFile };');
+const fabbrica = (...a) => fabbricaVera(unSelettoreAllaVolta, scriviFileScelto, ...a);
 
 const t = { tagEditorSaved: 'File saved', tagEditorSaveError: 'Could not save', tagEditorDownloaded: 'A copy was downloaded ({name}).' };
 // ITALIANO: `attesa` = il testo scritto nella casella e non confermato con Invio; `conSelettore` = il
@@ -62,7 +71,7 @@ const editor = (tags, { attesa = [], conSelettore = true } = {}) => {
     const conHandle = (h) => fabbrica(tags, 'img_001.txt', false, { current: h }, { current: [] }, { current: null }, { current: ['smile'] }, { current: tags },
         () => { }, () => { }, () => { }, () => { r.chiuso = true; }, { chime() { }, pop() { } }, (m, tipo) => r.notifiche.push([m, tipo]), t,
         (nome, lista) => r.sincronizzati.push([nome, lista]), finestra, documento, URL, Blob,
-        () => [...attesa], (v) => { r.tagMostrati = v; }, (v) => { r.casella = v; }, (l) => [...new Set(l)], (l, x) => l.includes(x));
+        () => [...attesa], (v) => { r.tagMostrati = v; }, (v) => { r.casella = v; }, (l) => [...new Set(l)], (l, x) => l.includes(x), { current: 0 }, { current: attesa.join(', ') }, { current: true }, { current: null }, { current: 0 });
     r.fn = conHandle(handle);
     r.fnSenzaFile = conHandle(null);
     return r;

@@ -24,7 +24,7 @@
 
 import * as esbuild from 'esbuild';
 import { creaControlli } from './main-harness.mjs';
-import { creaApp, creaSonda, FotoFinta, byteDi, sorgenteApp, applySort } from './export-harness.mjs';
+import { creaApp, creaSonda, FotoFinta, byteDi, sorgenteApp, applySort, perCercare } from './export-harness.mjs';
 
 const { dice, esito } = creaControlli();
 
@@ -36,7 +36,7 @@ const iFine = iInizio < 0 ? -1 : sorgenteApp.indexOf('}, [images, sortOrder, tag
 if (iFine < 0) { console.log('NO  displayedImages non trovato in src/App.tsx'); process.exit(1); }
 const corpo = (await esbuild.transform('const __galleria = ' + sorgenteApp.slice(iInizio + INIZIO.length, iFine + 1) + ';', { loader: 'ts' })).code;
 const galleria = (images, sortOrder, tagSearch = '') =>
-    new Function('images', 'sortOrder', 'tagSearch', 'applySort', corpo + '\nreturn __galleria();')(images, sortOrder, tagSearch, applySort).map(i => i.file.name);
+    new Function('images', 'sortOrder', 'tagSearch', 'applySort', 'perCercare', corpo + '\nreturn __galleria();')(images, sortOrder, tagSearch, applySort, perCercare).map(i => i.file.name);
 
 // ITALIANO: sei foto, in memoria in ordine A-Z come dopo l'import. Le date non seguono i nomi;
 //           echo e' nel cestino, foxtrot non ha tag (entra lo stesso, senza .txt).

@@ -257,6 +257,27 @@ console.log('\n--- "Salva file .txt" del visualizzatore ---');
     dice('le due gemelle risultano salvate', [[['ohwx', 'cat', 'dog'], ['ohwx', 'cat', 'dog']], [['ohwx', 'cat', 'dog'], ['ohwx', 'cat', 'dog']]], [stato(app, 'A'), stato(app, 'B')]);
 }
 
+{
+    // ITALIANO: sulla gemella una correzione di sole maiuscole non salvata: prima il file scritto la cancellava
+    //           e a.jpg risultava salvata.
+    // ENGLISH: on the twin an unsaved correction of case only: the file written used to wipe it and a.jpg
+    //          counted as saved.
+    const ds = cartella('ds');
+    ds.scritti.set('a.txt', 'blue eyes,');
+    const app = creaApp([foto('A', 'a.png', ['blue eyes'], ds), foto('B', 'a.jpg', ['blue eyes'], ds)]);
+    app.importa();
+    await app.attendi();
+    conTag(app, 'A', ['blue eyes', 'hat']);
+    conTag(app, 'B', ['Blue Eyes']);
+    await app.attendi();
+    ds.scritti.set('a.txt', 'blue eyes, hat,');
+    await app.render().updateOriginalTags('A', ['blue eyes', 'hat']);
+    await app.attendi();
+    dice('a.jpg tiene "Blue Eyes" sopra il file scritto, ancora da salvare', [['Blue Eyes', 'hat'], ['blue eyes', 'hat']], stato(app, 'B'));
+    dice('il Salva dopo scrive la grafia corretta', [true, 'Blue Eyes, hat,'], [await salva(app), ds.scritti.get('a.txt')]);
+    dice('...e a.png la segue', [['Blue Eyes', 'hat'], ['Blue Eyes', 'hat']], stato(app, 'A'));
+}
+
 console.log('\n--- editor dei file di tag ---');
 {
     const { app, ds } = await prepara();
@@ -288,8 +309,8 @@ console.log('\n--- foto senza cartella ---');
         const S = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({ entryPoints: [fileURLToPath(new URL('../src/utils/sidecarTags.ts', import.meta.url))], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent' })).outputFiles[0].text).toString('base64'));
         // ITALIANO: portaSegno porta il segno dei tag delle trigger nella gemella allineata: qui non serve, passa la copia.
         // ENGLISH: portaSegno carries the trigger-tag mark into the synced twin: not needed here, it passes the copy through.
-        const gemelliDelTxt = new Function('imagesRef', 'window', 'sidecarTagFileName', 'isUndoRedoAction', 'setImages', 'setHistory', 'tagDopoEditor', 'globalTriggersRef', 'portaSegno', 'tagDelleTriggerRef', js + '\nreturn gemelliDelTxt;')(
-            { current: images }, finestra, P.sidecarTagFileName, { current: false }, (f) => { images = f(images); }, () => { }, S.tagDopoEditor, { current: [] }, (da, copia) => copia, { current: new WeakMap() });
+        const gemelliDelTxt = new Function('imagesRef', 'window', 'sidecarTagFileName', 'isUndoRedoAction', 'setImages', 'setHistory', 'tagDopoEditor', 'globalTriggersRef', 'portaSegno', 'tagDelleTriggerRef', 'fuoriGalleria', 'seguiFuoriGalleria', 'const importInCorsoRef = { current: [] }, cronologiaRef = { current: { passi: [], indice: -1 } }, triggerHistoryRef = { current: [] }, usciteConLaTrigger = () => new Map();\n' + js + '\nreturn gemelliDelTxt;')(
+            { current: images }, finestra, P.sidecarTagFileName, { current: false }, (f) => { images = f(images); }, () => { }, S.tagDopoEditor, { current: [] }, (da, copia) => copia, { current: new WeakMap() }, () => [], () => { });
         (await gemelliDelTxt([{ id: 'A', tags: ['cat', 'dog'] }]))();
         dice('a.jpg (stessa cartella, maiuscole diverse) prende "cat, dog"; a.jpg di un\'altra cartella no', [['cat', 'dog'], ['cat']],
             [images.find(i => i.id === 'B').tags, images.find(i => i.id === 'C').tags]);

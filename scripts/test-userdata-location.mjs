@@ -7,7 +7,8 @@
        if (process.env.PORTABLE_EXECUTABLE_DIR) app.setPath('userData', ...)
    non rompe nessun'altra prova, perche' il banco di prova non imposta quella variabile: questa
    prova la vieta nel codice VERO di electron/main.cjs (senza i commenti), pretende che ogni
-   app.getPath chieda solo 'userData' e che i tre file partano da li', poi carica main.cjs con
+   app.getPath chieda solo 'userData' (piu' 'temp', solo per confrontarla con le foto trascinate: niente
+   si scrive li') e che i tre file partano da li', poi carica main.cjs con
    PORTABLE_EXECUTABLE_DIR impostata a una cartella finta e controlla che parta e non ci scriva
    niente. Il server MCP (electron/mcp-server.src.mjs) non scrive mai su disco.
    Uso:  node scripts/test-userdata-location.mjs   (esce con codice 1 se qualcosa non torna)
@@ -21,7 +22,8 @@
        if (process.env.PORTABLE_EXECUTABLE_DIR) app.setPath('userData', ...)
    breaks no other test, because the test bench does not set that variable: this test forbids it
    in the REAL code of electron/main.cjs (without comments), requires every app.getPath to ask for
-   'userData' only and the three files to start from there, then loads main.cjs with
+   'userData' only (plus 'temp', just to compare it with the dropped photos: nothing is written there)
+   and the three files to start from there, then loads main.cjs with
    PORTABLE_EXECUTABLE_DIR set to a fake folder and checks it starts and writes nothing there.
    The MCP server (electron/mcp-server.src.mjs) never writes to disk.
    Usage:  node scripts/test-userdata-location.mjs   (exits with code 1 if anything is off) */
@@ -65,12 +67,16 @@ for (const [nome, codice] of [['main.cjs', main], ['mcp-server.src.mjs', mcp]]) 
     dice(`${nome}: non costruisce percorsi dalla cartella dell'exe (process.execPath)`, false, codice.includes('process.execPath'));
 }
 
-// ITALIANO: ogni app.getPath(...) chiede solo 'userData' (niente 'exe', 'appData', 'home'...).
-// ENGLISH: every app.getPath(...) asks for 'userData' only (no 'exe', 'appData', 'home'...).
+// ITALIANO: ogni app.getPath(...) chiede solo 'userData' (niente 'exe', 'appData', 'home'...). 'temp' una volta
+//           sola, in images:in-temp-folder, e solo dentro il confronto: mai per costruire un percorso.
+// ENGLISH: every app.getPath(...) asks for 'userData' only (no 'exe', 'appData', 'home'...). 'temp' only once,
+//          in images:in-temp-folder, and only inside the comparison: never to build a path.
 {
     const richieste = [...main.matchAll(/\bgetPath\s*\(\s*([^)]*)\)/g)].map((m) => m[1].trim());
     dice('main.cjs: chiede almeno una volta la cartella userData', true, richieste.length > 0);
-    dice('main.cjs: ogni app.getPath chiede solo \'userData\'', [], richieste.filter((r) => r !== '\'userData\''));
+    dice('main.cjs: ogni app.getPath chiede solo \'userData\' (e una volta \'temp\')', ['\'temp\''], richieste.filter((r) => r !== '\'userData\''));
+    dice('main.cjs: la cartella temporanea serve solo al confronto', ['const temporanea = await vero(app.getPath(\'temp\'));', 'if (dentroOUguale(await vero(cartella), temporanea)) return true;'],
+        main.split('\n').filter((r) => /\btemporanea\b|'temp'/.test(r)).map((r) => r.trim()));
     for (const file of ['secrets.json', 'mcp.json', 'ui-lang.json']) {
         const righe = main.split('\n').filter((r) => r.includes(`'${file}'`));
         dice(`main.cjs: ${file} si costruisce con path.join(app.getPath('userData'), '${file}')`, true,

@@ -69,7 +69,7 @@ const sostituisciCestino = (script) => {
    Returns the handlers, the list of paths handed to shell.trashItem, the paths the fake Recycle
    Bin must refuse (rifiutaCestino), the spawn calls, and impostaCestino(entries) to decide what
    the fake bin holds on the next call. */
-export const caricaMain = ({ userData = null } = {}) => {
+export const caricaMain = ({ userData = null, temp = null } = {}) => {
     const handlers = new Map();
     const cestinati = [];
     const rifiutaCestino = new Set();
@@ -89,9 +89,10 @@ export const caricaMain = ({ userData = null } = {}) => {
             getVersion: () => '0.0.0',
             // ITALIANO: una cartella che non esiste: nessuna prova deve leggere o scrivere userData, tranne
             //           quella che passa la SUA cartella temporanea (userData).
+            //           `temp` = la cartella temporanea finta della prova.
             // ENGLISH: a folder that does not exist: no test may read or write userData, except the one
-            //          that passes ITS own temporary folder (userData).
-            getPath: () => userData || path.join(os.tmpdir(), 'itm-test-userdata-missing'),
+            //          that passes ITS own temporary folder (userData). `temp` = the test's fake temporary folder.
+            getPath: (nome) => (nome === 'temp' && temp) || userData || path.join(os.tmpdir(), 'itm-test-userdata-missing'),
             requestSingleInstanceLock: () => true,
             quit() { uscite.push(Date.now()); if (allUscita) allUscita(); },
             on(evento, fn) { if (!eventiApp.has(evento)) eventiApp.set(evento, []); eventiApp.get(evento).push(fn); },

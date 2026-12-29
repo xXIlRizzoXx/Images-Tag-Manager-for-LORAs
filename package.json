@@ -1,7 +1,7 @@
 {
   "name": "images-tag-manager",
   "private": true,
-  "version": "2.0.5",
+  "version": "2.0.6",
   "description": "Privacy-focused desktop tool to manage, edit and auto-generate tags for image datasets used in LoRA / Stable Diffusion training.",
   "license": "MIT",
   "author": {
@@ -19,7 +19,7 @@
     "test": "node scripts/check-translations.mjs && node scripts/run-tests.mjs",
     "installer:art": "node scripts/make-installer-art.mjs",
     "electron:dev": "npm run build:mcp && cross-env NODE_ENV=development concurrently \"npm run dev\" \"wait-on tcp:3000 && electron .\"",
-    "electron:build": "npm run lint && npm test && npm run build && npm run build:mcp && electron-builder",
+    "electron:build": "install-electron && npm run lint && npm test && npm run build && npm run build:mcp && electron-builder",
     "build:mcp": "node scripts/build-mcp.mjs"
   },
   "build": {
@@ -88,7 +88,8 @@
       "!dist/__shots/**/*",
       "!node_modules/**/*"
     ],
-    "asar": true
+    "asar": true,
+    "publish": null
   },
   "dependencies": {
     "@google/genai": "^1.29.0",

@@ -49,12 +49,13 @@ const ritaglia = async (intestazione) => {
 };
 const testo = (await ritaglia('    const aggiungiTag = () => {')) + '\n' + (await ritaglia('    const aggiungiTagProgetto = () => {'));
 const fabbrica = new Function('inputValue', 'setInputValue', 'setTags', 'setDirty', 'soundManager', 'projectTags', 'showNotification', 't',
-    'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', testo + '\nreturn { aggiungiTag, aggiungiTagProgetto };');
+    'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'countNewTagsIgnoringCase', 'tagsRef', testo + '\nreturn { aggiungiTag, aggiungiTagProgetto };');
 
 const editor = (tags, inputValue = '', projectTags = []) => {
     const r = { tags: [...tags], notifiche: [], dirty: false };
     r.fn = fabbrica(inputValue, () => { }, (f) => { r.tags = typeof f === 'function' ? f(r.tags) : f; }, (d) => { r.dirty = d; },
-        { pop() { }, click() { } }, projectTags, (m, tipo) => r.notifiche.push([m, tipo]), t, C.uniqueTagsIgnoringCase, C.hasTagIgnoringCase);
+        { pop() { }, click() { } }, projectTags, (m, tipo) => r.notifiche.push([m, tipo]), t, C.uniqueTagsIgnoringCase, C.hasTagIgnoringCase,
+        C.countNewTagsIgnoringCase, { current: tags });
     return r;
 };
 

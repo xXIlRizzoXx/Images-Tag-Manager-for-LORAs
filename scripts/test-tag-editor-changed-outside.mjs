@@ -74,6 +74,7 @@ const pezzi = [
     ritaglia('export const parseTagFile = (', fuori),
     ritaglia('export const parseTagTriggers = (', fuori),
     ritaglia('export const parseTagShape = (', fuori),
+    ritaglia('export const restoDelJson = (', fuori),
     ritaglia('export const serializeTagFile = (', fuori),
     // ITALIANO: sul codice di prima non ci sono: la prova mostra lo stesso il comportamento sbagliato.
     // ENGLISH: absent in the old code: the test still shows the wrong behaviour.
@@ -87,11 +88,17 @@ const pezzi = [
 const rigaChiusura = sorgente.split(/\r?\n/).find(r => r.includes('useEffect(() => { if (!isOpen && rispostaSovrascritturaRef.current)'));
 const effettoChiusura = rigaChiusura ? rigaChiusura.trim().replace(/^useEffect\(/, 'const effettoChiusura = (').replace(/, \[isOpen\]\);$/, ');') : 'const effettoChiusura = () => { };';
 const codice = (await esbuild.transform(pezzi.join('\n') + '\n' + effettoChiusura, { loader: 'ts' })).code;
-const fabbrica = new Function('tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef', 'setDirty', 'setFileName',
+// ITALIANO: scrive il file scelto con la finestra "Salva" (il modulo vero).
+// ENGLISH: writes the file picked with the "Save" dialog (the real module).
+const { scriviFileScelto } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
+    entryPoints: [path.join(radice, 'src/utils/scriviFileScelto.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+})).outputFiles[0].text).toString('base64'));
+const fabbricaVera = new Function('scriviFileScelto', 'tags', 'fileName', 'rileggendo', 'handleRef', 'triggersRef', 'formaJsonRef', 'savedTagsRef', 'tagsRef', 'setDirty', 'setFileName',
     'setChiusuraFile', 'azzera', 'soundManager', 'showNotification', 't', 'onFileSaved', 'window', 'document', 'URL', 'Blob',
     'inAttesa', 'setTags', 'setInputValue', 'uniqueTagsIgnoringCase', 'hasTagIgnoringCase', 'leggiTestoSidecar',
-    'rispostaSovrascritturaRef', 'setDomandaSovrascrittura', 'isOpen',
-    codice + '\nreturn { salva, salvaEChiudiFile, effettoChiusura, parseTagFile };');
+    'rispostaSovrascritturaRef', 'setDomandaSovrascrittura', 'isOpen', 'foglioRef', 'testoCasellaRef', 'dirtyRef', 'salvaComeRef', 'chiusureRef', 'restoJsonRef',
+    codice + '\nconst segnaScrittura = () => () => { }; const aperturaRef = { current: 0 };\nconst setChiudendoFile = () => { };\nreturn { salva, salvaEChiudiFile, effettoChiusura, parseTagFile, restoDelJson };');
+const fabbrica = (...a) => fabbricaVera(scriviFileScelto, ...a);
 
 // ITALIANO: un file sul "disco": `testo` = contenuto di adesso (null = cancellato); senza `conGetFile`
 //           l'handle non si rilegge (come quelli finti delle prove vecchie).
@@ -112,13 +119,15 @@ const fileSulDisco = (nome, testo, { conGetFile = true } = {}) => {
 //          shown now. `domanda` = the "Overwrite?" question is open; `rispondi(si)` answers it.
 const editor = (file, letti, tags, { triggers = [], isOpen = true } = {}) => {
     const r = { notifiche: [], sincronizzati: [], chiuso: false, domanda: false, domande: 0 };
-    const refs = { handleRef: { current: file }, savedTagsRef: { current: [...letti] }, tagsRef: { current: tags }, risposta: { current: null } };
+    const refs = { handleRef: { current: file }, savedTagsRef: { current: [...letti] }, tagsRef: { current: tags }, risposta: { current: null }, restoJsonRef: { current: '' } };
     r.refs = refs;
     r.fn = () => fabbrica(tags, file.name, false, refs.handleRef, { current: triggers }, { current: null }, refs.savedTagsRef, refs.tagsRef,
         () => { }, () => { }, () => { }, () => { r.chiuso = true; }, { chime() { }, pop() { } }, (m, tipo) => r.notifiche.push([m, tipo]), t,
         (nome, lista) => r.sincronizzati.push([nome, lista]), {}, {}, URL, Blob,
         () => [], () => { }, () => { }, (l) => [...new Set(l)], (l, x) => l.includes(x), S.leggiTestoSidecar,
-        refs.risposta, (v) => { r.domanda = v; if (v) r.domande++; }, isOpen);
+        refs.risposta, (v) => { r.domanda = v; if (v) r.domande++; }, isOpen, { current: 0 }, { current: '' }, { current: true }, { current: null }, { current: 0 }, refs.restoJsonRef);
+    // ITALIANO: le trigger e gli altri campi del .json, letti all'apertura.  ENGLISH: the .json's triggers and other fields, read when opened.
+    refs.restoJsonRef.current = r.fn().restoDelJson(String(file.testo), file.name);
     r.rispondi = (si) => { if (refs.risposta.current) refs.risposta.current(si); };
     return r;
 };
@@ -259,7 +268,7 @@ console.log('\n--- l\'editor si chiude con la domanda aperta ---');
     fabbrica(['cat', 'smile'], 'a.txt', false, { current: f }, { current: [] }, { current: null }, { current: ['cat'] }, { current: [] },
         () => { }, () => { }, () => { }, () => { }, { chime() { }, pop() { } }, () => { }, t, () => { }, {}, {}, URL, Blob,
         () => [], () => { }, () => { }, (l) => [...new Set(l)], (l, x) => l.includes(x), S.leggiTestoSidecar,
-        r.refs.risposta, (v) => { r.domanda = v; }, false).effettoChiusura();
+        r.refs.risposta, (v) => { r.domanda = v; }, false, { current: 0 }, { current: '' }).effettoChiusura();
     const esito1 = await Promise.race([p, new Promise(ok => setTimeout(() => ok('APPESO'), 300))]);
     dice('il salvataggio finisce con "no": file intatto, Salva torna false, domanda chiusa', [true, false, ESTERNO, false], [chiesto, esito1, f.testo, r.domanda]);
 }

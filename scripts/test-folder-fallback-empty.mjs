@@ -51,9 +51,9 @@ const { fileDiMac } = await import('data:text/javascript;base64,' + Buffer.from(
 const { eFileImmagine } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
     entryPoints: [path.join(radice, 'src/utils/imageFile.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
 })).outputFiles[0].text).toString('base64'));
-const fabbricaVera = new Function('t', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'fileDiMac', 'eFileImmagine',
-    js + '\nreturn handleFolderUploadFallback;');
-const fabbrica = (...a) => fabbricaVera(...a, fileDiMac, eFileImmagine);
+const fabbricaVera = new Function('svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 't', 'showNotification', 'calculateImportSummary', 'folderInputRef', 'fileDiMac', 'eFileImmagine',
+    js + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn handleFolderUploadFallback;');
+const fabbrica = (...a) => fabbricaVera({ current: false }, { current: false }, ...a, fileDiMac, eFileImmagine);
 
 const prova = async (nomi) => {
     const r = { notifiche: [], riepiloghi: 0 };

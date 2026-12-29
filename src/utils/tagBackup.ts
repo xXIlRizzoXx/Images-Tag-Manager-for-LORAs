@@ -75,7 +75,15 @@ const baseDellaFoto = (img: any): string => improntaTag(txtNonLettoInVigore(img)
 //   closed photo, which Ctrl+Z can bring back, does not leave). The backup reads only the other fields.
 export type FotoChiusa = { id: string; name: string; lotto: string; cartella: string; foto?: unknown };
 
-type VoceBackup = { tags: string[]; base: string };
+// ITALIANO: `da` = la prima voce che ha portato questa modifica (lotto + BACKUP_KEY_SEP + chiave), quando non e'
+//   questa. La stessa modifica puo' stare in piu' sorgenti (la sottocartella e la cartella madre, vedi
+//   costruisciBackup): con `da`, decisa in una esce anche dalle altre. Col solo nome, tag e `base` due
+//   dataset con una «10_a» uguale si sarebbero cancellati a vicenda; il lotto e' casuale per ogni import.
+// ENGLISH: `da` = the first entry that carried this edit (batch + BACKUP_KEY_SEP + key), when it is not this one.
+//   The same edit can sit in several sources (the subfolder and the parent folder, see costruisciBackup):
+//   with `da`, once decided in one it leaves the others too. By name, tags and `base` alone two datasets
+//   with an equal "10_a" would have deleted each other's; the batch is random for every import.
+type VoceBackup = { tags: string[]; base: string; da?: string };
 
 // ITALIANO: una foto della cartella gia' aperta in un ALTRO lotto quando il lotto e' entrato (vedi
 //   aperteImpronta in confermaImport): `id` = la foto aperta ('' se non si conosce), `chiave` = la
@@ -182,6 +190,16 @@ const scaduta = (s: any, ora: number): boolean => typeof s.visto === 'number' &&
 //      (saved, edited or twin). Close project removes only those of the folders in memory (see
 //      backupDopoChiusura in closeGuard.ts); only Reset removes them all. A source not reopened
 //      expires after DURATA_SORGENTE_MS.
+// ITALIANO: `voceSospesa` di una foto (messa da confermaImport, solo in memoria) = la sua voce di una copia vecchia, che
+//   l'import non ha potuto rimettere perche' la foto era nel cestino del programma: nessuno l'ha ripresa ne' scartata, e la
+//   sorgente di «Carica cartella» che la portava cade (il lotto nuovo ha la stessa impronta). La porta la foto: finche' resta
+//   in sospeso (vedi voceInSospeso) entra in tutti i lotti di quella foto, aperta, nel cestino o chiusa con la X, e un'altra
+//   sessione la propone di nuovo. Riaprendo la cartella in questa sessione no: la sorgente e' quella viva. Prima spariva.
+// ENGLISH: a photo's `voceSospesa` (set by confermaImport, in memory only) = its entry from an old backup, which the import
+//   could not put back because the photo was in the program's trash: nobody took it back or discarded it, and the
+//   "Load folder" source carrying it falls (the new batch has the same fingerprint). The photo carries it: while it is
+//   pending (see voceInSospeso) it goes into all of that photo's batches, whether open, in the trash or closed with the X,
+//   and another session offers it again. Not reopening the folder in this session: the source is the live one. It used to vanish.
 // ITALIANO: `triggers` = le trigger word attive, per la regola di fotoDaSalvare: una foto col .txt non
 //   letto all'import non entra per una sola trigger. Le trigger non restano da una sessione all'altra:
 //   ripresa dal backup, quella trigger diventava un tag suo e "Salva" la scriveva sopra il file vero.
@@ -190,15 +208,23 @@ const scaduta = (s: any, ora: number): boolean => typeof s.visto === 'number' &&
 //   next: taken back from the backup, that trigger became a tag of its own and "Save" wrote it over the
 //   real file.
 // ITALIANO: `lottiSessione` = i lotti di import entrati in memoria in questa sessione (vedi
-//   scriviBackupSubito e sorgentiDaTenere); null = nessuno noto, come prima.
+//   scriviBackupSubito e sorgentiDaTenere); null = nessuno noto, come prima. Contiene anche cio' che un
+//   import ha deciso (confermaImport): il lotto di una sorgente vecchia gia' recuperata, che esce intera,
+//   le voci scartate (lotto + BACKUP_KEY_SEP + chiave, come `da` in VoceBackup), che escono da ogni sorgente,
+//   e quelle recuperate da una sorgente che resta per le altre voci (lotto + DUE BACKUP_KEY_SEP + chiave), che
+//   escono solo da quella.
 // ENGLISH: `lottiSessione` = the import batches that entered memory in this session (see
-//   scriviBackupSubito and sorgentiDaTenere); null = none known, as before.
+//   scriviBackupSubito and sorgentiDaTenere); null = none known, as before. It also holds what an import
+//   decided (confermaImport): the batch of an old source already recovered, which leaves whole, the
+//   discarded entries (batch + BACKUP_KEY_SEP + key, as `da` in VoceBackup), which leave every source, and
+//   those recovered from a source that stays for its other entries (batch + TWO BACKUP_KEY_SEP + key), which
+//   leave that one only.
 export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, cartellaCorrente: string, precedente: string | null = null, triggers: string[] = [], lottiSessione: Set<string> | null = null): { folder: string; sources: SorgenteBackup[] } | null => {
     const ora = Date.now();
-    const lotti = new Map<string, { cartella: string; nomi: string[]; chiavi: Set<string>; data: Record<string, VoceBackup>; voci: number; vivi: number; extra: Map<string, FotoAltrove> }>();
+    const lotti = new Map<string, { cartella: string; nomi: string[]; chiavi: Set<string>; data: Record<string, VoceBackup>; voci: number; vivi: number; extra: Map<string, FotoAltrove>; ultimoElenco: unknown }>();
     const lottoDi = (lotto: string, cartella: string) => {
         let l = lotti.get(lotto);
-        if (!l) { l = { cartella: '', nomi: [], chiavi: new Set(), data: {}, voci: 0, vivi: 0, extra: new Map() }; lotti.set(lotto, l); }
+        if (!l) { l = { cartella: '', nomi: [], chiavi: new Set(), data: {}, voci: 0, vivi: 0, extra: new Map(), ultimoElenco: null }; lotti.set(lotto, l); }
         if (cartella) l.cartella = cartella;
         return l;
     };
@@ -227,7 +253,17 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         if (id && !lottoDellId.has(id)) lottoDellId.set(id, lotto);
         if (foto && Array.isArray(foto.aperteImpronta)) {
             const l = lotti.get(lotto);
-            if (l) for (const v of foto.aperteImpronta) {
+            // ITALIANO: tutte le foto di un import portano lo STESSO elenco: ripassarlo subito riscrive le stesse
+            //   voci, quindi si salta. Prima si ripercorreva per ogni foto: con 2000 foto aperte e altre 2000 nuove
+            //   la finestra si bloccava per secondi a ogni copia. Si ricorda solo l'ultimo: con elenchi diversi
+            //   nello stesso lotto (A, B, A) continua a valere l'ultimo incontrato.
+            // ENGLISH: all the photos of an import carry THE SAME list: going through it again right away writes
+            //   the same entries, so it is skipped. It used to be gone through for every photo: with 2000 photos
+            //   open and 2000 new ones the window froze for seconds at every copy. Only the last one is
+            //   remembered: with different lists in the same batch (A, B, A) the last one met still holds.
+            if (!l || l.ultimoElenco === foto.aperteImpronta) return;
+            l.ultimoElenco = foto.aperteImpronta;
+            for (const v of foto.aperteImpronta) {
                 if (!v || typeof v.nome !== 'string' || !v.nome || typeof v.chiave !== 'string') continue;
                 const id = typeof v.id === 'string' ? v.id : '';
                 l.extra.set(id ? 'id' + BACKUP_KEY_SEP + id : 'chiave' + BACKUP_KEY_SEP + v.chiave, { id, nome: v.nome, chiave: v.chiave });
@@ -235,19 +271,45 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         }
     };
     const fotoDellId = new Map<string, any>();
+    const sospesaDi = (img: any): VoceBackup | null => {
+        const v = img && img.voceSospesa;
+        if (!v || !voceInSospeso(v, img, triggers) || (v.da && lottiSessione !== null && lottiSessione.has(v.da))) return null;
+        return img.isTrashed ? v : { ...v, tags: ripresiSuFotoAperta(v, img, triggers) || v.tags };
+    };
+    // ITALIANO: quelle delle foto chiuse con la X (la X non le nomina), per id.  ENGLISH: those of the photos closed with the X (which does not mention them), by id.
+    const sospeseChiuse = new Map<string, VoceBackup>();
+    // ITALIANO: le modifiche recuperate dal backup (`origineCopia`) che la foto non ha piu' da salvare: salvate,
+    //           tolte a mano, o perse chiudendo la foto con la X. Finche' sono da salvare restano in ogni
+    //           sorgente, per un altro crollo.
+    // ENGLISH: the edits recovered from the backup (`origineCopia`) the photo no longer has to save: saved,
+    //          removed by hand, or lost by closing the photo with the X. While still to save they stay in every
+    //          source, for another crash.
+    const finite = new Set<string>();
+    // ITALIANO: quelle ancora da salvare, con i tag di adesso: vanno anche nelle sorgenti che restano (vedi sorgentiDaTenere).
+    // ENGLISH: those still to save, with the current tags: they go into the sources that stay too (see sorgentiDaTenere).
+    const vive = new Map<string, VoceBackup>();
     const presenti = new Set<string>();
     const chiaviPresenti = new Set<string>();
+    const fotoDellaChiave = new Map<string, any>();
     for (const img of images) {
         presenti.add(img.id);
-        chiaviPresenti.add(String(img.lottoImport || '') + BACKUP_KEY_SEP + (img.backupKey || (BACKUP_KEY_SEP + img.file.name)));
+        const chiaveNelLotto = String(img.lottoImport || '') + BACKUP_KEY_SEP + (img.backupKey || (BACKUP_KEY_SEP + img.file.name));
+        chiaviPresenti.add(chiaveNelLotto);
+        fotoDellaChiave.set(chiaveNelLotto, img);
         const l = lottoDi(String(img.lottoImport || ''), String(img.cartellaImport || ''));
         l.nomi.push(img.file.name);
         l.chiavi.add(img.backupKey || (BACKUP_KEY_SEP + img.file.name));
         segna(img.file.name, String(img.lottoImport || ''), img, String(img.id));
         fotoDellId.set(String(img.id), img);
         l.vivi++;
+        const sospesa = img.backupKey && !img.backupKey.startsWith(BACKUP_KEY_SEP) ? sospesaDi(img) : null;
+        if (sospesa) {
+            l.data[img.backupKey] = sospesa; l.voci++;
+            if (!img.isTrashed && img.origineCopia) finite.add(String(img.origineCopia));
+            continue;
+        }
         if (img.isTrashed) continue;
-        if (!fotoDaSalvare(img, triggers)) continue;
+        if (!fotoDaSalvare(img, triggers)) { if (img.origineCopia) finite.add(String(img.origineCopia)); continue; }
         // ITALIANO: chiave cartella+nome assegnata all'import (vedi makeBackupKeyer): due foto
         //           omonime in sottocartelle diverse restano separate.
         // ENGLISH: folder+name key assigned at import (see makeBackupKeyer): two same-named photos
@@ -261,9 +323,15 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         //          the same keys and the same `base`, and one's edits would land on the other.
         const chiave = img.backupKey || (BACKUP_KEY_SEP + img.file.name);
         if (chiave.startsWith(BACKUP_KEY_SEP)) continue;
-        l.data[chiave] = { tags: img.tags, base: baseDellaFoto(img) };
+        l.data[chiave] = { tags: img.tags, base: baseDellaFoto(img), ...(img.origineCopia ? { da: String(img.origineCopia) } : {}) };
+        if (img.origineCopia) vive.set(String(img.origineCopia), l.data[chiave]);
         l.voci++;
     }
+    // ITALIANO: `soloChiuse` = le chiavi (con il lotto) che nel lotto ci sono solo come foto chiuse con la X: contano
+    //           nell'impronta, ma la loro voce in una sorgente vecchia non l'ha ripresa ne' scartata nessuno (vedi sotto).
+    // ENGLISH: `soloChiuse` = the keys (with the batch) that are in the batch only as photos closed with the X: they count
+    //          in the fingerprint, but nobody took back or discarded their entry in an old source (see below).
+    const soloChiuse = new Set<string>();
     // ITALIANO: una foto chiusa e poi riportata con Ctrl+Z e' di nuovo in `images`: si conta una volta.
     // ENGLISH: a photo closed and then brought back with Ctrl+Z is in `images` again: counted once.
     // ITALIANO: lo stesso per una foto chiusa e poi ripresa riaprendo la sua cartella: la copia
@@ -278,12 +346,35 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
     for (const c of chiuse) {
         if (presenti.has(c.id)) continue;
         const fotoChiusa: any = c.foto;
+        // ITALIANO: la X ha detto che le modifiche non salvate andavano perse: quella recuperata esce anche dalle altre
+        //           sorgenti (la sottocartella o la madre). Prima restava li' e tornava in un'altra sessione.
+        // ENGLISH: the X said the unsaved edits would be lost: the recovered one leaves the other sources too (the
+        //          subfolder or the parent). It used to stay there and come back in another session.
+        if (fotoChiusa && fotoChiusa.origineCopia && !vive.has(String(fotoChiusa.origineCopia))) finite.add(String(fotoChiusa.origineCopia));
         const chiaveChiusa = (fotoChiusa && typeof fotoChiusa.backupKey === 'string' && fotoChiusa.backupKey) || (BACKUP_KEY_SEP + c.name);
         const chiaveCompleta = String(c.lotto || '') + BACKUP_KEY_SEP + chiaveChiusa;
-        if (chiaviPresenti.has(chiaveCompleta)) continue;
+        if (chiaviPresenti.has(chiaveCompleta)) {
+            // ITALIANO: le foto di una cartella madre aperta prima ricordano questa foto con l'id VECCHIO
+            //           (`aperteImpronta`): lo si collega al suo lotto e alla copia ripresa. Prima l'impronta della
+            //           madre contava una foto in meno, e dopo un crash le sue modifiche non tornavano. Solo per
+            //           le chiavi con la cartella (vedi sotto).
+            // ENGLISH: the photos of a parent folder opened earlier remember this photo with its OLD id
+            //          (`aperteImpronta`): it is linked to its batch and to the copy taken back. The parent's
+            //          fingerprint used to count one photo less, and after a crash its edits did not come back.
+            //          Only for keys with the folder (see below).
+            if (!chiaveChiusa.startsWith(BACKUP_KEY_SEP)) {
+                lottoDellId.set(String(c.id), String(c.lotto || ''));
+                const ripresa = fotoDellaChiave.get(chiaveCompleta);
+                if (ripresa) fotoDellId.set(String(c.id), ripresa);
+            }
+            continue;
+        }
         const lc = lottoDi(String(c.lotto || ''), String(c.cartella || ''));
         lc.nomi.push(c.name);
         lc.chiavi.add(chiaveChiusa);
+        const sospesa = chiaveChiusa.startsWith(BACKUP_KEY_SEP) ? null : sospesaDi(fotoChiusa);
+        if (sospesa) { lc.data[chiaveChiusa] = sospesa; lc.voci++; sospeseChiuse.set(String(c.id), sospesa); }
+        soloChiuse.add(chiaveCompleta);
         segna(c.name, String(c.lotto || ''), fotoChiusa, String(c.id));
         // ITALIANO: una foto chiusa, ripresa riaprendo la cartella e chiusa di nuovo lascia fra le
         //           chiuse due voci (id vecchio e id nuovo) con lo stesso lotto e la stessa chiave: e'
@@ -312,10 +403,22 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         //   photo closed with the X and taken back by reopening the folder counts once. With no id (a photo
         //   still on its way in) the earlier rule by name applies.
         const propri = l.extra.size > 0 ? new Set(l.nomi) : null;
+        const chiaviAltrove = new Set<string>();
         const altrove = propri ? [...l.extra.values()].filter(v => {
             if (l.chiavi.has(v.chiave)) return false;
             if (v.id) { const suo = lottoDellId.get(v.id); return suo !== undefined && suo !== lotto; }
             return !propri.has(v.nome) && [...(lottiDelNome.get(v.nome) || [])].some(x => x !== lotto);
+        // ITALIANO: una foto chiusa e ripresa puo' esserci due volte (id vecchio e id nuovo) con la stessa
+        //   chiave: conta una volta. Dopo il filtro, che toglie gli id non piu' in memoria; le chiavi senza
+        //   cartella (nel browser) possono essere di due foto omonime, e restano.
+        // ENGLISH: a photo closed and taken back can be there twice (old id and new id) with the same key: it
+        //   counts once. After the filter, which removes the ids no longer in memory; keys with no folder (in
+        //   the browser) can belong to two same-named photos, and stay.
+        }).filter(v => {
+            if (v.chiave.startsWith(BACKUP_KEY_SEP)) return true;
+            if (chiaviAltrove.has(v.chiave)) return false;
+            chiaviAltrove.add(v.chiave);
+            return true;
         }) : [];
         // ITALIANO: la modifica non salvata di una foto aperta altrove entra ANCHE in questo lotto, con la
         //   chiave che ha in questa cartella: una riapertura normale della cartella intera la trova. Prima
@@ -327,8 +430,12 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         //   see. It stays there too: reopening that one alone brings it back.
         for (const v of altrove) {
             const img = v.id ? fotoDellId.get(v.id) : undefined;
+            const sospesa = v.chiave.startsWith(BACKUP_KEY_SEP) ? null : img ? sospesaDi(img) : sospeseChiuse.get(v.id);
+            if (sospesa) { l.data[v.chiave] = sospesa; l.voci++; continue; }
             if (!img || img.isTrashed || v.chiave.startsWith(BACKUP_KEY_SEP) || !fotoDaSalvare(img, triggers)) continue;
-            l.data[v.chiave] = { tags: img.tags, base: baseDellaFoto(img) };
+            const suo = String(img.lottoImport || '');
+            const da = img.origineCopia ? String(img.origineCopia) : suo && img.backupKey ? suo + BACKUP_KEY_SEP + img.backupKey : '';
+            l.data[v.chiave] = { tags: img.tags, base: baseDellaFoto(img), ...(da ? { da } : {}) };
             l.voci++;
         }
         const firma = folderSignature(l.cartella, [...l.nomi, ...altrove.map(v => v.nome)]);
@@ -341,12 +448,26 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
         const forme = new Set([...chiavi, ...[...chiavi].map(k => k.slice(cartellaDellaChiave(k).lastIndexOf('/') + 1))]);
         conFirma.push({ firma, lotto, data: l.data, voci: l.voci, vivi: l.vivi, chiavi, forme });
     }
+    // ITALIANO: anche le cartelle che le foto gia' aperte altrove hanno in questi lotti (10_b aperta da sola e poi
+    //   ds: «ds/10_b»). Senza, dopo un crash la sorgente vecchia di ds con le sole foto di 10_b restava accanto a
+    //   quella nuova con la stessa impronta, e al crash dopo, con due sorgenti uguali, non tornava niente.
+    // ENGLISH: the folders the photos already open elsewhere have in these batches too (10_b opened alone and then
+    //   ds: "ds/10_b"). Without them, after a crash ds's old source with 10_b's photos only stayed beside the new
+    //   one with the same fingerprint, and at the next crash, with two equal sources, nothing came back.
+    for (const l of conFirma) for (const k of l.chiavi) cartelleInMemoria.add(cartellaDellaChiave(k));
     const gemelli = (a: { chiavi: Set<string>; forme: Set<string> }, b: { chiavi: Set<string>; forme: Set<string> }) =>
         [...a.chiavi].some(k => b.forme.has(k)) || [...b.chiavi].some(k => a.forme.has(k));
     const sources: SorgenteBackup[] = conFirma
         .filter(l => l.voci > 0 && l.vivi > 0 && !conFirma.some(x => x !== l && x.vivi > 0 && x.firma === l.firma && gemelli(x, l)))
         .map(l => ({ signature: l.firma, data: l.data, visto: ora, ...(l.lotto ? { lotto: l.lotto } : {}) }));
-    sources.unshift(...sorgentiDaTenere(precedente, aperte, new Set([...lotti.keys()].filter(Boolean)), ora, lottiSessione, cartelleInMemoria));
+    // ITALIANO: senza le foto chiuse con la X: con 1-2-3 nella copia e la 2 modificata, 1-2 aperte, la X sulla 2 e poi 1-3,
+    //   l'impronta tornava quella di 1-2-3 e la modifica della 2, mai annunciata, spariva. Se era stata ripresa o scartata
+    //   esce lo stesso (`finite`, `lottiSessione`).
+    // ENGLISH: without the photos closed with the X: with 1-2-3 in the backup and 2 edited, 1-2 open, the X on 2 and then
+    //   1-3, the fingerprint became 1-2-3's again and the edit of 2, never announced, vanished. When it had been taken back
+    //   or discarded it leaves all the same (`finite`, `lottiSessione`).
+    const conFirmaAperte = conFirma.map(l => ({ firma: l.firma, forme: new Set([...l.forme].filter(k => !soloChiuse.has(l.lotto + BACKUP_KEY_SEP + k))) }));
+    sources.unshift(...sorgentiDaTenere(precedente, aperte, new Set([...lotti.keys()].filter(Boolean)), ora, new Set([...(lottiSessione || []), ...finite]), cartelleInMemoria, vive, conFirmaAperte));
     return sources.length > 0 ? { folder: cartellaCorrente, sources } : null;
 };
 
@@ -391,11 +512,35 @@ export const costruisciBackup = (images: any[], chiuse: Iterable<FotoChiusa>, ca
 //   opening them used to silently delete the real folder's edits to recover. Two "img" folders opened
 //   with "Load folder" have the same relative keys and stay as before. null = as before (dropped by
 //   fingerprint).
+// ITALIANO: `vive` = le modifiche recuperate in questa sessione e ancora da salvare, con i tag di adesso (per `da`):
+//   la sorgente che resta prende quei tag. Prima teneva la versione del primo crollo: aprendo ds dopo aver
+//   recuperato e cambiato ancora da 10_a, dopo un altro crollo tornava la vecchia senza avviso, e scartandola
+//   spariva anche la nuova. Se la versione cambia si rinnova `visto`: il riepilogo ne mostra la data, e chi
+//   scarta sa di quale parla.
+// ENGLISH: `vive` = the edits recovered in this session and still to save, with the current tags (by `da`): the
+//   source that stays takes those tags. It used to keep the first crash's version: opening ds after recovering
+//   and changing again from 10_a, after another crash the old one came back without a word, and discarding it
+//   removed the new one too. When the version changes `visto` is renewed: the summary shows its date, and
+//   whoever discards knows which one it is about.
+// ITALIANO: `conFirma` = i lotti in memoria con la loro impronta e le chiavi delle loro
+//   foto aperte (`forme`). Per le foto sciolte (impronta senza cartella, comincia con «|») la chiave porta il percorso vero, quindi
+//   si sa quali foto della sorgente sono aperte: escono solo le loro voci. 1-3-4 e 1-2-4 hanno la stessa impronta: prima,
+//   dopo un crollo di 1-3-4, aprire 1-2-4 toglieva anche la modifica della 3, mai aperta, senza dirlo. Con «Carica
+//   cartella» la chiave e' relativa e non lo dice: la sorgente cade intera, come prima.
+// ENGLISH: `conFirma` = the batches in memory with their fingerprint and their open photos' keys (`forme`). For loose photos (a
+//   fingerprint with no folder, starting with "|") the key carries the real path, so it is known which of the source's
+//   photos are open: only their entries leave. 1-3-4 and 1-2-4 share the fingerprint: after a crash of 1-3-4, opening
+//   1-2-4 used to remove the edit of 3 too, never opened, without saying so. With "Load folder" the key is relative and
+//   does not tell: the source is dropped whole, as before.
 const cartellaDellaChiave = (chiave: string): string => {
     const i = chiave.lastIndexOf(BACKUP_KEY_SEP);
     return i < 0 ? '' : chiave.slice(0, i);
 };
-const sorgentiDaTenere = (precedente: string | null, aperte: Set<string>, lottiAperti: Set<string>, ora: number, lottiSessione: Set<string> | null = null, cartelleInMemoria: Set<string> | null = null): SorgenteBackup[] => {
+// ITALIANO: la modifica di una voce, com'e' scritta in `da` ('' per una sorgente senza lotto, scritta prima).
+// ENGLISH: an entry's edit, as written in `da` ('' for a source with no batch, written earlier).
+const origineDellaVoce = (s: any, chiave: string, v: any): string =>
+    (v && typeof v.da === 'string' && v.da) || (typeof s.lotto === 'string' && s.lotto ? s.lotto + BACKUP_KEY_SEP + chiave : '');
+const sorgentiDaTenere = (precedente: string | null, aperte: Set<string>, lottiAperti: Set<string>, ora: number, lottiSessione: Set<string> | null = null, cartelleInMemoria: Set<string> | null = null, vive: Map<string, VoceBackup> | null = null, conFirma: { firma: string; forme: Set<string> }[] = []): SorgenteBackup[] => {
     if (!precedente) return [];
     let parsed: any = null;
     try { parsed = JSON.parse(precedente); } catch (_) { return []; }
@@ -403,19 +548,54 @@ const sorgentiDaTenere = (precedente: string | null, aperte: Set<string>, lottiA
     const tenute: SorgenteBackup[] = [];
     for (const s of parsed.sources) {
         if (!s || typeof s.signature !== 'string' || !s.data || typeof s.data !== 'object') continue;
-        if (aperte.has(s.signature) && (cartelleInMemoria === null || Object.keys(s.data).some(k => cartelleInMemoria.has(cartellaDellaChiave(k))))) continue;
+        const giaAperta = aperte.has(s.signature) && (cartelleInMemoria === null || Object.keys(s.data).some(k => cartelleInMemoria.has(cartellaDellaChiave(k))));
+        if (giaAperta && !s.signature.startsWith('|')) continue;
+        const lottiUguali = giaAperta ? conFirma.filter(l => l.firma === s.signature) : [];
         if (typeof s.lotto === 'string' && (lottiAperti.has(s.lotto) || (lottiSessione !== null && lottiSessione.has(s.lotto)))) continue;
         if (scaduta(s, ora)) continue;
         const data: Record<string, VoceBackup> = {};
+        let visto = typeof s.visto === 'number' ? s.visto : ora;
         for (const [chiave, v] of Object.entries(s.data as Record<string, any>)) {
-            if (chiave.startsWith(BACKUP_KEY_SEP)) continue;
-            if (v && Array.isArray(v.tags) && typeof v.base === 'string') data[chiave] = { tags: v.tags, base: v.base };
+            if (chiave.startsWith(BACKUP_KEY_SEP) || lottiUguali.some(l => l.forme.has(chiave))) continue;
+            // ITALIANO: la stessa modifica, gia' scartata o salvata altrove (vedi `da` in VoceBackup).
+            // ENGLISH: the same edit, already discarded or saved elsewhere (see `da` in VoceBackup).
+            const origine = origineDellaVoce(s, chiave, v);
+            if (lottiSessione !== null && (lottiSessione.has(origine) || lottiSessione.has(s.lotto + BACKUP_KEY_SEP + BACKUP_KEY_SEP + chiave))) continue;
+            const viva = vive && v && Array.isArray(v.tags) ? vive.get(origine) : undefined;
+            if (viva) {
+                data[chiave] = viva;
+                if (JSON.stringify(viva.tags) !== JSON.stringify(v.tags)) visto = ora;
+            } else if (v && Array.isArray(v.tags) && typeof v.base === 'string') data[chiave] = { tags: v.tags, base: v.base, ...(typeof v.da === 'string' && v.da ? { da: v.da } : {}) };
         }
         if (Object.keys(data).length > 0) {
-            tenute.push({ signature: s.signature, data, visto: typeof s.visto === 'number' ? s.visto : ora, ...(typeof s.lotto === 'string' && s.lotto ? { lotto: s.lotto } : {}) });
+            tenute.push({ signature: s.signature, data, visto, ...(typeof s.lotto === 'string' && s.lotto ? { lotto: s.lotto } : {}) });
         }
     }
     return tenute;
+};
+
+// ITALIANO: le sorgenti da cui un import con questa impronta riprende le sue voci: di norma una; con piu' d'una niente
+//   ([]), perche' non si sa quale vale. Per le foto sciolte (impronta che comincia con «|») se ne possono avere due (1-3-4
+//   crollata, poi 1-2-4 crollata anche lei, vedi sorgentiDaTenere): valgono tutte se nessuna foto e' in due di loro. Quella
+//   di un lotto ancora in memoria (`lottiInMemoria`) e' la copia viva di questa sessione e non conta.
+// ENGLISH: the sources an import with this fingerprint takes its entries back from: normally one; with more than one
+//   nothing ([]), since it is unknown which one holds. For loose photos (a fingerprint starting with "|") there can be two
+//   (1-3-4 crashed, then 1-2-4 crashed too, see sorgentiDaTenere): they all count when no photo is in two of them. The
+//   one of a batch still in memory (`lottiInMemoria`) is this session's live backup and does not count.
+const sorgentiDellImport = (sources: any[], importSignature: string, chiaviImport: Iterable<string> | null, lottiInMemoria: Set<string> | null): any[] => {
+    // ITALIANO: una sorgente scaduta (vedi DURATA_SORGENTE_MS) non si applica, anche se il backup
+    //           non e' stato riscritto da allora.
+    // ENGLISH: an expired source (see DURATA_SORGENTE_MS) is not applied, even if the backup has
+    //          not been rewritten since.
+    const ora = Date.now();
+    const mie = chiaviImport ? new Set(chiaviImport) : null;
+    const uguali = sources.filter((s: any) => s && typeof s.signature === 'string' && s.signature === importSignature && s.data && typeof s.data === 'object'
+        && !scaduta(s, ora) && (mie === null || Object.keys(s.data).some(k => mie.has(k))));
+    if (uguali.length < 2) return uguali;
+    if (!importSignature.startsWith('|')) return [];
+    const vecchie = uguali.filter((s: any) => !(lottiInMemoria && typeof s.lotto === 'string' && lottiInMemoria.has(s.lotto)));
+    const chiavi = vecchie.flatMap((s: any) => Object.keys(s.data));
+    return new Set(chiavi).size === chiavi.length ? vecchie : [];
 };
 
 // ITALIANO: Le voci del backup che appartengono alla cartella che si sta importando, o null.
@@ -446,33 +626,34 @@ const sorgentiDaTenere = (precedente: string | null, aperte: Set<string>, lottiA
 //   memoria la sorgente e' il backup vivo di questa sessione, non qualcosa da recuperare (vedi confermaImport).
 // ENGLISH: `lotto` = the import that wrote the source, when it says so (see SorgenteBackup): when it is still in
 //   memory the source is this session's live backup, not something to recover (see confermaImport).
-export const backupDellImport = (grezzo: string | null, importFolder: string, importSignature: string, chiaviImport: Iterable<string> | null = null): { voci: Record<string, any>; ts: number | null; visto?: number; lotto?: string } | null => {
+// ITALIANO: `lotti` = tutti i lotti, quando le voci vengono da piu' sorgenti (vedi sorgentiDellImport, anche per
+//   `lottiInMemoria`); allora `visto` e' il piu' recente.
+// ENGLISH: `lotti` = all the batches, when the entries come from several sources (see sorgentiDellImport, for
+//   `lottiInMemoria` too); then `visto` is the latest one.
+export const backupDellImport = (grezzo: string | null, importFolder: string, importSignature: string, chiaviImport: Iterable<string> | null = null, lottiInMemoria: Set<string> | null = null): { voci: Record<string, any>; ts: number | null; visto?: number; lotto?: string; lotti?: string[] } | null => {
     if (!grezzo) return null;
     let parsed: any = null;
     try { parsed = JSON.parse(grezzo); } catch (_) { return null; }
     if (!parsed || typeof parsed !== 'object') return null;
     const ts = typeof parsed.ts === 'number' ? parsed.ts : null;
     if (Array.isArray(parsed.sources)) {
-        // ITALIANO: una sorgente scaduta (vedi DURATA_SORGENTE_MS) non si applica, anche se il backup
-        //           non e' stato riscritto da allora.
-        // ENGLISH: an expired source (see DURATA_SORGENTE_MS) is not applied, even if the backup has
-        //          not been rewritten since.
-        const ora = Date.now();
-        let uguali = parsed.sources.filter((s: any) => s && typeof s.signature === 'string' && s.signature === importSignature && s.data && typeof s.data === 'object' && !scaduta(s, ora));
-        if (chiaviImport) {
-            const mie = new Set(chiaviImport);
-            uguali = uguali.filter((s: any) => Object.keys(s.data).some(k => mie.has(k)));
-        }
-        if (uguali.length !== 1) return null;
+        const uguali = sorgentiDellImport(parsed.sources, importSignature, chiaviImport, lottiInMemoria);
+        if (uguali.length === 0) return null;
         // ITALIANO: le voci con la chiave senza cartella (scritte prima che restassero fuori, vedi
         //           costruisciBackup) non si applicano: potrebbero essere di un'altra serie.
         // ENGLISH: entries with a folder-less key (written before they were left out, see
         //          costruisciBackup) are not applied: they could belong to another set.
         const voci: Record<string, any> = {};
-        for (const [chiave, v] of Object.entries(uguali[0].data as Record<string, any>)) {
-            if (!chiave.startsWith(BACKUP_KEY_SEP)) voci[chiave] = v;
+        for (const s of uguali) for (const [chiave, v] of Object.entries(s.data as Record<string, any>)) {
+            if (chiave.startsWith(BACKUP_KEY_SEP)) continue;
+            // ITALIANO: ogni voce dice quale modifica e' (vedi `da` in VoceBackup): la foto che la riprende la porta con se'.
+            // ENGLISH: every entry says which edit it is (see `da` in VoceBackup): the photo taking it back carries it.
+            const da = origineDellaVoce(s, chiave, v);
+            voci[chiave] = da && v && typeof v === 'object' ? { ...v, da } : v;
         }
-        return { voci, ts, ...(typeof uguali[0].visto === 'number' ? { visto: uguali[0].visto } : {}), ...(typeof uguali[0].lotto === 'string' && uguali[0].lotto ? { lotto: uguali[0].lotto } : {}) };
+        const visti = uguali.map((s: any) => s.visto).filter((x: any) => typeof x === 'number');
+        const lotti = uguali.map((s: any) => s.lotto).filter((x: any) => typeof x === 'string' && x);
+        return { voci, ts, ...(visti.length > 0 ? { visto: Math.max(...visti) } : {}), ...(lotti.length > 0 ? { lotto: lotti[0] } : {}), ...(lotti.length > 1 ? { lotti } : {}) };
     }
     // ITALIANO: il formato precedente vale solo per una cartella scelta, come allora.
     // ENGLISH: the previous format only applies to a picked folder, as back then.
@@ -503,7 +684,7 @@ export const recuperoDellImport = (grezzo: string | null, cartellaScelta: { name
     try {
         const nome = cartellaScelta && cartellaScelta.name ? String(cartellaScelta.name) : '';
         const mie = chiaviImport ? new Set(chiaviImport) : null;
-        const b = backupDellImport(grezzo, nome, folderSignature(nome, immagini.map(f => f.name)), mie);
+        const b = backupDellImport(grezzo, nome, folderSignature(nome, immagini.map(f => f.name)), mie, lottiInMemoria);
         if (b && lottiInMemoria && typeof b.lotto === 'string' && lottiInMemoria.has(b.lotto)) return null;
         const n = b ? Object.keys(b.voci).filter(k => mie === null || mie.has(k)).length : 0;
         // ITALIANO: la data della SORGENTE di questa cartella (visto), non quella generale del backup, che
@@ -534,25 +715,21 @@ export const recuperoDellImport = (grezzo: string | null, cartellaScelta: { name
 //   a running import: they count as already open but are not considered). Removing the whole source silently
 //   lost their unsaved edits; now the source stays with their entries only, and leaves whole only when it has
 //   none of them. null = the whole source.
-export const senzaSorgenteDellImport = (grezzo: string | null, importSignature: string, chiaviImport: Iterable<string>, daTenere: Iterable<string> | null = null): string | null => {
+// ITALIANO: `lottiInMemoria` come in backupDellImport, che puo' riprendere da piu' sorgenti: escono tutte quelle.
+// ENGLISH: `lottiInMemoria` as in backupDellImport, which can take back from several sources: all of those leave.
+export const senzaSorgenteDellImport = (grezzo: string | null, importSignature: string, chiaviImport: Iterable<string>, daTenere: Iterable<string> | null = null, lottiInMemoria: Set<string> | null = null): string | null => {
     if (!grezzo) return grezzo;
     let parsed: any = null;
     try { parsed = JSON.parse(grezzo); } catch (_) { return grezzo; }
     if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.sources)) return grezzo;
-    const ora = Date.now();
-    const mie = new Set(chiaviImport);
-    const uguali = parsed.sources.filter((s: any) => s && typeof s.signature === 'string' && s.signature === importSignature && s.data
-        && typeof s.data === 'object' && !scaduta(s, ora) && Object.keys(s.data).some(k => mie.has(k)));
-    if (uguali.length !== 1) return grezzo;
-    if (daTenere) {
-        const tenere = new Set(daTenere);
-        const data: Record<string, any> = {};
-        for (const [chiave, v] of Object.entries(uguali[0].data as Record<string, any>)) if (tenere.has(chiave) && !chiave.startsWith(BACKUP_KEY_SEP)) data[chiave] = v;
-        if (Object.keys(data).length > 0) {
-            return JSON.stringify({ ...parsed, sources: parsed.sources.map((s: any) => (s === uguali[0] ? { ...s, data } : s)) });
-        }
-    }
-    const restano = parsed.sources.filter((s: any) => s !== uguali[0]);
+    const uguali = sorgentiDellImport(parsed.sources, importSignature, chiaviImport, lottiInMemoria);
+    if (uguali.length === 0) return grezzo;
+    const tenere = new Set(daTenere || []);
+    const restano = parsed.sources.flatMap((s: any) => {
+        if (!uguali.includes(s)) return [s];
+        const voci = Object.entries(s.data as Record<string, any>).filter(([chiave]) => tenere.has(chiave) && !chiave.startsWith(BACKUP_KEY_SEP));
+        return voci.length > 0 ? [{ ...s, data: Object.fromEntries(voci) }] : [];
+    });
     return restano.length > 0 ? JSON.stringify({ ...parsed, sources: restano }) : null;
 };
 
@@ -674,4 +851,23 @@ export const ripresiSuFotoAperta = (entry: any, img: { tags: string[]; originalT
     const comeDalTxt = tagDiImport(triggerAttive, dalTxt).tags;
     if (JSON.stringify([...img.tags].sort()) !== JSON.stringify([...comeDalTxt].sort())) return null;
     return tagDaRipristinare(entry, img.tags, dalTxt, triggerAttive);
+};
+
+// ITALIANO: LA REGOLA DELLE VOCI IN SOSPESO, una sola per tutti i rami dell'import e per la scrittura del backup: la modifica
+//   rimasta da un crollo esce dalla copia solo se la foto l'ha ripresa, se l'utente l'ha scartata, salvata o annullata, o se
+//   sulla foto c'e' una modifica fatta a mano, che vale lei. Per una foto nel cestino del programma niente di tutto questo e'
+//   successo: la voce resta, se potrebbe ancora tornare (il .txt non e' cambiato, e la foto ha i suoi tag di prima, con o senza
+//   le trigger attive). Chi l'ha scartata lo sa chi chiama (lottiSessione).
+// ENGLISH: THE RULE OF PENDING ENTRIES, one for all the import branches and for writing the backup: the edit left by a crash leaves
+//   the backup only if the photo took it back, if the user discarded, saved or undid it, or if the photo has an edit made by
+//   hand, which wins. For a photo in the program's trash none of this happened: the entry stays, if it could still come back
+//   (the .txt did not change, and the photo has its earlier tags, with or without the active triggers). Whether it was
+//   discarded is known to the caller (lottiSessione).
+export const voceInSospeso = (entry: any, img: any, triggerAttive: string[]): boolean => {
+    if (!entry || typeof entry.base !== 'string' || !img || !Array.isArray(img.tags)) return false;
+    if (entry.da && String(img.origineCopia || '') === String(entry.da)) return false;
+    const dalTxt = img.originalTags || [];
+    const uguali = (a: string[], b: string[]) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+    if (!uguali(img.tags, dalTxt) && !uguali(img.tags, tagDiImport(triggerAttive, dalTxt).tags)) return false;
+    return tagDaRipristinare(entry, dalTxt, dalTxt, [], undefined, null, txtNonLettoInVigore(img)) !== null;
 };

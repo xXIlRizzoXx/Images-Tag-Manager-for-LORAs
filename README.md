@@ -14,8 +14,6 @@
 
 ---
 
-> ⚠️ **Do not keep your photos or .txt files inside the program's installation folder: updating or uninstalling version 2.0.5 deletes that folder. Move them elsewhere first.**
-
 ## 📖 What it is
 
 **Images Tag Manager for LORAs** is a desktop tool for preparing image datasets for **LoRA / Kohya_SS / Stable Diffusion** training.
@@ -100,9 +98,11 @@ The AI is **optional and off by default** — with it off, nothing is sent to Go
 
 If you want it, get a free key at [Google AI Studio](https://aistudio.google.com/app/apikey) and paste it into Settings. The app checks the key works before saving it, then keeps it **encrypted with Windows' own data protection**, tied to your Windows account, in the app's folder under %APPDATA%: it is never stored in plain text. Only the images you actually ask it to tag are sent, and you can stop a batch halfway. Only the picture itself goes: the hidden details a photo file carries (GPS position, camera serial number, author's name, editing history) are removed first. JPEG, PNG, WebP and HEIC photos are sent in their own format, and GIF, BMP, AVIF and the other formats the app can convert are sent as a PNG copy of their pixels (a JPEG copy when the PNG would be too big). TIFF and SVG files (and damaged ones) cannot be converted, so they are never sent and cannot be tagged with AI.
 
-The model is picked for you: on **Automatic** the app uses the newest model of Google's free line, tries it before switching and tells you when it changes. To do that, with the AI on it checks Google's list of models at most once a day. Prefer one model? Choose it in Settings and it stays fixed, unless Google retires it or takes it off the free tier: then the app switches to the newest free model that works, tells you, and goes back to Automatic. The default pace (14 requests a minute) stays inside Google's free tier. The Speed slider goes up to 60 a minute: use it only if your key allows that much, because on the free tier Google refuses the requests over its limit (an error, not a bill) and those photos stay untagged.
+On the free tier Google may use the photos you send and the answers to improve its products, and human reviewers may see them: do not send private photos. In the European Economic Area, Switzerland and the United Kingdom, however, Google does not use them to improve its products. The details are in [Google's terms for the Gemini API](https://ai.google.dev/gemini-api/terms).
 
-Not sure which models your key can really use? **Test recent models** (under **Advanced**, together with the tagging options) tries, with a tiny image, the models of the latest three Gemini versions that Google lists for your key, and sorts them in the model menu: usable, paid, no access, not suitable for tagging photos, or to retry later. It can take several minutes (up to a minute for each slow model) and you can stop it halfway. On the free tier it costs nothing; with billing enabled, tests of paid models are charged, usually less than one US cent each and a few cents for models that think at length.
+The model is picked for you: on **Automatic** the app uses the newest free Flash model, tries it before switching and tells you when it changes. To do that, with the AI on it checks Google's list of models at most once a day. Prefer one model? Choose it in Settings and it stays fixed, unless Google retires it or takes it off the free tier: then the app switches to the newest free Flash model that works, tells you, and goes back to Automatic. The default pace is 14 requests a minute. Google's free tier has a limit per minute and one per day: Google sets them, they change with the model and you can see yours in AI Studio. Many photos may therefore take several days: when the day's quota is used up the batch stops. Start it again the next day: with **Skip already-tagged photos** on (it is by default) it carries on from the photos still without tags. The Speed slider goes up to 60 a minute: use it only if your key allows that much, because on the free tier Google refuses the requests over its limit (an error, not a bill) and those photos stay untagged.
+
+Not sure which models your key can really use? **Test recent models** (under **Advanced**, together with the tagging options) tries, with a tiny image, the models of the latest three Gemini versions, plus those with a name instead of a version number, that Google lists for your key, and sorts them in the model menu: usable, paid, no access, not suitable for tagging photos, or to retry later. It can take several minutes (up to a minute for each slow model) and you can stop it halfway. On the free tier it costs nothing; with billing enabled, tests of paid models are charged, usually less than one US cent each and a few cents for models that think at length.
 
 ---
 
@@ -148,6 +148,8 @@ Bugs go **[here](../../issues/new?template=bug.yml)**. If tag files were ever ch
 ## 📝 Credits
 
 Developed and designed by **xXIlRizzoXx**. Released under the [MIT License](LICENSE).
+
+The project is directed by its owner, xXIlRizzoXx. Its code was started in Google AI Studio and is now written by **[Claude](https://www.anthropic.com/claude)**, Anthropic's coding assistant. This is about how the program is made: the AI features inside it are a separate thing, optional and off by default, described in [About the AI](#-about-the-ai).
 
 <div align="center">
   <br />

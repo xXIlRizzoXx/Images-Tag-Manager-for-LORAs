@@ -95,9 +95,44 @@ dice('i pezzi vuoti spariscono', ['ok'], await tagDa('[", ,", "ok", ","]'));
 
 console.log('\n--- quello che funzionava resta uguale ---');
 dice('minuscole, spazi tolti, doppioni tolti', ['red hair'], await tagDa('["Red Hair", " red hair "]'));
-dice('ogni tag resta sotto i 60 caratteri', ['x'.repeat(60)], await tagDa(JSON.stringify(['x'.repeat(80)])));
 dice('elementi che non sono testo vengono ignorati', ['cat'], await tagDa('[42, null, "cat"]'));
 dice('un elenco vero ma vuoto resta zero tag, senza errore', [], await tagDa('[]'));
+
+// =============================================================================
+// ITALIANO: un tag lungo (una frase, con un prompt personalizzato) si tagliava in silenzio a 60
+//           caratteri: una parola monca nel .txt, oppure uno spazio in coda che dopo la riapertura
+//           faceva contare lo stesso tag come nuovo. Vale il tetto dei .txt, senza spazi in coda.
+// ENGLISH: a long tag (a sentence, with a custom prompt) was silently cut at 60 characters: a broken
+//          word in the .txt, or a trailing space that after reopening made the same tag count as
+//          new. The .txt cap applies, with no trailing space.
+console.log('\n--- un tag lungo arriva intero, come nei .txt ---');
+const sidecar = await esbuild.build({
+    entryPoints: [path.join(radice, 'src/utils/sidecarTags.ts')],
+    bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+});
+const T = await import('data:text/javascript;base64,' + Buffer.from(sidecar.outputFiles[0].text).toString('base64'));
+const TETTO = T.TXT_TAG_MAX_CHARS;
+const FRASE = 'a young woman with long red hair standing in front of a big window at dusk';
+dice('una frase con uno spazio al carattere 60 arriva intera', [FRASE], await tagDa(JSON.stringify([FRASE])));
+dice('una frase con una parola a cavallo del carattere 60 arriva intera',
+    [FRASE.replace('big', 'bright')], await tagDa(JSON.stringify([FRASE.replace('big', 'bright')])));
+dice('due frasi con i primi 60 caratteri uguali restano due tag',
+    [FRASE, FRASE + ' alone'], await tagDa(JSON.stringify([FRASE, FRASE + ' alone'])));
+dice('un tag oltre il tetto dei .txt si ferma al tetto', [TETTO], (await tagDa(JSON.stringify(['x'.repeat(TETTO + 1000)]))).map(x => x.length));
+dice('se il tetto cade su uno spazio, il tag non finisce con uno spazio',
+    [TETTO - 1, false], await tagDa(JSON.stringify(['x'.repeat(TETTO - 1) + ' yyyy'])).then(r => [r[0].length, /\s$/.test(r[0])]));
+
+// ITALIANO: il giro intero con il lotto vero: AI, .txt, riapertura, di nuovo AI sulla stessa foto.
+// ENGLISH: the whole round with the real batch: AI, .txt, reopening, AI again on the same photo.
+const { nuovaApp } = await import('./ai-batch-harness.mjs');
+const risponde = async () => ({ text: JSON.stringify([FRASE, 'red hair']) });
+const primo = nuovaApp([{ id: 'f0' }], risponde);
+await primo.tutte();
+const riaperti = T.parseSidecarText(primo.foto[0].tags.join(', ')).tags;
+const secondo = nuovaApp([{ id: 'f0', tags: riaperti }], risponde);
+await secondo.tutte();
+dice('dopo salvataggio e riapertura un secondo passaggio non aggiunge doppioni', [FRASE, 'red hair'], secondo.foto[0].tags);
+dice('e il riepilogo dice zero tag aggiunti', true, /Tags added: 0\b/.test(secondo.notifiche.map(n => n[0]).join(' ')));
 
 // =============================================================================
 // ITALIANO: una foto che Google rifiuta (filtro dei contenuti) arriva come risposta normale,

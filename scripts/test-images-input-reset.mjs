@@ -37,15 +37,15 @@ chiusura.lastIndex = Math.max(inizio, 0);
 const fine = inizio < 0 ? null : chiusura.exec(sorgente);
 if (!fine) { console.log('NO  non trovato in src/App.tsx: handleImagesUpload'); process.exit(1); }
 const codice = (await esbuild.transform(sorgente.slice(inizio, fine.index + fine[0].length), { loader: 'ts' })).code;
-const NOMI = ['t', 'showNotification', 'calculateImportSummary', 'imagesInputRef', 'loadSidecarTxtFiles', 'fileDiMac', 'eFileImmagine'];
-const fabbrica = new Function(...NOMI, codice + '\nreturn handleImagesUpload;');
+const NOMI = ['svuotamentiRef', 'svuotamentoInCorsoRef', 'ripristinoInCorsoRef', 't', 'showNotification', 'calculateImportSummary', 'imagesInputRef', 'loadSidecarTxtFiles', 'fileDiMac', 'eFileImmagine', 'aperturaCartellaRef'];
+const fabbrica = new Function(...NOMI, codice + '\nconst salvaTxtRef = { current: { attivo: false, finiti: 0 } };\nreturn handleImagesUpload;');
 
 const file = (name, type) => ({ name, type, size: 10, lastModified: 1 });
 const prova = async (scelti, opzioni = {}) => {
     const r = { notifiche: [], riepiloghi: 0, campo: { value: 'C:\\fakepath\\scelto' } };
-    const fn = fabbrica(t, (m, tipo) => r.notifiche.push([m, tipo]),
+    const fn = fabbrica({ current: 0 }, { current: false }, { current: false }, t, (m, tipo) => r.notifiche.push([m, tipo]),
         () => { r.riepiloghi++; if (opzioni.riepilogoRotto) throw new Error('riepilogo rotto'); },
-        { current: r.campo }, async () => ({ txtFiles: [], folderOf: null }), FS.fileDiMac, IF.eFileImmagine);
+        { current: r.campo }, async () => ({ txtFiles: [], folderOf: null }), FS.fileDiMac, IF.eFileImmagine, { current: false });
     try { await fn({ target: { files: scelti } }); } catch { r.errore = true; }
     return r;
 };

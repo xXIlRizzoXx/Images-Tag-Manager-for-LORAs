@@ -56,7 +56,7 @@ const SEGRETI = {
     nomeMime: 'ITEM-NAME-MIME example_notes',
     hdlr: 'HDLR-NAME edited by example',
     dref: 'file:///C:/example/originale.heic',
-    orfano: 'UNREFERENCED-MDAT gps=45.1234,9.5678',
+    orfano: 'UNREFERENCED-MDAT gps=12.3456,65.4321',
     cimaLibera: 'OLD-FREE-BOX gps=12.3456,65.4321',
 };
 const IMG = B('hevc-pixel-data-0123456789');
@@ -174,9 +174,9 @@ console.log('\n--- vicini che non devono cambiare ---');
 //          or after the entity list of an 'altr' group). Grid photo: the grid description lives in idat
 //          (method 1) and must stay identical, like the tile pixels in mdat and the 'altr' entity list.
 const SEGRETI_META = {
-    metaFree: 'META-FREE gps=45.1,9.5',
+    metaFree: 'META-FREE gps=12.3,65.4',
     metaSkip: 'META-SKIP owner=example',
-    idatOrfano: 'IDAT-ORPHAN gps=11.1,22.2',
+    idatOrfano: 'IDAT-ORPHAN gps=12.3,65.4',
     iprpIgnoto: 'IPRP-VENDOR serial=SN-1',
     grplIgnoto: 'GRPL-VENDOR note=example',
     codaAltr: 'ALTR-TAIL note=example',
@@ -256,7 +256,7 @@ console.log('\n--- HEIC a griglia con testi in meta (free/skip), idat, iprp e gr
 //          sent it with zeroed pixels. Now only what lies outside the pictures' ranges is zeroed; a text in
 //          the same box, outside the range, is removed all the same.
 const PIXEL_IN_META = 'PIXELS-IN-META-0123456789';
-const SEGRETO_ACCANTO = 'NEXT-TO-PIXELS gps=33.3,44.4';
+const SEGRETO_ACCANTO = 'NEXT-TO-PIXELS gps=12.3,65.4';
 const heicPixelInMeta = (dove) => {
     const ftyp = box('ftyp', 'heic', be32(0), 'mif1', 'heic');
     const contenitore = dove === 'idat' ? box('idat', PIXEL_IN_META, SEGRETO_ACCANTO) : box(dove, PIXEL_IN_META, SEGRETO_ACCANTO);
@@ -340,7 +340,7 @@ for (const [nome, grpl, testo] of [
 //          ipma, an unknown box inside dinf (other than dref), the trailing bytes of an iref reference, the
 //          address (item_uri_type) of a 'uri ' item. Only what follows the fields read is zeroed: sizes,
 //          types and fields stay identical.
-const CODA = 'TAIL-TEXT gps=1.2,3.4';
+const CODA = 'TAIL-TEXT gps=12.3,65.4';
 const heicConCode = ({ pitm = '', iloc = '', ipma = '', dinf = null, iref = null, infe = null }) => {
     const ftyp = box('ftyp', 'heic', be32(0), 'mif1', 'heic');
     const meta = (mb) => full('meta', 0,

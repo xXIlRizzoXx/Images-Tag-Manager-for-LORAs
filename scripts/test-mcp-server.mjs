@@ -99,7 +99,29 @@ try {
     const r5 = await client.callTool({ name: 'add_trigger_words', arguments: { words: [] } }).catch(e => ({ isError: true, eccezione: String(e) }));
     const r6 = await client.callTool({ name: 'remove_trigger_words', arguments: { words: [''] } }).catch(e => ({ isError: true, eccezione: String(e) }));
     dice('trigger word mancanti o vuote vengono respinte prima di arrivare al programma', [true, true, prima2], [r5.isError === true, r6.isError === true, domande.length]);
+
+    // ITALIANO: nel protocollo "arguments" e' facoltativo: chi lo lascia fuori vale come chi manda {}.
+    //           Un campo obbligatorio che manca, o un "arguments" che non e' un oggetto, resta un errore.
+    // ENGLISH: "arguments" is optional in the protocol: leaving it out counts as sending {}. A missing
+    //          required field, or an "arguments" that is not an object, stays an error.
+    for (const name of ['list_project_tags', 'list_photos']) {
+        const quante = domande.length;
+        const r = await client.callTool({ name });
+        dice(`${name} senza "arguments" arriva al programma`, [false, quante + 1, { strumento: name, argomenti: {} }], [r.isError === true, domande.length, domande.at(-1)]);
+    }
+    const prima3 = domande.length;
+    const r7 = await client.callTool({ name: 'get_photo' }).catch(e => ({ isError: true, content: [{ text: String(e) }] }));
+    dice('get_photo senza "arguments": errore che nomina il campo che manca, e non arriva al programma', [true, true, prima3], [r7.isError === true, /\bid\b/.test(r7.content[0].text), domande.length]);
     await client.close();
+    const grezza = (messaggio) => crude({ headers: { ...BASE, Authorization: `Bearer ${CODICE}` } }, JSON.stringify(messaggio));
+    const chiama = (id, params) => ({ jsonrpc: '2.0', id, method: 'tools/call', params });
+    await grezza([chiama(1, { name: 'list_project_tags' }), chiama(2, { name: 'list_photos', arguments: { limit: 3 } })]);
+    dice('in un elenco di messaggi: vale per ognuno, e gli argomenti presenti non cambiano',
+        [{ strumento: 'list_project_tags', argomenti: {} }, { strumento: 'list_photos', argomenti: { limit: 3 } }], domande.slice(prima3).sort((a, b) => (a.strumento < b.strumento ? 1 : -1)));
+    const prima4 = domande.length;
+    const strani = [];
+    for (const m of [chiama(1, { name: 'list_photos', arguments: null }), chiama(1, { name: 'list_photos', arguments: 'x' }), chiama(1, null), chiama(1), null, [null], 'tools/call']) strani.push(await grezza(m));
+    dice('"arguments" sbagliato o messaggi senza forma: non arrivano al programma, e il server risponde senza rompersi', [prima4, []], [domande.length, strani.filter(s => typeof s !== 'number' || s >= 500)]);
 
     console.log('\n--- chi non deve entrare ---');
     dice('senza codice: 401', 401, await crude({ headers: BASE }));

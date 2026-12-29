@@ -14,6 +14,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, TriangleAlert, Info, Check, Download, FileArchive, Images, FileText } from 'lucide-react';
 import { soundManager } from '../utils/soundManager';
+import { useIgnoraClicDiApertura, fermaClicDiSeguito } from '../utils/backdropClose';
 
 // ITALIANO: Levetta stile Apple per attivare/disattivare opzioni
 // ENGLISH: Apple-style toggle to turn options on/off
@@ -29,7 +30,7 @@ export const AppleToggle = ({ checked, onChange, iconOn, iconOff, colorClass = "
 // ENGLISH: Input field for tags with suggestions and deletion
 import { getTagCategory, getCategoryColor, getActiveCategoryColor } from '../utils/tagCategorization';
 import { translateTag } from '../utils/tagTranslation';
-import { hasTagIgnoringCase, uniqueTagsIgnoringCase } from '../utils/tagCase';
+import { hasTagIgnoringCase, uniqueTagsIgnoringCase, splitTagInput, rilasciaElencoTag } from '../utils/tagCase';
 import type { Strings } from '../constants';
 
 // ITALIANO: `lang` serve a mostrare la traduzione del tag al passaggio del mouse: prima
@@ -39,15 +40,30 @@ import type { Strings } from '../constants';
 export const TagInput = ({ tags, setTags, placeholder = "", isGlobal = false, maxHeight = "max-h-[120px]", isDarkMode = true, readOnly = false, lang = 'it' }: any) => {
     const [inputValue, setInputValue] = useState('');
     const inputRef = useRef<HTMLInputElement>(null);
+
+    // ITALIANO: i tag nuovi del testo scritto, diviso sulle virgole (vedi splitTagInput): la dettatura di
+    //           Windows e le tastiere cinese e giapponese scrivono «red hair, blue eyes» senza mandare il
+    //           tasto virgola, e con Invio, uscendo o con la X diventava UN tag con la virgola dentro.
+    //           "Smile" su una foto che ha "smile" non e' un tag nuovo (vedi tagCase).
+    // ENGLISH: the new tags of the typed text, split on commas (see splitTagInput): Windows dictation and
+    //          the Chinese and Japanese keyboards write "red hair, blue eyes" without sending the comma
+    //          key, and with Enter, on leaving or with the X it became ONE tag with the comma inside.
+    //          "Smile" on a photo that has "smile" is not a new tag (see tagCase).
+    const tagScritti = () => splitTagInput(inputValue).filter(tag => !hasTagIgnoringCase(tags, tag));
     
     const handleKeyDown = (e: any) => {
         if (readOnly) return;
         if (e.key === ',' || e.key === 'Enter') {
             e.preventDefault();
-            const newTag = inputValue.trim().replace(/,$/, '');
-            // ITALIANO: "Smile" su una foto che ha "smile" non e' un tag nuovo (vedi tagCase).
-            // ENGLISH: "Smile" on a photo that has "smile" is not a new tag (see tagCase).
-            if (newTag && !hasTagIgnoringCase(tags, newTag)) { setTags([...tags, newTag]); setInputValue(''); soundManager.pop(); }
+            const newTags = tagScritti();
+            if (newTags.length > 0) { setTags([...tags, ...newTags]); setInputValue(''); soundManager.pop(); }
+            // ITALIANO: i tag scritti ci sono gia' tutti: la virgola svuota la casella, come uscendo. Prima il testo
+            //           restava senza la virgola e il tag dopo ci si attaccava («1girl, solo» = «1girl solo»). Con
+            //           Invio resta.
+            // ENGLISH: the typed tags are all there already: the comma empties the box, as leaving does. The text used
+            //          to stay without the comma and the next tag stuck to it ("1girl, solo" = "1girl solo"). With
+            //          Enter it stays.
+            else if (e.key === ',') setInputValue('');
         } else if (e.key === 'Backspace' && !e.repeat && !inputValue && tags.length > 0) {
             // ITALIANO: solo una pressione vera toglie l'ultimo tag: tenendo premuto Backspace per
             //           cancellare una parola, le ripetizioni automatiche (repeat) toglievano un tag
@@ -61,8 +77,36 @@ export const TagInput = ({ tags, setTags, placeholder = "", isGlobal = false, ma
 
     const handlePaste = (e: any) => {
         if (readOnly) return;
+        let pasteData = e.clipboardData.getData('text');
+        // ITALIANO: con del testo gia' scritto si incolla nel testo, come in ogni casella: prima «red » piu'
+        //           «dress» dava due tag, «dress» subito e «red» uscendo. Senza virgole ne' a capo lo fa il
+        //           browser (cursore, selezione e Ctrl+Z del campo restano giusti). Un elenco si compone qui,
+        //           perche' il campo toglie gli a capo; se si attaccherebbero due parole («1girl» piu' «solo,
+        //           smile») il testo scritto resta un tag a se': l'elenco entra subito e non si potrebbe correggere.
+        //           Vale ai due capi dell'elenco (con il cursore all'inizio usciva «smile1girl») e anche con le
+        //           parentesi («ganyu (genshin impact)solo»): si unisce solo un tag lasciato a meta' (spazio, «_»,
+        //           «-», parentesi ancora aperta, due punti...), al posto di una selezione o dentro una parola.
+        // ENGLISH: with text already typed the paste goes into the text, as in any box: "red " plus "dress"
+        //          used to give two tags, "dress" at once and "red" on leaving. Without commas or line breaks
+        //          the browser does it (the field's caret, selection and Ctrl+Z stay right). A list is composed
+        //          here, because the field drops line breaks; when two words would be glued ("1girl" plus "solo,
+        //          smile") the typed text stays a tag of its own: the list goes in at once, with no chance to fix it.
+        //          This holds at both ends of the list (with the caret at the start "smile1girl" came out) and with
+        //          brackets too ("ganyu (genshin impact)solo"): only a tag left halfway is joined (space, "_", "-",
+        //          a bracket still open, a colon...), in place of a selection or inside a word.
+        if (inputValue.trim()) {
+            if (!/[,\n\r]/.test(pasteData.trim())) return;
+            const inizio = inputRef.current?.selectionStart ?? inputValue.length;
+            const fine = inputRef.current?.selectionEnd ?? inizio;
+            const prima = inputValue.slice(0, inizio);
+            const dopo = inputValue.slice(fine);
+            const dentroParola = /[\p{L}\p{N}]$/u.test(prima) && /^[\p{L}\p{N}]/u.test(dopo);
+            const virgola = (a: string, b: string) => (inizio === fine && !dentroParola
+                && /[^\s_\-([{:/\\.'’&+@#]$/u.test(a) && /^[^\s_\-)\]}:/\\.'’&+!?]/u.test(b) ? ',' : '');
+            pasteData = prima + virgola(prima, pasteData) + pasteData + virgola(pasteData, dopo) + dopo;
+            setInputValue('');
+        }
         e.preventDefault();
-        const pasteData = e.clipboardData.getData('text');
         const newTags = uniqueTagsIgnoringCase(pasteData.split(/[,\n\r]+/)
             .map((t: string) => t.trim())
             .filter((t: string) => t && !hasTagIgnoringCase(tags, t)));
@@ -87,9 +131,9 @@ export const TagInput = ({ tags, setTags, placeholder = "", isGlobal = false, ma
         if (readOnly) return;
         if (saltaBlurRef.current) { saltaBlurRef.current = false; return; }
         if (typeof document !== 'undefined' && typeof document.hasFocus === 'function' && !document.hasFocus()) return;
-        const newTag = inputValue.trim().replace(/,$/, '');
-        if (!newTag) return;
-        if (!hasTagIgnoringCase(tags, newTag)) { setTags([...tags, newTag]); soundManager.pop(); }
+        if (splitTagInput(inputValue).length === 0) return;
+        const newTags = tagScritti();
+        if (newTags.length > 0) { setTags([...tags, ...newTags]); soundManager.pop(); }
         setInputValue('');
     };
 
@@ -122,9 +166,13 @@ export const TagInput = ({ tags, setTags, placeholder = "", isGlobal = false, ma
         if (readOnly) return;
         let visti = -1;
         let nuovi = tags.filter((x: string) => x !== tag || ++visti !== occorrenza);
-        const scritto = inputValue.trim().replace(/,$/, '');
-        if (scritto) {
-            if (!hasTagIgnoringCase(tags, scritto)) nuovi = [...nuovi, scritto];
+        if (splitTagInput(inputValue).length > 0) {
+            // ITALIANO: con i tag rimasti, non con quelli di prima (tagScritti): correggendo solo le maiuscole («OHWX»
+            //           scritto, X su «ohwx») il nuovo risultava gia' presente, e sparivano tutti e due.
+            // ENGLISH: against the tags left, not the earlier ones (tagScritti): correcting only the case ("OHWX" typed,
+            //          X on "ohwx") the new one counted as already there, and both vanished.
+            const rimasti = nuovi;
+            nuovi = [...rimasti, ...splitTagInput(inputValue).filter(x => x !== tag && !hasTagIgnoringCase(rimasti, x))];
             setInputValue('');
         }
         setTags(nuovi);
@@ -213,6 +261,7 @@ export const TagInput = ({ tags, setTags, placeholder = "", isGlobal = false, ma
                 onChange={(e) => setInputValue(e.target.value)} 
                 onKeyDown={handleKeyDown} 
                 onPaste={handlePaste}
+                onDrop={rilasciaElencoTag}
                 onBlur={handleBlur}
                 placeholder={placeholder}
                 className={`w-full bg-transparent border-none outline-none text-gray-900 dark:text-gray-100 placeholder-gray-700 dark:placeholder-gray-400 text-sm py-1 px-1 ${isGlobal ? 'text-center' : ''}`} 
@@ -237,9 +286,21 @@ const durataAvviso = (message: any, type: any): number => {
     return Math.min(30000, Math.max(type === 'error' ? 8000 : 4000, lettura));
 };
 
-// ITALIANO: Messaggio a comparsa (notifica) in basso a destra
-// ENGLISH: Pop-up message (notification) at the bottom right
-export const Toast = ({ message, type, onClose, id }: any) => {
+// ITALIANO: Messaggio a comparsa (notifica) in basso a destra. Nel visualizzatore (`inVisualizzatore`) li' c'e'
+//           "Salva file .txt": l'avviso gli stava sopra e prendeva lui il clic. Con una foto aperta sta sulla
+//           foto, piu' in alto di quel pulsante e largo al massimo fino alla colonna dei tag.
+// ENGLISH: Pop-up message (notification) at the bottom right. In the viewer (`inVisualizzatore`) "Save .txt
+//          file" is there: the notice sat on it and took the click. With a photo open it goes over the
+//          photo, higher than that button and at most as wide as up to the tag column.
+// ITALIANO: col pannello in blocco ridotto (`sopraPannelloRidotto`) la sua riga sta alla stessa altezza: l'avviso
+//           copriva «Apri il pannello» e la X. Comincia sopra la riga.
+// ENGLISH: with the bulk panel reduced (`sopraPannelloRidotto`) its row is at the same height: the notice covered
+//          "Open the panel" and the X. It starts above the row.
+// ITALIANO: col pannello aperto (`sopraPannelloAperto`) un avviso di due o piu' righe copriva «Conferma» e «Annulla».
+//           Comincia sopra l'altezza massima del pannello (46vh piu' 49 px di margini e bordi, vedi utils/bulkPanel.ts).
+// ENGLISH: with the panel open (`sopraPannelloAperto`) a notice of two or more lines covered "Confirm" and "Cancel".
+//          It starts above the panel's maximum height (46vh plus 49 px of margins and borders, see utils/bulkPanel.ts).
+export const Toast = ({ message, type, onClose, id, inVisualizzatore, sopraPannelloRidotto, sopraPannelloAperto }: any) => {
     // ITALIANO: i 4 secondi partono con ogni notifica NUOVA (testo, tipo o `id` diversi: l'id
     //           cambia anche quando torna lo stesso testo, es. "Tag copiati" due volte di fila).
     //           Prima dipendevano da onClose, che App crea nuova a ogni disegno: scrivendo nella
@@ -258,15 +319,15 @@ export const Toast = ({ message, type, onClose, id }: any) => {
     const bgColor = type === 'error' ? 'bg-red-600' : 'bg-emerald-500';
     const infoColor = type === 'info' ? 'bg-blue-600' : bgColor;
     return (
-        <div className={`fixed bottom-8 right-8 flex items-center gap-3 px-6 py-3 rounded-full shadow-2xl text-white ${infoColor} animate-in slide-in-from-bottom-10 fade-in z-[9999] w-max max-w-[90vw]`}>
+        <div className={`fixed ${inVisualizzatore ? 'bottom-28 left-8 max-w-[calc(100vw-26rem)]' : sopraPannelloRidotto ? 'bottom-24 right-8 max-w-[90vw]' : sopraPannelloAperto ? 'bottom-[calc(46vh+4rem)] right-8 max-w-[90vw]' : 'bottom-8 right-8 max-w-[90vw]'} flex items-center gap-3 px-6 py-3 rounded-full shadow-2xl text-white ${infoColor} animate-in slide-in-from-bottom-10 fade-in z-[9999] w-max`}>
             {type === 'error' ? <TriangleAlert size={18} /> : type === 'info' ? <Info size={18} /> : <Check size={18} />}
-            {/* ITALIANO: va a capo solo quando supera il 90% della finestra (w-max lo tiene su una riga
+            {/* ITALIANO: va a capo solo quando supera la larghezza massima (w-max lo tiene su una riga
                 altrimenti): un avviso fatto di frasi intere puo' essere lungo, e con nowrap usciva
-                dallo schermo. ENGLISH: wraps only past 90% of the window (w-max keeps it on one line
+                dallo schermo. ENGLISH: wraps only past the maximum width (w-max keeps it on one line
                 otherwise): a notice made of whole sentences can be long, and with nowrap it ran off
                 the screen. */}
             <span className="font-medium text-sm">{message}</span>
-            <button onClick={onClose} className="ml-2 hover:bg-black/20 rounded-full p-1 transition-colors"><X size={14} /></button>
+            <button onClick={() => { fermaClicDiSeguito(); onClose(); }} className="ml-2 hover:bg-black/20 rounded-full p-1 transition-colors"><X size={14} /></button>
         </div>
     );
 };
@@ -366,8 +427,8 @@ export const ExportChoiceDialog = ({ isOpen, riepilogo, t, isDarkMode, onConfirm
                     )}
                 </div>
                 <div className={`${isDarkMode ? 'bg-gray-900/50 border-gray-700' : 'bg-gray-50 border-gray-100'} px-6 py-4 flex justify-end gap-3 border-t`}>
-                    <button onClick={onCancel} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{t.cancel}</button>
-                    <button onClick={() => onConfirm(conImmagini, conImmagini && rinomina)} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-500/20 transition-all active:scale-95">{t.exportStart}</button>
+                    <button onClick={() => { fermaClicDiSeguito(); onCancel(); }} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{t.cancel}</button>
+                    <button onClick={() => { fermaClicDiSeguito(); onConfirm(conImmagini, conImmagini && rinomina); }} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-500/20 transition-all active:scale-95">{t.exportStart}</button>
                 </div>
             </div>
         </div>
@@ -387,8 +448,8 @@ export const UpdateDialog = ({ isOpen, title, message, confirmLabel, cancelLabel
                     <p className={`text-sm ${isDarkMode ? 'text-gray-300' : 'text-gray-600'} leading-relaxed ml-9`}>{message}</p>
                 </div>
                 <div className={`${isDarkMode ? 'bg-gray-900/50 border-gray-700' : 'bg-gray-50 border-gray-100'} px-6 py-4 flex justify-end gap-3 border-t`}>
-                    <button onClick={onCancel} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{cancelLabel}</button>
-                    <button onClick={onConfirm} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-500/20 transition-all active:scale-95">{confirmLabel}</button>
+                    <button onClick={() => { fermaClicDiSeguito(); onCancel(); }} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{cancelLabel}</button>
+                    <button onClick={() => { fermaClicDiSeguito(); onConfirm(); }} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-500/20 transition-all active:scale-95">{confirmLabel}</button>
                 </div>
             </div>
         </div>
@@ -400,9 +461,14 @@ export const UpdateDialog = ({ isOpen, title, message, confirmLabel, cancelLabel
 // ENGLISH: `sopra` = a question that comes during "Save and close" (z-[500], see SaveBeforeCloseDialog):
 //          it goes above it, otherwise it stayed hidden underneath and the save waited forever.
 export const CustomConfirmDialog = ({ isOpen, title, message, onConfirm, onCancel, t, isDarkMode, sopra = false }: { t: Strings; [chiave: string]: any }) => {
+    // ITALIANO: il secondo clic di un doppio clic sul pulsante che apre la domanda (la X «Elimina dal disco» del
+    //           cestino) cadeva sul pulsante rosso appena comparso e confermava senza che si fosse letta.
+    // ENGLISH: the second click of a double click on the button that opens the question (the trash's "Delete from
+    //          disk" X) landed on the red button just appeared and confirmed before it could be read.
+    const ignoraApertura = useIgnoraClicDiApertura(isOpen);
     if (!isOpen) return null;
     return (
-        <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in p-4" style={sopra ? { zIndex: 510 } : undefined}>
+        <div onClickCapture={ignoraApertura} className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in p-4" style={sopra ? { zIndex: 510 } : undefined}>
             <div className={`${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} rounded-2xl shadow-2xl border w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200`}>
                 <div className="p-6">
                     <div className="flex items-center gap-3 mb-3 text-red-500 dark:text-red-400">
@@ -412,8 +478,8 @@ export const CustomConfirmDialog = ({ isOpen, title, message, onConfirm, onCance
                     <p className={`text-sm ${isDarkMode ? 'text-gray-300' : 'text-gray-600'} leading-relaxed ml-9`}>{message}</p>
                 </div>
                 <div className={`${isDarkMode ? 'bg-gray-900/50 border-gray-700' : 'bg-gray-50 border-gray-100'} px-6 py-4 flex justify-end gap-3 border-t`}>
-                    <button onClick={onCancel} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{t.cancel}</button>
-                    <button onClick={onConfirm} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-red-600 hover:bg-red-700 shadow-md shadow-red-500/20 transition-all active:scale-95">{title}</button>
+                    <button onClick={() => { fermaClicDiSeguito(); onCancel(); }} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{t.cancel}</button>
+                    <button onClick={() => { fermaClicDiSeguito(); onConfirm(); }} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-red-600 hover:bg-red-700 shadow-md shadow-red-500/20 transition-all active:scale-95">{title}</button>
                 </div>
             </div>
         </div>
@@ -456,21 +522,21 @@ export const SaveBeforeCloseDialog = ({ isOpen, title, message, isSaving, onSave
                 </div>
                 <div className={`${isDarkMode ? 'bg-gray-900/50 border-gray-700' : 'bg-gray-50 border-gray-100'} px-6 py-4 flex flex-col sm:flex-row gap-2.5 border-t`}>
                     <button
-                        onClick={onSave}
+                        onClick={() => { fermaClicDiSeguito(); onSave(); }}
                         disabled={isSaving}
                         className="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 shadow-md transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         {t.saveAndClose}
                     </button>
                     <button
-                        onClick={onDiscard}
+                        onClick={() => { fermaClicDiSeguito(); onDiscard(); }}
                         disabled={isSaving}
                         className="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 shadow-md transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         {t.closeWithoutSaving}
                     </button>
                     <button
-                        onClick={onCancel}
+                        onClick={() => { fermaClicDiSeguito(); onCancel(); }}
                         disabled={isSaving}
                         className="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-md transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
@@ -484,13 +550,26 @@ export const SaveBeforeCloseDialog = ({ isOpen, title, message, isSaving, onSave
 
 // ITALIANO: Finestra che mostra cosa è stato trovato durante l'importazione
 // ENGLISH: Window showing what was found during import
-export const ImportSummaryDialog = ({ isOpen, summary, onConfirm, onCancel, t, isDarkMode, lang = 'it' }: { t: Strings; [chiave: string]: any }) => {
+export const ImportSummaryDialog = ({ isOpen, summary, onConfirm, onCancel, t, isDarkMode, lang = 'it', coperto = false }: { t: Strings; [chiave: string]: any }) => {
     // ITALIANO: la casella del recupero dal backup anti-crash: spuntata di serie a ogni apertura.
     // ENGLISH: the crash-backup recovery checkbox: ticked by default at every opening.
     const [recupera, setRecupera] = useState(true);
-    // ITALIANO: anche quando un riepilogo nuovo prende il posto di quello aperto (un altro trascinamento).
-    // ENGLISH: also when a new summary takes the place of the open one (another drop).
+    // ITALIANO: anche quando un riepilogo nuovo prende il posto di quello aperto (confermaImport lo riapre con i numeri giusti).
+    // ENGLISH: also when a new summary takes the place of the open one (confermaImport reopens it with the right numbers).
     useEffect(() => { if (isOpen) setRecupera(true); }, [isOpen, summary]);
+    // ITALIANO: il fuoco restava su "Carica Cartella" sotto il velo: Invio, premuto per confermare, riapriva la
+    //           scelta della cartella. Ora va su "Importa". Non un semplice autoFocus: se l'utente sta scrivendo
+    //           in una casella il fuoco resta li', e con un'altra finestra sopra (`coperto`) Invio importerebbe
+    //           senza che si veda.
+    // ENGLISH: focus stayed on "Load Folder" under the overlay: Enter, pressed to confirm, reopened the folder
+    //          picker. Now it goes to "Import". Not a plain autoFocus: if the user is typing in a field the
+    //          focus stays there, and with another dialog above (`coperto`) Enter would import unseen.
+    const importaRef = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        if (!isOpen || coperto) return;
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
+        importaRef.current?.focus();
+    }, [isOpen, summary, coperto]);
     if (!isOpen) return null;
     const recupero = summary && summary.recupero;
     let dataRecupero = '';
@@ -538,8 +617,10 @@ export const ImportSummaryDialog = ({ isOpen, summary, onConfirm, onCancel, t, i
                     )}
                 </div>
                 <div className={`${isDarkMode ? 'bg-gray-900/50 border-gray-700' : 'bg-gray-50 border-gray-100'} px-6 py-4 flex justify-end gap-3 border-t`}>
-                    <button onClick={onCancel} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{t.cancel}</button>
-                    <button onClick={() => onConfirm(recupero ? recupera : true)} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-500/20 transition-all active:scale-95">{t.importButton}</button>
+                    {/* ITALIANO: la finestra sparisce al primo clic: il secondo di un doppio clic cadeva sulla scheda sotto.
+                        ENGLISH: the window goes away at the first click: the second one of a double click landed on the card underneath. */}
+                    <button onClick={() => { fermaClicDiSeguito(); onCancel(); }} className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-colors ${isDarkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}>{t.cancel}</button>
+                    <button ref={importaRef} onClick={() => { fermaClicDiSeguito(); onConfirm(recupero ? recupera : true); }} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-500/20 transition-all active:scale-95">{t.importButton}</button>
                 </div>
             </div>
         </div>

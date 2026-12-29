@@ -28,11 +28,16 @@ const inizio = sorgente.search(/ +const tagUsage\b/);
 const fine = inizio < 0 ? -1 : sorgente.indexOf('return (', inizio);
 if (inizio < 0 || fine < 0) { console.log('NO  blocco di tagUsage non trovato in src/App.tsx'); process.exit(1); }
 const blocco = (await esbuild.transform(sorgente.slice(inizio, fine), { loader: 'ts' })).code;
-const statistiche = new Function('statsImages', 'statsUniqueTags', 'totalImages', 'taggedImages', 'lang', 'deferredStatsSearch', 'statsSort',
+// ITALIANO: la regola vera delle ricerche per tag (tagCase.ts), che questo testo usa.
+// ENGLISH: the real rule of the tag searches (tagCase.ts), which this text uses.
+const { perCercare } = await import('data:text/javascript;base64,' + Buffer.from((await esbuild.build({
+    entryPoints: [path.join(radice, 'src/utils/tagCase.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+})).outputFiles[0].text).toString('base64'));
+const statistiche = new Function('perCercare', 'statsImages', 'statsUniqueTags', 'totalImages', 'taggedImages', 'lang', 'deferredStatsSearch', 'statsSort',
     blocco + '\nreturn { barData, avgTagsPerImage, maxUsage, singletonCount, fullTagList, totalTagInstances };');
 const conta = (immagini, lang = 'it') => {
     const unici = [...new Set(immagini.flatMap(i => i.tags))].sort((a, b) => a.localeCompare(b));
-    return statistiche(immagini, unici, immagini.length, immagini.filter(i => i.tags.length > 0).length, lang, '', 'count');
+    return statistiche(perCercare, immagini, unici, immagini.length, immagini.filter(i => i.tags.length > 0).length, lang, '', 'count');
 };
 const numero = (x) => typeof x === 'number' && Number.isFinite(x);
 

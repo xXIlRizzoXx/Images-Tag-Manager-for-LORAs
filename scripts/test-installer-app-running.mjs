@@ -108,6 +108,11 @@ dice('la macro forza la ricerca per nome e poi riusa il flusso standard, in ques
     'Var /GLOBAL IsPowerShellAvailable',
     'StrCpy $IsPowerShellAvailable 1',
     '!insertmacro _CHECK_APP_RUNNING',
+    // ITALIANO: solo nell'installer, a programma chiuso (vedi test-installer-keep-user-files.mjs).
+    // ENGLISH: installer only, with the program closed (see test-installer-keep-user-files.mjs).
+    '!ifndef BUILD_UNINSTALLER',
+    '!insertmacro replaceOldUninstaller',
+    '!endif',
 ], righe);
 dice('build/installer.nsh resta solo ASCII', true, byteInstaller.every((b) => b < 0x80));
 dice('il commento di customInstall non dice piu\' che il programma e\' gia\' stato chiuso senza dire come', true,

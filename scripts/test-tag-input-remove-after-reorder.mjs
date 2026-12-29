@@ -156,6 +156,18 @@ dice('tag nuovo che finisce in fondo: "zebra" scritto, X su "cat"',
 
 dice('"dog" scritto di nuovo, X su "dog": sparisce, come col blur seguito dalla X',
     { tags: ['cat'], casella: '', errore: '' }, clicX(['cat', 'dog'], 'dog', 'dog', { regola: regolaCard([]) }));
+// ITALIANO: si corregge solo la grafia: il testo scritto si confrontava con i tag di PRIMA della X, risultava «gia' presente» e
+//           si buttava, e la X toglieva quello vecchio: sparivano tutti e due.
+// ENGLISH: only the spelling is corrected: the typed text was compared with the tags from BEFORE the X, counted as "already
+//          there" and was thrown away, and the X removed the old one: both vanished.
+dice('solo le maiuscole: "Eiffel Tower" scritto, X su "eiffel tower": resta il nuovo',
+    { tags: ['Eiffel Tower', 'smile'], casella: '', errore: '' }, clicX(['eiffel tower', 'smile'], 'Eiffel Tower', 'eiffel tower', { regola: regolaCard([]) }));
+dice('lo stesso nel riquadro delle trigger, con altre parole scritte',
+    { tags: ['tok', 'OHWX', 'zz'], casella: '', errore: '' }, clicX(['ohwx', 'tok'], 'OHWX, TOK, zz', 'ohwx', { isGlobal: true }));
+dice('"Cat" scritto, X su "dog": "cat" c\'e\' gia\' e resta com\'e\'',
+    { tags: ['cat'], casella: '', errore: '' }, clicX(['cat', 'dog'], 'Cat', 'dog', { regola: regolaCard([]) }));
+dice('"smile" e "Smile" sulla foto, "SMILE" scritto, X su "smile": resta "Smile"',
+    { tags: ['Smile'], casella: '', errore: '' }, clicX(['smile', 'Smile'], 'SMILE', 'smile'));
 {
     // ITALIANO: dopo la X la casella va lasciata (Ctrl+Z del progetto non agisce dentro un campo di
     //           testo), e quel blur non deve inserire il testo una seconda volta sui tag vecchi.

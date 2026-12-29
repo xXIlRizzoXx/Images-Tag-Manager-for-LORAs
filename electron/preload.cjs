@@ -42,6 +42,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getPathForFile: (file) => {
         try { return webUtils.getPathForFile(file) || ''; } catch (_) { return ''; }
     },
+    // ITALIANO: vero se almeno una delle foto sta nella cartella temporanea di Windows (trascinata da uno .zip)
+    // ENGLISH: true if at least one of the photos sits in the Windows temporary folder (dragged from a .zip)
+    isInTempFolder: (paths) => ipcRenderer.invoke('images:in-temp-folder', paths),
     // ITALIANO: legge i .txt con lo stesso nome accanto alle immagini scelte
     // ENGLISH: reads the same-named .txt files sitting next to the picked images
     readSidecarTags: (paths) => ipcRenderer.invoke('images:read-sidecar-tags', paths),
@@ -55,7 +58,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     trashFiles: (paths) => ipcRenderer.invoke('shell:trash-files', paths),
     // ITALIANO: rimette al loro posto i file finiti nel Cestino di Windows (annulla lo svuotamento)
     // ENGLISH: puts files that reached the Windows Recycle Bin back where they were (undo the empty)
-    restoreTrashed: (paths, finoA) => ipcRenderer.invoke('shell:restore-trashed', paths, finoA),
+    restoreTrashed: (paths, finoA, daQuando) => ipcRenderer.invoke('shell:restore-trashed', paths, finoA, daQuando),
     // ITALIANO: nessun percorso attraversa il ponte in entrata: la pagina dice solo "sto per far
     //           scegliere una cartella" e poi "dammi quello che hai visto". Il percorso lo conosce
     //           e lo valida il processo principale.
@@ -64,11 +67,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     beginFolderPick: () => ipcRenderer.invoke('folder:begin-pick'),
     takePickedFolderPath: (proofs) => ipcRenderer.invoke('folder:take-picked-dir', proofs),
     // ITALIANO: avviso del processo principale: la cartella scelta o trascinata e' protetta e resta
-    //           chiusa (cartelle di Windows, dei programmi o dei dati del programma). Non porta dati.
+    //           chiusa (cartelle di Windows, dei programmi o dei dati del programma). Porta un solo
+    //           dato: falso se il rifiuto riguarda un file, vero se riguarda una cartella.
     // ENGLISH: notice from the main process: the picked or dropped folder is protected and stays
-    //          closed (Windows, program or program-data folders). It carries no data.
+    //          closed (Windows, program or program-data folders). It carries one value
+    //          only: false when the refusal is about a file, true when it is about a folder.
     onFolderRestricted: (cb) => {
-        const ascolta = () => { if (typeof cb === 'function') cb(); };
+        const ascolta = (_e, eCartella) => { if (typeof cb === 'function') cb(eCartella !== false); };
         ipcRenderer.on('folder:restricted', ascolta);
         return () => ipcRenderer.removeListener('folder:restricted', ascolta);
     },

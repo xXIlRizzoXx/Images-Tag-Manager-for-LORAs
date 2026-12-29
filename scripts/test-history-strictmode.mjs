@@ -56,7 +56,10 @@ const corpo = new Function('React', 'useEffect', 'images', 'historyIndex', 'setH
     'segnaPassoNuovo', 'tagDelleTriggerRef', 'txtAllImportRef',
     // ITALIANO: il passo chiesto dall'effetto dell'elenco, che l'effetto della cronologia spegne (vedi App.tsx).
     // ENGLISH: the step asked by the list effect, which the history effect turns off (see App.tsx).
-    'passoElencoChiestoRef', effetto);
+    'passoElencoChiestoRef',
+    // ITALIANO: le trigger entrate nel riquadro fino a ogni passo (vedi App.tsx).
+    // ENGLISH: the triggers that entered the box up to every step (see App.tsx).
+    'triggerEntrateRef', effetto);
 
 // ITALIANO: un contenitore finto: il componente restituisce null, React non tocca il DOM.
 // ENGLISH: a fake container: the component returns null, React does not touch the DOM.
@@ -74,6 +77,7 @@ const prova = async (strict) => {
         const [historyIndex, setHistoryIndex] = React.useState(-1);
         const isUndoRedoAction = React.useRef(false);
         const triggerHistoryRef = React.useRef([]);
+        const triggerEntrateRef = React.useRef([]);
         // ITALIANO: l'elenco dei tag del progetto e i suoi ricordi per passo, come in App.tsx.
         // ENGLISH: the project tag list and its per-step records, as in App.tsx.
         const customTagsHistoryRef = React.useRef([]);
@@ -83,8 +87,8 @@ const prova = async (strict) => {
         const txtAllImportRef = React.useRef(new Map());
         const passoElencoChiestoRef = React.useRef(false);
         corpo(React, React.useEffect, images, historyIndex, setHistory, setHistoryIndex, isUndoRedoAction, triggerHistoryRef, [],
-            customTagsHistoryRef, customProjectTagsRef, elencoRegistratoRef, H.segnaPassoNuovo || (() => { }), tagDelleTriggerRef, txtAllImportRef, passoElencoChiestoRef);
-        api = { images, history, historyIndex, setImages, triggerHistoryRef, customTagsHistoryRef };
+            customTagsHistoryRef, customProjectTagsRef, elencoRegistratoRef, H.segnaPassoNuovo || (() => { }), tagDelleTriggerRef, txtAllImportRef, passoElencoChiestoRef, triggerEntrateRef);
+        api = { images, history, historyIndex, setImages, triggerHistoryRef, triggerEntrateRef, customTagsHistoryRef };
         return null;
     }
     const root = createRoot(contenitore);
@@ -102,7 +106,7 @@ const prova = async (strict) => {
     // ENGLISH: the first Ctrl+Z (same rule as handleUndo) must bring back the photo without "hat".
     const passo = H.nearestDifferentStep(api.history, api.historyIndex, -1);
     const primoUndo = passo >= 0 ? api.history[passo] : null;
-    const triggerAllineate = api.triggerHistoryRef.current.length === api.history.length && api.customTagsHistoryRef.current.length === api.history.length;
+    const triggerAllineate = api.triggerHistoryRef.current.length === api.history.length && api.triggerEntrateRef.current.length === api.history.length && api.customTagsHistoryRef.current.length === api.history.length;
     await React.act(async () => { root.unmount(); });
     return { passi, primoUndo, triggerAllineate };
 };

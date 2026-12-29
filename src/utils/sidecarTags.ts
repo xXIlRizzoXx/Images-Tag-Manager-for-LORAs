@@ -389,6 +389,12 @@ export const txtNonLettoInVigore = (img: any): boolean =>
 //   case) are put back on top of the saved file too, and the photo stays to be saved. They used to
 //   give way to the file: a tag added in the gallery vanished, a removed one came back, and the
 //   photo counted as saved with no notice.
+// ITALIANO: una correzione di sole maiuscole («blue eyes» in «Blue Eyes») e' una di quelle modifiche: se il
+//   file salvato ha ancora la grafia di originalTags resta quella della card; se l'ha cambiata il
+//   salvataggio, vince il file. Prima spariva senza avviso.
+// ENGLISH: a correction of case only ("blue eyes" into "Blue Eyes") is one of those edits: if the saved file
+//   still has the spelling of originalTags the card's one stays; if the save changed it, the file wins. It
+//   used to vanish with no notice.
 // ITALIANO: `baseTxtNonLetto` = quello della foto (vedi fotoDaSalvare). Se il suo .txt all'import non
 //   si e' potuto leggere e da allora non e' stato scritto, originalTags sono le trigger di allora,
 //   mai finite nel file: una trigger ancora sulla card e' quindi da salvare anche se e' li'. Prima
@@ -397,15 +403,22 @@ export const txtNonLettoInVigore = (img: any): boolean =>
 //   import and has not been written since, originalTags are the triggers of that time, never put in
 //   the file: a trigger still on the card is therefore still to be saved even though it is there. It
 //   used to vanish, and the photo counted as saved without the trigger the box showed as active.
-export const tagDopoEditor = (tags: string[], originalTags: string[], savedTags: string[], globalTriggers: string[], baseTxtNonLetto?: string[]): { tags: string[]; originalTags: string[] } => {
+// ITALIANO: `usciti` = i tag che la foto ha perso solo perche' e' stata tolta la trigger uguale (usciteConLaTrigger in
+//   historyUtils.ts): non sono tolti a mano, quindi se il file scritto dalla gemella li ha la foto li riprende. L'editor
+//   dei file di tag non li passa: li' il file li ha perche' non e' ancora stato salvato senza.
+// ENGLISH: `usciti` = the tags the photo lost only because the equal trigger was removed (usciteConLaTrigger in
+//   historyUtils.ts): they were not removed by hand, so if the file written by the twin has them the photo takes them
+//   back. The tag file editor does not pass them: there the file has them because it was not saved without them yet.
+export const tagDopoEditor = (tags: string[], originalTags: string[], savedTags: string[], globalTriggers: string[], baseTxtNonLetto?: string[], usciti: string[] = []): { tags: string[]; originalTags: string[] } => {
     const nonLetto = txtNonLettoInVigore({ originalTags, baseTxtNonLetto });
     const aggiunti = tags.filter(tg => !hasTagIgnoringCase(originalTags, tg));
-    const tolti = originalTags.filter(tg => !hasTagIgnoringCase(tags, tg));
+    const tolti = originalTags.filter(tg => !hasTagIgnoringCase(tags, tg) && !hasTagIgnoringCase(usciti, tg));
     // ITALIANO: una trigger tolta a mano da questa card resta tolta anche se il file la contiene.
     // ENGLISH: a trigger removed by hand from this card stays removed even if the file holds it.
     const daTenere = globalTriggers.filter(tg => (hasTagIgnoringCase(savedTags, tg) && !hasTagIgnoringCase(tolti, tg))
         || (hasTagIgnoringCase(tags, tg) && (nonLetto || !hasTagIgnoringCase(originalTags, tg))));
-    const conCard = savedTags.filter(tg => !hasTagIgnoringCase(tolti, tg));
+    const conCard = savedTags.filter(tg => !hasTagIgnoringCase(tolti, tg))
+        .map(tg => (originalTags.includes(tg) && !tags.includes(tg) && tags.find(c => !originalTags.includes(c) && hasTagIgnoringCase([c], tg))) || tg);
     for (const tg of aggiunti) if (!hasTagIgnoringCase(conCard, tg)) conCard.push(tg);
     return { tags: tagDiImport(daTenere, conCard).tags, originalTags: [...new Set(savedTags)] };
 };
